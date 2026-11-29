@@ -121,11 +121,13 @@ start = ""
 # downloads from Garmin / Strava (its name; "" = any); the others get the data from it.
 # serve = this computer lets the ones paired with it sync (home network / Tailscale addresses only); every_hours =
 # how often this computer syncs with the one it joined while both apps run (0 = only when you press Sync, and after
-# a ride). Both per computer.
+# a ride). share_sign_ins = this computer gives the paired ones its Garmin and intervals.icu keys at each sync
+# (encrypted, kept with their own sign-ins), so they can use them while home is off. All three per computer.
 [sync]
 home = ""
 serve = true
 every_hours = 2.0
+share_sign_ins = false
 
 # Ride on the trainer with a small always-on-top bar: `goodpush ride` (ANT+ USB stick;
 # pip install -e goodpush[ride]). The devices you pick (`goodpush ride --pick`) are kept per machine

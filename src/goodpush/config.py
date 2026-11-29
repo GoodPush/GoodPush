@@ -39,7 +39,7 @@ DEFAULTS = {
     "incyclist": {"sync": False, "folder": ""},
     "garmin": {"auto_sync_hours": 0},
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
-    "sync": {"home": "", "serve": True, "every_hours": 2.0},
+    "sync": {"home": "", "serve": True, "every_hours": 2.0, "share_sign_ins": False},
     "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
     "events": [],
 }
@@ -163,6 +163,8 @@ SETTINGS = {
                 "listen for them (home network / Tailscale addresses only either way)"),
         setting("every_hours", "float", "Sync with the computer this one joined every (hours)", "this computer "
                 "only; 0 = only when you press Sync (and after a ride)", lo=0, hi=48, step=0.5),
+        setting("share_sign_ins", "bool", "Give paired computers the Garmin / intervals.icu keys", "this computer only: "
+                "they can then use them themselves while home is off (handed over encrypted at each sync)"),
     ]},
     "ingest": {"title": "Importing", "then": "reanalyse", "fields": [
         setting("workers", "int", "Parallel readers", "0 = automatic (CPU count - 1)", lo=0, hi=64),
