@@ -38,7 +38,7 @@ const FITS_TIP = "One model (the same assumptions, the same data), fitted two wa
 const FIT_KIND = {update: "daily update", full: "full fit", fresh: "from scratch", refresh: "update, with the ranges refresh"};
 const RANGES_STATE = {none: ["Ranges: none yet", "gray"], rough: ["Ranges: rough", "amber"], ok: ["Ranges: trustworthy", "green"],
   kept: ["Ranges: from an earlier run", "gray"]};
-const RUN_TIP = "A full sampling run for new 5-95 % ranges, then the backtest of the forecast error.\n"
+const RUN_TIP = "Rebuild ranges: a full sampling run for new 5-95 % ranges, then the backtest of the forecast error.\n"
   + "• Needed after a model change, or when the ranges fail their checks (the weekly refresh does the rest)\n"
   + "• Time: sampling usually under an hour (9 h at most), then the backtest (a few minutes); at low priority, so longer while the computer is busy\n"
   + "• Saved as it goes: stop it, and the next run goes on from there\n"
@@ -66,7 +66,7 @@ class ModelRunCard {
   </div>`;
   }
 
-  // the Run button and its progress, where the two fits card's Ranges column has it; on its own card before any fit
+  // the Rebuild ranges button and its progress, where the two fits card's Ranges column has it; on its own card before any fit
   inner(D, state = "none") {
     this.run = this.run || D.run || null;
     return `<div id="mdRunCard">${this.cardHtml(state)}</div>`;
@@ -94,9 +94,9 @@ class ModelRunCard {
         ${O.line ? `<div class="log">${esc(O.line)}</div>` : ""}
         <p class="small muted" style="margin:6px 0 0">This page updates when it ends. Stop it where it was started.</p>`;
     }
-    const primary = this.state !== "ok";        // the ranges need a run: the main action; else a quiet one
+    const primary = this.state !== "ok";        // the ranges need a run: coloured; else a quiet one. Small either way
     return `<div class="row">
-      <button class="btn ${primary ? "primary" : "sm"}" id="mdRunGo"${R.busy ? " disabled" : ""}>Run sampling + backtest</button>
+      <button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"${R.busy ? " disabled" : ""}>Rebuild ranges</button>
       ${hint(RUN_TIP)}
       <span class="small muted">${esc(R.busy || "")}</span></div>${end}`;
   }
@@ -114,8 +114,8 @@ class ModelRunCard {
   }
 
   async start() {
-    if (!await ask.confirm({title: "Run sampling and the backtest?", yes: "Start the run",
-      text: "A full sampling run first, then the backtest. It usually takes about an hour at low priority "
+    if (!await ask.confirm({title: "Rebuild the ranges?", yes: "Rebuild ranges",
+      text: "A full sampling run makes new 5–95 % ranges, then the backtest checks the forecast error. It usually takes about an hour at low priority "
         + "(9 hours at most), and you can stop it any time."})) return;
     if (await api.action({action: "model_run"}, "Started: sampling, then the backtest")) this.poll();
   }
@@ -172,7 +172,7 @@ class ModelPage extends Page {
   }
 
   // one model, two fits (GoodPush issue 11), simple first: one line each for the best fit (today's numbers: when it
-  // was made, from which data) and the ranges (the verdict, the run behind them, the Run button), then everything else
+  // was made, from which data) and the ranges (the verdict, the run behind them, the Rebuild ranges button), then everything else
   // folded under Details (open or closed as you left it): how the best fit was made, what it used, a Reset link to
   // Settings; which run made the ranges on what data, its checks, the next refresh; the backtest. Older diagnostics
   // files lack fit / kind / inputs: "–"
@@ -205,7 +205,7 @@ class ModelPage extends Page {
         <li>${this.nextRefresh()}</li>
       </ul></div>`;
     const bt = B?.date ? `Backtest of ${short(B.date)}: its 6-week forecasts of your hard days were off by ${fmt(B.mae_pct, 1)} % on average${B.n ? ` (${fmt(B.n)} days)` : ""}.`
-      : "Backtest: not run yet. It follows a full sampling run (the Run button).";
+      : "Backtest: not run yet. It follows Rebuild ranges.";
     return `<div class="card mdfits"><div class="row"><b>One model, two fits</b>${hint(FITS_TIP)}</div>
       <div class="grid g2">${best}${ranges}</div>
       <details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>
@@ -228,7 +228,7 @@ class ModelPage extends Page {
   rangesVerdict() {
     const D = this.model.data, ck = this.samplerChecks(), day = D.draws_day ? esc(niceDate(D.draws_day, {day: "numeric", month: "short"})) : "";
     if (!D.draws_day) {
-      return {state: "none", short: "A sampling run adds them (about an hour).",
+      return {state: "none", short: "Rebuild ranges adds them (about an hour).",
         say: "Today's numbers come from the best fit only, with no 5–95 % ranges. A sampling run adds them (usually under an hour, at low priority)."};
     }
     if (!ck) return {state: "kept", short: `From the run of ${day}.`, say: `The 5–95 % ranges are from the sampling run of ${day}.`};

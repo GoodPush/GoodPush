@@ -58,9 +58,9 @@ and **what training does for you**: how each kind of riding has moved your numbe
 Can you trust the model behind the Rider page and the plan? It opens with **One model, two fits**: the same model
 fitted two ways. The **best fit** is its single most likely set of numbers, re-made after every sync in about a second:
 today's numbers and what training did for you; the card says when it was made, on which data, and what it used. The
-**ranges** come from sampling the same model (a full run from the page's button, about an hour, or the weekly refresh
+**ranges** come from sampling the same model (**Rebuild ranges** on the page, about an hour, or the weekly refresh
 in a few minutes): how sure it is of each number; the card says which run made them, on what data, whether it passed
-its checks and when the next refresh is due. Under both: the last backtest (how far off its 6-week forecasts were).
+its checks and when the next refresh is due. **Details** open the facts behind each, and the last backtest (how far off its 6-week forecasts were).
 Then today's numbers with their uncertainty, its predictions next to what you rode and measured, your fatigue, and,
 folded, the sampler's details and the fit's parameters. This is the page to look at when you
 [compare GoodPush with what you know](../community/feedback.md#do-the-numbers-make-sense).

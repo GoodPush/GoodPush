@@ -381,6 +381,8 @@ def test_the_model_page_shows_one_model_and_its_two_fits():
     status = model.split("  statusHtml(D", 1)[1].split("\n  }\n", 1)[0]
     assert 'tile("Fitted to"' not in status and 'tile("Backtest"' not in status and 'tile("Version"' in status
     assert "R.due_on" in model and "R.last_tried" in model and "R.every_days" in model
+    assert '<button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
+    assert "Run sampling + backtest" not in model                # (Vincent, 2026-11-29: a small button, named for what it does)
     params = model.split("  parametersSection() {", 1)[1].split("\n  }\n", 1)[0]
     assert '<details class="fold" id="mdParams">' in params and "p.prior_sd" in params and "p.group" in params
     settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
