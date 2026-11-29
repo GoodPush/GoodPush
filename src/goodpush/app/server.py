@@ -2133,10 +2133,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         if a == "settings":                   # any section of SETTINGS (config.py); the Plan page sends plan
             section = body.get("section") or "plan"
             vals = clean_settings(section, body.get("values") or {})
+            was = proj.cfg.get(section) or {}
+            then = next((f["then"] for f in SETTINGS[section]["fields"]   # a changed field's own (e.g. [physio]
+                         if "then" in f and f["key"] in vals and vals[f["key"]] != was.get(f["key"])),   # start)
+                        SETTINGS[section]["then"])                         # ... else its section's
             _save_settings(proj, section, vals)
             proj = load_project(proj.root)
             data.proj = proj
-            then = SETTINGS[section]["then"]
             if then == "reanalyse":
                 return jobs.start("Re-analysing with your new settings", lambda log: _reanalyse(proj, log))
             if then == "replan":

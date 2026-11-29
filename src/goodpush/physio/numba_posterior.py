@@ -23,13 +23,13 @@ import jax.numpy as jnp
 import numpy as np
 from numba import config, njit, prange
 
-from .model import (ALL_OUT_SD, BAD_READING_SHARE, BAD_READING_WIDTH, DOSE_UNIT_H, EDGE_WIDTH, EVIDENCE, GAIN_EFFECT, GAIN_INDEX, HR_KNOTS, HR_LOG_2PI, MAP_S, RATE_OF, MIN_READING_SD, MIN_SHAPE, NOISE_SD,
+from .model import (ALL_OUT_SD, BAD_READING_SHARE, BAD_READING_WIDTH, DOSE_UNIT_H, DRIFT_SD, EDGE_WIDTH, EVIDENCE, GAIN_EFFECT, GAIN_INDEX, HR_KNOTS, HR_LOG_2PI, MAP_S, RATE_OF, MIN_READING_SD, MIN_SHAPE, NOISE_SD,
                     NOISE_WEEKS, STATE_HI, STATE_LO, TRAINED, PhysioModel)
 
 # the parameter blocks the kernels read, in this order (offsets passed as one int array)
 BLOCKS = ("x0", "floor", "log_tau", "log_effect", "eta", "log_rate", "log_gamma", "log_tau_f", "log_s_f",
           "log_shape_m2", "log_deficit", "log_scale_kind", "logit_pi", "bias", "log_sd",
-          "hr_curve", "hr_rep", "hr_fatigue", "hr_log_sd", "hr_log_week_sd")
+          "hr_curve", "hr_rep", "hr_fatigue", "hr_log_sd", "hr_log_week_sd", "eta_drift")
 # per-day capacity kept by the forward pass (columns of `cap`)
 MAP, PMAX, FADE, S1, S2, CP, WP, DWP_DP, DWP_DCP, DWP_DPMAX, P1H, DP1_DCP, DP1_DWP, DP1_DPMAX, DP1_DFADE, LT1,     W_U = range(17)                    # W_U: the W' Newton solution (log y), the next day's starting point
 # per-day capacity adjoint seeds (columns of `gcap`)
@@ -185,7 +185,7 @@ def log_ndtr_and_mills(x):
 @njit(cache=True, nogil=True, error_model="numpy")
 def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, rate_of, lo, hi, trained, noise_sd, unit,
                            bin_scale, bin_start, bin_index, bin_hours, bin_evidence, hours, long_h, work, noise_size,
-                           period,
+                           period, drift_step, drift_sd,
                            effort_day, effort_s, log_effort_w, effort_kind, effort_x, effort_weight,
                            reading_day, log_reading_w, reading_source, reading_quantity, reading_bound,
                            hr_day, hr_logw, hr_x, hr_rep, hr_group, n_groups, knots, hr_fatigue_ref):
@@ -196,7 +196,9 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
     effort_weight: each effort's weight (its log likelihood, and so all its gradients, scale by it).
     bin_*: each day's entries (power bin, hours, exp(heart-rate evidence)): its time without heart rate (evidence 0,
     exp 1) and its time with heart rate per evidence bin (PhysioData.hr_hist_h); the LT1-MAP band splits by
-    s = logistic((log P - log CP) / EDGE_WIDTH + evidence) (PhysioModel.doses). hours: the day's total."""
+    s = logistic((log P - log CP) / EDGE_WIDTH + evidence) (PhysioModel.doses). hours: the day's total.
+    drift_step: each day's step of the floors' random walk, drift_sd its step sd per trained state (PhysioModel.drift:
+    the walk from 0, centred on the days; the day's input detr x drift)."""
     z = mean + sd * w
     gz = np.zeros(z.size)
     T, K = hours.size, gain_row.size
@@ -217,6 +219,22 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
     for k in range(K):
         gk[k] = math.exp(z[o_eff + gain_effect[k]] - z[o_tau + gain_row[k]])
     inv_w = 1.0 / EDGE_WIDTH
+    # the floors' drift (T, ND): the random walk at each day's step, centred on the days
+    o_dr, ND = off[20], drift_sd.size
+    n_steps = drift_step.max() + 1 if T > 0 else 1
+    walk = np.zeros((n_steps, ND))
+    for q in range(1, n_steps):
+        for j in range(ND):
+            walk[q, j] = walk[q - 1, j] + drift_sd[j] * z[o_dr + q * ND + j]
+    shift = np.empty((T, ND))
+    for j in range(ND):
+        m = 0.0
+        for t in range(T):
+            shift[t, j] = walk[drift_step[t], j]
+            m += shift[t, j]
+        m /= max(T, 1)
+        for t in range(T):
+            shift[t, j] -= m
 
     # --- forward over the days: morning state, pool, fatigue; capacity; doses -------------------------
     X, P, F = np.empty((T, 5)), np.empty((T, 5)), np.empty(T)
@@ -271,6 +289,8 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
         for s in range(5):
             r = 1.0 - math.exp(-rate[s] * slow)
             xn[s] = x[s] + r * pool[s] - detr[s] * (x[s] - floor[s]) + noise_size[t] * noise_sd[s] * z[eta + s]
+            if s < ND:
+                xn[s] += detr[s] * shift[t, s]
             pool[s] *= 1.0 - r
         for k in range(K):
             pool[gain_row[k]] += gk[k] * dose[t, gain_col[k]]
@@ -409,6 +429,7 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
     # --- backward over the days -------------------------------------------------------------------
     ax, ap, af, rr = np.zeros(5), np.zeros(5), 0.0, np.empty(5)
     g_gk, gdose, g, gxc = np.zeros(K), np.empty(6), np.empty(7), np.empty(5)
+    g_shift = np.zeros((T, ND))
     for t in range(T - 1, -1, -1):
         c, ft = cap[t], F[t]
         slow = math.exp(-gam * ft)
@@ -422,8 +443,11 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
             g_slow += gq
             rr[s] = 1.0 - em
             gz[o_floor + s] += ax[s] * detr[s]
-            gz[o_tau + s] += ax[s] * detr[s] * (X[t, s] - floor[s])
+            sh = shift[t, s] if s < ND else 0.0
+            gz[o_tau + s] += ax[s] * detr[s] * (X[t, s] - floor[s] - sh)
             gz[eta + s] += ax[s] * noise_size[t] * noise_sd[s]
+            if s < ND:
+                g_shift[t, s] = ax[s] * detr[s]
         for cl in range(6):
             gdose[cl] = 0.0
         for k in range(K):
@@ -456,6 +480,19 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
         af = g_fat
     for s in range(5):
         gz[o_x0 + s] += ax[s]
+    # the drift's adjoint: through the centring (minus its mean over the days), the days' steps, the walk's sums
+    g_walk = np.zeros((n_steps, ND))
+    for j in range(ND):
+        m = 0.0
+        for t in range(T):
+            m += g_shift[t, j]
+        m /= max(T, 1)
+        for t in range(T):
+            g_walk[drift_step[t], j] += g_shift[t, j] - m
+        acc = 0.0
+        for q in range(n_steps - 1, 0, -1):          # step q moves the walk from q on
+            acc += g_walk[q, j]
+            gz[o_dr + q * ND + j] += drift_sd[j] * acc
     for k in range(K):
         gz[o_eff + gain_effect[k]] += g_gk[k] * gk[k]
         gz[o_tau + gain_row[k]] -= g_gk[k] * gk[k]
@@ -518,6 +555,7 @@ class NumbaPosterior:
             H.sum((1, 2)), np.asarray(d.long_h, float), total @ np.asarray(d.power_w, float) ** 2,
             np.asarray(model.arrays["noise_size"])[:T, 0].astype(float),
             np.asarray(model.arrays["period"])[:T].astype(np.int64),
+            np.asarray(model.arrays["drift_step"])[:T].astype(np.int64), np.asarray(DRIFT_SD, float),
             np.minimum(np.asarray(d.effort_day, np.int64), T - 1), np.asarray(d.effort_s, float), np.log(np.asarray(d.effort_w, float)),
             np.asarray(d.effort_kind, np.int64), np.asarray(model.duration_x, float)[np.asarray(model.effort_t, np.int64)],
             d.weights,

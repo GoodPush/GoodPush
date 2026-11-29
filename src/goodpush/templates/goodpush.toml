@@ -110,8 +110,11 @@ folder = ""
 # 5-95 % ranges when they are this many days older than the data, or sooner when today's best-fit CP, LT1 or MAP
 # has left its range (`goodpush physio --refresh`: about 10 minutes in the background, low priority; the app never
 # waits for it); 0 = only when you run that command. The best fit itself follows every ride.
+# start = the model's first day as year-month-day, e.g. "2020-06-09" for 9 June 2020 ("" = your first ride with
+# power); a change refits it and its ranges need a full run.
 [physio]
 ranges_every_days = 7
+start = ""
 
 # Your folder on several computers: pair them in Settings > Other computers (or over ssh: `goodpush peer add
 # NAME USER@HOST FOLDER`, then `goodpush peer sync NAME`; pip install -e goodpush[sync]). home = the computer that

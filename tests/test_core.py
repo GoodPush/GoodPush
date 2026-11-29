@@ -1460,12 +1460,13 @@ def test_toml_date_keys(tmp_path: Path):
 
 
 
-def post_settings(url: str, values: dict) -> dict:
-    """POST a Settings > Plan save to a running app; its JSON answer (or error)."""
+def post_settings(url: str, values: dict, section: str = "plan") -> dict:
+    """POST a Settings save (Settings > Plan unless `section`) to a running app; its JSON answer (or error)."""
     import json
     import urllib.error
     import urllib.request
-    req = urllib.request.Request(url, json.dumps({"action": "settings", "values": values}).encode(),
+    req = urllib.request.Request(url, json.dumps({"action": "settings", "section": section,
+                                                 "values": values}).encode(),
                                  {"Content-Type": "application/json", "X-GoodPush": "1"})
     try:
         with urllib.request.urlopen(req) as r:
@@ -1490,6 +1491,36 @@ def test_app_plan_settings_intensity_and_load(tmp_path: Path):
         post_settings(url, {"intensity": "polarized", "load_model": "physio"})
         plan = tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["plan"]
         assert (plan["intensity"], plan["load_model"]) == ("polarized", "physio")
+    finally:
+        srv.shutdown()
+
+
+def test_app_physio_start_change_reanalyses(tmp_path: Path, monkeypatch):
+    """[physio] start: a changed model start re-analyses (refits the model); the rest of the section saves only."""
+    import threading
+    import time
+    import tomllib
+    from http.server import ThreadingHTTPServer
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    ran = []
+    monkeypatch.setattr(server, "_reanalyse", lambda proj, log: ran.append(proj.cfg["physio"]["start"]))
+    init_project(tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(load_project(tmp_path), "k" * 20, lan=False))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/action"
+    try:
+        assert "error" in post_settings(url, {"start": "someday"}, "physio")
+        post_settings(url, {"ranges_every_days": 5, "start": ""}, "physio")        # start as it was: saved only
+        time.sleep(0.3)
+        assert ran == []
+        post_settings(url, {"ranges_every_days": 5, "start": "2020-01-01"}, "physio")
+        for _ in range(50):
+            if ran:
+                break
+            time.sleep(0.05)
+        assert ran == ["2020-01-01"]
+        assert tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["physio"]["start"] == "2020-01-01"
     finally:
         srv.shutdown()
 
@@ -1890,6 +1921,14 @@ def test_settings_checks_and_tables(tmp_path: Path):
         clean_settings("athlete", {"weight_kg": 12})
     assert clean_settings("athlete", {"weight_kg": 0, "max_hr": "185"}) == {"weight_kg": 0, "max_hr": 185}
     assert clean_settings("plan", {"availability": []}) == {"availability": []}
+    with pytest.raises(ValueError, match="a date like"):
+        clean_settings("physio", {"start": "2020-13-01"})
+    assert clean_settings("physio", {"start": " 2020-01-01 "}) == {"start": "2020-01-01"}
+    assert clean_settings("physio", {"start": ""}) == {"start": ""}
+    # a valid swapped date (2015-09-06 meant as 9 June) can't be caught: the hint and the template say the order
+    from goodpush.config import SETTINGS, template_text
+    start = next(f for f in SETTINGS["physio"]["fields"] if f["key"] == "start")
+    assert "year-month-day" in start["help"] and "year-month-day" in template_text()
     _save_settings(proj, "ftp", clean_settings("ftp", {"mode": "manual", "history": "2026-10-22 250\n2026-01-05=240"}))
     _save_settings(proj, "ftp", clean_settings("ftp", {"history": "2026-10-22 238"}))        # 2026-01-05 removed
     _save_settings(proj, "load", clean_settings("load", {"default_tss_per_hour": {"ride": 50, "run": 55}}))

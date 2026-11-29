@@ -137,7 +137,7 @@ Adaptation: pool, rate, detraining
 .. math::
 
    r_t &= 1 - \exp\!\left(-\rho \odot e^{-\gamma F_t}\right) \\
-   x_{t+1} &= x_t + r_t\,\pi_t - m \odot \frac{x_t - \phi}{\tau} + \varepsilon_t \\
+   x_{t+1} &= x_t + r_t\,\pi_t - m \odot \frac{x_t - \phi - \delta_t}{\tau} + \varepsilon_t \\
    \pi_{t+1} &= (1 - r_t)\,\pi_t + G\,d_t
 
 Symbols, from the top:
@@ -149,7 +149,7 @@ Symbols, from the top:
   following the old heart-rate readings' day-to-day swings; :math:`\gamma` (fitted) - how much fatigue slows it;
 * :math:`\odot` - element-wise product; :math:`m` - 1 for the states that detrain, 0 for the others;
 * :math:`\phi` - each state's detrained floor; :math:`\tau` (days) - each state's detraining time constant (both
-  fitted; the division is element-wise);
+  fitted; the division is element-wise); :math:`\delta_t` - the floor's slow drift (below);
 * :math:`\varepsilon_t` - process noise (below);
 * :math:`G` - the **gain matrix** (states × doses), non-zero only where training is allowed to act:
 
@@ -257,6 +257,34 @@ log Pmax, log durability). With a fitted size the posterior mode runs off to lar
 reading exactly. The size was chosen by backtest: at twice this the noise took over changes that training explains
 (forecasts from planned training too flat, held-out LT1 readings predicted worse); at a fifth of it or none the
 model could no longer follow real changes, and LT1's level went into its readings' bias.
+
+Slow drift of the floor
+-----------------------
+
+.. math::
+
+   \delta_t = \omega_{q(t)} - \overline{\omega}, \qquad \omega_q = \sum_{j=1}^{q} \sigma \odot \zeta_j, \qquad
+   \zeta_j \sim \mathcal N(0, I)
+
+The detrained floors of the trained states (MAP, LT1 / 1-h power, CP / MAP) follow a random walk with one step a
+quarter (:math:`q(t)`: the 13-week period of day :math:`t`), step size :math:`\sigma = (0.02, 0.03, 0.03)` (about
+2 % of MAP a quarter), centred on the data's days (:math:`\overline{\omega}`: its mean over them, so :math:`\phi` is
+the average floor; without the centring floor and drift slid along a ridge). What you keep without training changes
+over the years for reasons training doesn't explain: age - endurance performance holds to the mid-thirties, then
+falls by about 0.5-1 % a year, faster after 60 :cite:p:`tanaka2008` - health, work, life. The weekly noise can't
+carry such a change: what it adds decays back to :math:`\phi` within :math:`\tau`. On a long real history with a
+slow rise and a five-year decline the fit then ran the detraining time constants of MAP and CP / MAP to about two and
+a half years (six times their prior, 4 prior sds) and the training effects toward nothing: training "explained"
+nothing of CP and MAP, although their 12-week changes followed training (r 0.9) once the floor could drift. Its
+held-out near-max power was forecast as well with the drift, and its 12-week changes from training alone matched the
+later fit's (r 0.8 instead of 0). A synthetic rider without any drift kept 97 % of its changes from training with it.
+The step size was chosen the same way as the noise's: at 1 % a quarter the time constants stayed long, at 3 % the
+drift began to take over the 12-week changes. A time-varying level like this is the state-space view of the
+fitness-fatigue model :cite:p:`kolossa2017`; a training response that weakens with a high load is another way to
+read such data :cite:p:`busso2003`.
+
+Forecasts keep the floor where the drift left it on the last data day (the random walk's expectation): a plan's
+forecast doesn't drift back to the average floor.
 
 Implementation
 --------------

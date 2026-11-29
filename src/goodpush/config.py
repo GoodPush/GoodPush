@@ -38,7 +38,7 @@ DEFAULTS = {
              "ftp": 0},
     "incyclist": {"sync": False, "folder": ""},
     "garmin": {"auto_sync_hours": 0},
-    "physio": {},                    # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
+    "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
     "sync": {"home": "", "serve": True, "every_hours": 2.0},
     "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
     "events": [],
@@ -50,7 +50,8 @@ EVENT_TYPES = ("illness", "injury", "race", "travel", "life", "note")
 def setting(key: str, kind: str, label: str, help: str = "", **opts) -> dict:
     """One option of goodpush.toml for the Settings page. kind: text | path | tz | int | float | bool | choice |
     day | days | week | numbers | history | events | lines (one entry a line, a list); opts: lo / hi / step (numbers), choices [(value, label)],
-    count (days: exactly this many), keys (numbers: the dict's keys), zero (0 = automatic, besides lo..hi)."""
+    count (days: exactly this many), keys (numbers: the dict's keys), zero (0 = automatic, besides lo..hi),
+    date (text: an ISO date or empty), then (what saving it redoes, instead of its section's `then`)."""
     return {"key": key, "kind": kind, "label": label, "help": help, **opts}
 
 
@@ -147,6 +148,9 @@ SETTINGS = {
                 "on the home computer the app re-samples the model's 5-95 % ranges when they are this many days "
                 "older than the data, or sooner when a best-fit number leaves its range (about 10 minutes in the "
                 "background, low priority); 0 = only with goodpush physio --refresh", lo=1, hi=60, zero=True),
+        setting("start", "text", "Model starts on", "the first day the model learns from, year-month-day: 2020-06-09 = 9 June 2020; empty = "
+                "your first ride with power. A change refits the model; its ranges then need a full run",
+                hi=10, date=True, then="reanalyse"),
     ]},
     "garmin": {"title": "Garmin", "then": "nothing", "fields": [
         setting("auto_sync_hours", "float", "Check Garmin every (hours)", "0 = only when you press Update now",
@@ -310,7 +314,14 @@ def clean_setting(f: dict, v):
     if kind == "bool":
         return bool(v)
     if kind in ("text", "path"):
-        return str(v or "").strip()[:f.get("hi", 400)]
+        v = str(v or "").strip()[:f.get("hi", 400)]
+        if f.get("date") and v:
+            from datetime import date
+            try:
+                date.fromisoformat(v)
+            except ValueError:
+                raise ValueError(f"{label}: a date like 2020-01-01, or empty") from None
+        return v
     if kind == "tz":
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
         try:
