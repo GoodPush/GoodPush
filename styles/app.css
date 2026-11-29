@@ -777,6 +777,14 @@ details.setsec[open] > summary { border-bottom:1px solid var(--grid); border-rad
 .mdfits .g2 { gap:18px 28px }
 .mdfit { min-width:0; display:flex; flex-direction:column; gap:8px }
 .mdfit h3 { margin:0 }
+.mdfit h4 { margin:0; font-size:13px; font-weight:650; color:var(--ink2) }
+.mdsub2 { font-weight:400; font-size:13px; color:var(--muted) }
+.mdsum { margin:0; font-size:14px }
+.mdfit .small.muted { margin:0 }
+/* the card's Details: a quiet toggle under both columns, the facts in the same two columns when open */
+.mdmore { margin-top:12px; border-top:1px solid var(--line); padding-top:8px }
+.mdmore > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--ink2); padding:4px 0; width:max-content }
+.mdmore[open] > summary { margin-bottom:10px }
 .mdfit .facts { margin:0; padding:0; list-style:none; font-size:13px; color:var(--ink2) }
 .mdfit .facts li { padding:2px 0 }
 .mdfit .facts b { color:var(--ink) }

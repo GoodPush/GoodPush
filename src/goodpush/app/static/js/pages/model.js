@@ -154,6 +154,7 @@ class ModelPage extends Page {
   showEasy = new Pref("md_easy", false);       // predicted vs measured: easy rides' best powers (many, rarely all-out)
   readQ = "";                                  // threshold readings: the quantity shown ("" = the first there is)
   readFair = new Pref("md_read_fair", true);   // threshold readings with each source's learned bias taken out
+  fitsMore = new Pref("md_fits_more", false);  // the two fits card's Details: open or closed as you left it
 
   // the last NUTS run's checks: [all passed, what failed] (none: no run)
   samplerChecks() {
@@ -170,26 +171,31 @@ class ModelPage extends Page {
     return day ? niceDate(day, {day: "numeric", month: "short"}) + (time ? `, ${time}` : "") : "";
   }
 
-  // one model, two fits (GoodPush issue 11): the best fit (today's numbers: when and how it was made, what it used,
-  // a Reset link to Settings) beside the ranges (how sure: the verdict, which run made them on what data, its checks,
-  // the next refresh, the Run button), the backtest under both. Older diagnostics files lack fit / kind / inputs: "–"
+  // one model, two fits (GoodPush issue 11), simple first: one line each for the best fit (today's numbers: when it
+  // was made, from which data) and the ranges (the verdict, the run behind them, the Run button), then everything else
+  // folded under Details (open or closed as you left it): how the best fit was made, what it used, a Reset link to
+  // Settings; which run made the ranges on what data, its checks, the next refresh; the backtest. Older diagnostics
+  // files lack fit / kind / inputs: "–"
   fitsCard() {
     const D = this.model.data, F = D.fit, G = D.sampling, B = D.backtest, V = this.rangesVerdict();
     const [label, cls] = RANGES_STATE[V.state], ck = this.samplerChecks(), short = (d) => esc(niceDate(d, {day: "numeric", month: "short"}));
-    const best = `<div class="mdfit"><h3>Best fit: your numbers today</h3>
+    const best = `<div class="mdfit"><h3>Best fit <span class="mdsub2">your numbers today</span></h3>
+      <p class="mdsum">Updated <b>${F ? esc(this.runDate(F.made)) : short(D.day)}</b>, from your data up to ${short(D.day)}.</p>
+      <p class="small muted">Automatic after every sync or ride, in about a second.</p></div>`;
+    const ranges = `<div class="mdfit"><h3>Ranges <span class="mdsub2">how sure it is</span></h3>
+      <div class="mdv-head"><span class="status ${cls}">${label}</span><span class="small muted">${V.short}</span></div>
+      ${this.runCard.inner(D, V.state)}</div>`;
+    const behind = D.draws_day && D.day ? Math.round((new Date(D.day) - new Date(D.draws_day)) / 864e5) : null;
+    const kind = G?.kind === "refresh" ? "weekly refresh" : G?.kind === "full" ? "full run" : "–";
+    const I = G?.inputs;
+    const bestMore = `<div class="mdfit"><h4>Best fit</h4>
       <ul class="facts">
-        <li>Made <b>${F ? esc(this.runDate(F.made)) : "–"}</b> · ${F ? esc(FIT_KIND[F.kind] || F.kind) : "–"}</li>
-        <li>Data up to <b>${short(D.day)}</b></li>
-        <li>Automatic after every sync or ride, about a second${F?.seconds != null ? ` (this one ${fmt(F.seconds, F.seconds < 10 ? 1 : 0)} s)` : ""}</li>
+        <li>Made <b>${F ? esc(this.runDate(F.made)) : "–"}</b> · ${F ? esc(FIT_KIND[F.kind] || F.kind) : "–"}${F?.seconds != null ? ` · ${fmt(F.seconds, F.seconds < 10 ? 1 : 0)} s` : ""}</li>
         ${F ? `<li class="muted">${fmt(F.iterations)} optimiser steps, −log posterior ${fmt(F.neg_log_post, 1)}${F.message ? ` (${/^CONVERGENCE/.test(F.message) ? "converged" : esc(F.message)})` : ""}</li>` : ""}
       </ul>
       ${this.inputsCard()}
       <p class="small mdreset"><a href="#settings/data">Reset the model</a> in Settings, if its numbers look implausible.</p></div>`;
-    const behind = D.draws_day && D.day ? Math.round((new Date(D.day) - new Date(D.draws_day)) / 864e5) : null;
-    const kind = G?.kind === "refresh" ? "weekly refresh" : G?.kind === "full" ? "full run" : "–";
-    const I = G?.inputs;
-    const ranges = `<div class="mdfit"><h3>Ranges: how sure it is</h3>
-      <div class="mdv-head"><span class="status ${cls}">${label}</span></div>
+    const rangesMore = `<div class="mdfit"><h4>Ranges</h4>
       <p class="mdv-say">${V.say}</p>
       <ul class="facts">
         ${G ? `<li>Last run <b>${esc(this.runDate(G.date))}</b> · ${kind}</li>` : ""}
@@ -197,12 +203,13 @@ class ModelPage extends Page {
         ${I ? `<li>${fmt(I.days)} days: ${fmt(I.efforts)} best powers, ${fmt(I.readings)} threshold readings</li>` : ""}
         ${G ? `<li>${G.chains} chains × ${fmt(G.draws)} draws · checks ${ck && ck[0] ? "passed" : "not passed"} (R-hat ${fmt(G.r_hat, 3)}, ESS ${fmt(G.min_ess)})</li>` : ""}
         <li>${this.nextRefresh()}</li>
-      </ul>
-      ${this.runCard.inner(D, V.state)}</div>`;
+      </ul></div>`;
     const bt = B?.date ? `Backtest of ${short(B.date)}: its 6-week forecasts of your hard days were off by ${fmt(B.mae_pct, 1)} % on average${B.n ? ` (${fmt(B.n)} days)` : ""}.`
-      : "Backtest: not run yet. It follows a full sampling run from the button above.";
+      : "Backtest: not run yet. It follows a full sampling run (the Run button).";
     return `<div class="card mdfits"><div class="row"><b>One model, two fits</b>${hint(FITS_TIP)}</div>
-      <div class="grid g2">${best}${ranges}</div><p class="small muted mdbt">${bt}</p></div>`;
+      <div class="grid g2">${best}${ranges}</div>
+      <details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>
+        <div class="grid g2">${bestMore}${rangesMore}</div><p class="small muted mdbt">${bt}</p></details></div>`;
   }
 
   // when the weekly ranges refresh is next due (server DailyRanges.schedule: /api/model's ranges_refresh)
@@ -221,12 +228,14 @@ class ModelPage extends Page {
   rangesVerdict() {
     const D = this.model.data, ck = this.samplerChecks(), day = D.draws_day ? esc(niceDate(D.draws_day, {day: "numeric", month: "short"})) : "";
     if (!D.draws_day) {
-      return {state: "none", say: "Today's numbers come from the best fit only, with no 5–95 % ranges. A sampling run adds them (usually under an hour, at low priority)."};
+      return {state: "none", short: "A sampling run adds them (about an hour).",
+        say: "Today's numbers come from the best fit only, with no 5–95 % ranges. A sampling run adds them (usually under an hour, at low priority)."};
     }
-    if (!ck) return {state: "kept", say: `The 5–95 % ranges are from the sampling run of ${day}.`};
-    if (ck[0]) return {state: "ok", say: `The 5–95 % ranges are from the sampling run of ${day}, and its chains agree. They're refreshed about weekly.`};
+    if (!ck) return {state: "kept", short: `From the run of ${day}.`, say: `The 5–95 % ranges are from the sampling run of ${day}.`};
+    if (ck[0]) return {state: "ok", short: `From the run of ${day}; refreshed weekly.`, say: `The 5–95 % ranges are from the sampling run of ${day}, and its chains agree. They're refreshed about weekly.`};
     const why = ck[1].join(", ");
-    return {state: "rough", say: `The sampling run of ${day} didn't pass its checks (${esc(why)}), so read the ranges below as rough. A longer run usually settles them.`};
+    return {state: "rough", short: `The run of ${day} didn't pass its checks.`,
+      say: `The sampling run of ${day} didn't pass its checks (${esc(why)}), so read the ranges below as rough. A longer run usually settles them.`};
   }
 
   // how far off its forecasts have been, and did its ranges hold on held-out data: tiles beside the status
@@ -593,6 +602,7 @@ class ModelPage extends Page {
 
   wire() {
     this.runCard.wire();
+    $("#mdFitsMore")?.addEventListener("toggle", (e) => this.fitsMore.set(e.target.open));
     requestAnimationFrame(() => { this.chartModel(); });
     new Segmented("#mdDur", (b) => { this.modelDur = Number(b.dataset.s); this.chartEfforts(); });
     new Segmented("#mdReadQ", (b) => { this.readQ = b.dataset.q; this.chartReadings(); });

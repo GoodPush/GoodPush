@@ -366,8 +366,15 @@ def test_the_model_page_shows_one_model_and_its_two_fits():
     assert page.index("${this.samplerSection()}") < page.index("${this.parametersSection()}")
     card = model.split("  fitsCard() {", 1)[1].split("\n  }\n", 1)[0]
     assert "One model, two fits" in card and '<div class="grid g2">${best}${ranges}</div>' in card
-    assert card.index("const best") < card.index("${this.inputsCard()}") < card.index("const ranges")
-    assert card.index("const ranges") < card.index("${this.nextRefresh()}") < card.index("${this.runCard.inner(D, V.state)}")
+    best, ranges = card.split("const best", 1)[1].split("const ranges", 1)   # simple first: one line each (Vincent,
+    ranges, more = ranges.split("const bestMore", 1)                          # 2026-11-29), the rest under Details
+    assert "${this.inputsCard()}" not in best and "${this.runCard.inner(D, V.state)}" in ranges and "V.short" in ranges
+    assert "${this.inputsCard()}" in more and "${this.nextRefresh()}" in more and "${V.say}" in more
+    assert '<details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>' in card
+    assert '<div class="grid g2">${bestMore}${rangesMore}</div>' in card and 'new Pref("md_fits_more", false)' in model
+    assert '$("#mdFitsMore")?.addEventListener("toggle", (e) => this.fitsMore.set(e.target.open));' in model
+    assert all("short:" in model.split(f'state: "{s}"', 1)[1][:30] or "short:" in model.split(f'state: "{s}"', 1)[1][:120]
+               for s in ("none", "kept", "ok", "rough"))
     assert 'href="#settings/data">Reset the model</a>' in card and "physio_fresh" not in model
     assert "F.made" in card and "F.kind" in card and "G?.kind" in card and "G?.inputs" in card and "behind the best fit" in card
     assert all(f"{k}:" in model.split("const FIT_KIND", 1)[1].split("};", 1)[0] for k in ("update", "full", "fresh", "refresh"))
