@@ -352,3 +352,32 @@ def test_the_intensity_colours_keep_their_order_in_both_themes():
         r, g, b = (int(z["z7"][i:i + 2], 16) for i in (1, 3, 5))
         assert b > r + 40                                        # z7 blue
         assert all(contrast(t[k], z[k]) >= 4.5 for k in t), (z, t)
+
+
+def test_the_model_page_shows_one_model_and_its_two_fits():
+    """GoodPush issue 11: one card near the top, the best fit (when and how it was made, what it used, a link to reset
+    it in Settings - no reset button on the Model page) beside the ranges (the verdict, which run on what data, its
+    checks, the next refresh, the Run button), the backtest under both; Fitted to and Backtest leave the Status tiles;
+    the fit's parameters folded below the sampler's details. Settings says Rebuild everything doesn't reset the model
+    and calls the fresh fit Reset the model."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    page = model.split("\n  html() {", 1)[1]
+    assert page.index("${this.fitsCard()}") < page.index('<p class="mdgroup">What the model says about you</p>')
+    assert page.index("${this.samplerSection()}") < page.index("${this.parametersSection()}")
+    card = model.split("  fitsCard() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "One model, two fits" in card and '<div class="grid g2">${best}${ranges}</div>' in card
+    assert card.index("const best") < card.index("${this.inputsCard()}") < card.index("const ranges")
+    assert card.index("const ranges") < card.index("${this.nextRefresh()}") < card.index("${this.runCard.inner(D, V.state)}")
+    assert 'href="#settings/data">Reset the model</a>' in card and "physio_fresh" not in model
+    assert "F.made" in card and "F.kind" in card and "G?.kind" in card and "G?.inputs" in card and "behind the best fit" in card
+    assert all(f"{k}:" in model.split("const FIT_KIND", 1)[1].split("};", 1)[0] for k in ("update", "full", "fresh", "refresh"))
+    status = model.split("  statusHtml(D", 1)[1].split("\n  }\n", 1)[0]
+    assert 'tile("Fitted to"' not in status and 'tile("Backtest"' not in status and 'tile("Version"' in status
+    assert "R.due_on" in model and "R.last_tried" in model and "R.every_days" in model
+    params = model.split("  parametersSection() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '<details class="fold" id="mdParams">' in params and "p.prior_sd" in params and "p.group" in params
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    assert ">Reset the model</button>" in settings and "Fit the model from scratch" not in settings
+    assert "model isn't reset" in settings and 'a sampling run on the\n        <a href="#model">Model</a> page' in settings
+    css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    assert ".mdfit + .mdfit" in css and ".mdbt" in css

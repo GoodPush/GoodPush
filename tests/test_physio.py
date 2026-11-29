@@ -1811,3 +1811,60 @@ def test_model_page_says_what_the_fit_used_and_what_the_latest_rides_moved(tmp_p
                          "power_ignored": ["marked", "marked", "heart rate", ""]})
     assert PhysioDiagnostics.set_aside(acts, "2026-02-01") == {"marked": 1, "heart rate": 1}
     assert PhysioDiagnostics.set_aside(None, "2026-02-01") == {"marked": 0, "heart rate": 0}
+
+
+from goodpush.models.physio import PhysioRun as _PhysioRun  # noqa: E402
+
+
+class GivenDataRun(_PhysioRun):
+    """a PhysioRun on the data it's given (`data`) instead of a workspace's, with tiny NUTS runs"""
+    data = None
+    WARMUP, REFRESH_DRAWS, REFRESH_ESS = 12, 4, 0
+
+    def inputs(self):
+        return self.data
+
+
+def test_model_page_says_how_each_fit_was_made_and_what_the_ranges_saw(tmp_path):
+    """GoodPush issue 11 (one model, two fits): the diagnostics keep how the best fit was made (when, full / daily
+    update / ranges refresh / from scratch, its iterations and -log posterior), which run made the ranges and on what
+    data (a full run's can be days behind the best fit), and the fit's parameters bar the weekly noise, grouped, with
+    their prior and 5-95 % once there are draws. The fitting itself doesn't change."""
+    from types import SimpleNamespace
+    from goodpush.models.physio import PhysioDiagnostics, PhysioRun
+    d = synthetic(n_days=84)
+    run = GivenDataRun(SimpleNamespace(processed=tmp_path, reports=tmp_path, cfg={}))
+    run.data = d.until(56)
+    quiet = lambda *a: None  # noqa: E731
+    diag = lambda: json.loads((tmp_path / PhysioDiagnostics.FILE).read_text(encoding="utf-8"))  # noqa: E731
+    run.fit(samples=4, warmup=12, nuts=True, progress=quiet)
+    D = diag()
+    F, G = D["fit"], D["sampling"]
+    assert F["kind"] == "full" and F["iterations"] > 0 and np.isfinite(F["neg_log_post"]) and F["seconds"] >= 0
+    assert len(F["made"]) == len("2026-11-29 12:00") and F["message"]
+    assert G["kind"] == "full" and G["inputs"] == D["inputs"] and G["inputs"]["days"] == 56
+    P = D["parameters"]
+    model = PhysioModel(d.until(56))
+    assert not any(p["name"].startswith("eta") for p in P)
+    assert len(P) == sum(b.mean.size for b in model.spec.blocks if b.name not in ("eta", "eta_drift"))
+    assert {p["group"] for p in P} <= set(PhysioDiagnostics.GROUPS.values()) and P[0]["group"] == "Starting point"
+    assert all(p["p05"] is not None and p["p05"] <= p["p95"] and p["prior_sd"] > 0 for p in P)
+    i = model.spec.names().index("log_tau_f")
+    tau_f = next(p for p in P if p["name"] == "log_tau_f")
+    assert tau_f["prior"] == pytest.approx(model.spec.mean[i], abs=1e-3) and tau_f["group"] == "Fatigue"
+    assert [p["of"] for p in P if p["name"].startswith("bias")] == [s.name for s in model.data.sources]
+    run.data = d.until(63)
+    run.current(progress=quiet)                            # a daily update: the ranges' run and data stay as they were
+    D = diag()
+    assert D["fit"]["kind"] == "update" and D["inputs"]["days"] == 63
+    assert D["sampling"]["kind"] == "full" and D["sampling"]["inputs"]["days"] == 56 and D["draws_day"] == str(d.days[55])
+    run.data = d.until(70)
+    assert run.refresh(quiet) is not None                  # the weekly refresh: its mode and its ranges, today's data
+    D = diag()
+    assert D["fit"]["kind"] == "refresh" and D["sampling"]["kind"] == "refresh" and D["sampling"]["inputs"]["days"] == 70
+    run.fit(progress=quiet, fresh=True)                    # Settings > Reset the model: the ranges go
+    D = diag()
+    assert D["fit"]["kind"] == "fresh" and D["sampling"] is None and D["draws_day"] == ""
+    assert all(p["p05"] is None for p in D["parameters"])
+    with pytest.raises(AssertionError):
+        PhysioRun.made_by("weekly", None, 0.0)

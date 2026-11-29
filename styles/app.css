@@ -770,10 +770,24 @@ details.setsec[open] > summary { border-bottom:1px solid var(--grid); border-rad
 .maint .btn { width:100% }
 @media (max-width:640px) { .maint { grid-template-columns:1fr; gap:4px } .maint p { margin-bottom:10px } }
 
-/* Model page: the ranges verdict at the top, the run button under it */
-.mdverdict { display:flex; flex-direction:column; gap:10px; margin-bottom:6px }
+/* Model page: one model, two fits at the top - the best fit beside the ranges (stacked on a phone: .g2), each a column
+   of facts; the ranges' verdict and Run button in the second, the backtest under both */
+.mdfits { margin-bottom:6px }
+.mdfits > .row { margin-bottom:10px }
+.mdfits .g2 { gap:18px 28px }
+.mdfit { min-width:0; display:flex; flex-direction:column; gap:8px }
+.mdfit h3 { margin:0 }
+.mdfit .facts { margin:0; padding:0; list-style:none; font-size:13px; color:var(--ink2) }
+.mdfit .facts li { padding:2px 0 }
+.mdfit .facts b { color:var(--ink) }
+.mdused { padding-top:8px; border-top:1px solid var(--line) }
+.mdreset { margin:auto 0 0 }
+.mdbt { margin:14px 0 0; padding-top:10px; border-top:1px solid var(--line) }
+@media (min-width:761px) { .mdfit + .mdfit { border-left:1px solid var(--line); padding-left:28px } }
+@media (max-width:760px) { .mdfit + .mdfit { border-top:1px solid var(--line); padding-top:16px } }
 .mdv-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px }
-.mdv-say { color:var(--ink2); font-size:14px; flex:1 1 320px; min-width:0 }
+.mdv-say { color:var(--ink2); font-size:14px; margin:0; min-width:0 }
+.mdpgroup th { text-align:left; padding-top:12px; color:var(--ink2); font-weight:650 }
 .status.gray { background:var(--surface2); color:var(--ink2) }
 /* Model page: its two groups of sections, the riding table's heading, the legend's shaped marks */
 .mdgroup { margin:34px 0 -6px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; font-weight:650;

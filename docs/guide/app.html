@@ -334,9 +334,14 @@ and <strong>what training does for you</strong>: how each kind of riding has mov
 </section>
 <section id="model">
 <h2>Model<a class="headerlink" href="#model" title="Link to this heading">¶</a></h2>
-<p>Can you trust the model behind the Rider page and the plan? Its status (version, what it’s fitted to, when its
-ranges were made), today’s numbers with their uncertainty, how far off its forecasts have been, its predictions
-next to what you rode and measured, and your fatigue. This is the page to look at when you
+<p>Can you trust the model behind the Rider page and the plan? It opens with <strong>One model, two fits</strong>: the same model
+fitted two ways. The <strong>best fit</strong> is its single most likely set of numbers, re-made after every sync in about a second:
+today’s numbers and what training did for you; the card says when it was made, on which data, and what it used. The
+<strong>ranges</strong> come from sampling the same model (a full run from the page’s button, about an hour, or the weekly refresh
+in a few minutes): how sure it is of each number; the card says which run made them, on what data, whether it passed
+its checks and when the next refresh is due. Under both: the last backtest (how far off its 6-week forecasts were).
+Then today’s numbers with their uncertainty, its predictions next to what you rode and measured, your fatigue, and,
+folded, the sampler’s details and the fit’s parameters. This is the page to look at when you
 <a class="reference internal" href="../community/feedback.html#do-the-numbers-make-sense"><span class="std std-ref">compare GoodPush with what you know</span></a>.</p>
 </section>
 <section id="plan">
@@ -362,9 +367,10 @@ often they cried wolf. The chosen ones are checked every morning (Clear / Watch 
 <h2>Settings<a class="headerlink" href="#settings" title="Link to this heading">¶</a></h2>
 <p>Your connections (Garmin, Fitbit, Incyclist, your other computers), the plan’s settings, your athlete details,
 FTP, the model and the trainer, in sections you open and close (each shows its status while closed; <strong>Expand all</strong>
-opens them all). Under <strong>Data and model</strong>: <strong>Rebuild everything</strong> (after importing an export) and <strong>Fit the model
-from scratch</strong> (<code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">physio</span> <span class="pre">--fresh</span></code>: from the model’s priors instead of the last fit, after a model update or
-when its numbers look implausible; its 5-95 % ranges come back with the next full run on the Model page). Everything
+opens them all). Under <strong>Data and model</strong>: <strong>Rebuild everything</strong> (after importing an export: it re-reads the rides
+and updates the model’s best fit, without resetting it) and <strong>Reset the model</strong> (<code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">physio</span> <span class="pre">--fresh</span></code>: from the
+model’s priors instead of the last fit, after a model update or when its numbers look implausible; it also clears the
+5-95 % ranges until a sampling run on the Model page). Everything
 is saved in <code class="docutils literal notranslate"><span class="pre">goodpush.toml</span></code> in your GoodPush folder.</p>
 </section>
 <section id="help-feedback">

@@ -337,6 +337,20 @@ class DailyRanges:
             return None
         return day
 
+    def schedule(self, proj) -> dict:
+        """for the Model page: every_days ([physio] ranges_every_days, 0 = never), due_on (the data day the next
+        refresh is due by: the draws' day + every_days; None without draws or when off; sooner when a best-fit number
+        leaves its range, `is_due`) and last_tried (the data day the last refresh was started for, "" none)."""
+        every = self.every_days(proj.cfg)
+        try:
+            from ..models.physio import PhysioRun
+            with np.load(proj.processed / PhysioRun.FIT, allow_pickle=False) as f:
+                drawn = str(f["draws_day"])
+        except (ImportError, OSError, KeyError, ValueError):
+            drawn = ""
+        due = str((pd.Timestamp(drawn) + pd.Timedelta(days=every)).date()) if drawn and every > 0 else None
+        return {"every_days": every, "due_on": due, "last_tried": self.tried(proj)}
+
     def tried(self, proj) -> str:
         """the data day the last refresh was started for ("" none)."""
         try:
@@ -442,12 +456,12 @@ class FullModelRun:
         return ""
 
     def start_fresh(self, proj):
-        """Settings → Data → Fit the model from scratch (`fresh_fit`) as a job; raises ValueError (busy's reason)
+        """Settings → Data → Reset the model (`fresh_fit`) as a job; raises ValueError (busy's reason)
         when it can't start now - never while a NUTS run (its checkpoint) or another job goes on."""
         why = self.busy(proj)
         if why:
             raise ValueError(why)
-        return self.jobs.start("Fitting the model from scratch", lambda log: self.fresh_fit(proj, log))
+        return self.jobs.start("Resetting the model (a fit from scratch)", lambda log: self.fresh_fit(proj, log))
 
     @staticmethod
     def fresh_fit(proj, log) -> None:
@@ -2337,6 +2351,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         out["inputs"]["set_aside"] = PhysioDiagnostics.set_aside(data._tables()[1],
                                                                                  out["inputs"]["first_day"])
                     out["run"] = full_run.status()
+                    out["ranges_refresh"] = ranges.schedule(proj)     # when the weekly refresh is next due
                     return self._json(out)
                 if u.path == "/api/model_run":          # the Model page's full run, while it goes (FullModelRun)
                     return self._json(full_run.status())

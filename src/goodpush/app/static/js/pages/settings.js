@@ -80,11 +80,12 @@ class SettingsPage extends Page {
   ${this.section("data", "Data and model", lastRun ? `last analysis ${esc(lastRun)}` : "Not analysed yet", `<div class="card">
     <div class="maint">
       <div><button class="btn" data-act="rebuild">Rebuild everything</button></div>
-      <p class="small muted">Re-read every ride file and re-analyse. Use it after importing a Strava or Garmin export.</p>
-      <div><button class="btn" id="physiofresh">Fit the model from scratch</button></div>
+      <p class="small muted">Re-read every ride file and re-analyse, then update the model's best fit as after any sync (the
+        model isn't reset). Use it after importing a Strava or Garmin export.</p>
+      <div><button class="btn" id="physiofresh">Reset the model</button></div>
       <p class="small muted">Fit the physiological model again from its starting assumptions instead of the last fit, then
         update the analysis and plan (the same as <code>goodpush physio --fresh</code>). Use it after a model update or when
-        its numbers look implausible. Takes a few minutes, and the 5–95 % ranges are cleared until the next full run on the
+        its numbers look implausible. Takes a few minutes. It also clears the 5–95 % ranges until a sampling run on the
         <a href="#model">Model</a> page.</p>
     </div>
     <p class="small muted" style="margin:12px 0 0">Last analysis: ${lastRun ? esc(lastRun) : "never"}</p>
@@ -368,11 +369,11 @@ class SettingsPage extends Page {
     }
     if (!want) this.jumped = "";
     $("#physiofresh")?.addEventListener("click", async () => {
-      if (!await ask.confirm({title: "Fit the model from scratch?", yes: "Fit from scratch", danger: true,
+      if (!await ask.confirm({title: "Reset the model?", yes: "Reset the model", danger: true,
         text: "It starts from the model's priors instead of the last fit (the same as goodpush physio --fresh), then "
           + "updates the analysis and plan.\n\nA stopped sampling run's checkpoint is dropped, and the 5–95 % ranges "
-          + "are cleared until the next full run on the Model page."})) return;
-      api.action({action: "physio_fresh"}, "Fitting the model from scratch…");
+          + "are cleared until a sampling run on the Model page (about an hour)."})) return;
+      api.action({action: "physio_fresh"}, "Resetting the model…");
     });
     const sk = $("#savekey");
     if (sk) sk.addEventListener("click", async () => {

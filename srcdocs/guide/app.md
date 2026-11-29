@@ -55,9 +55,14 @@ and **what training does for you**: how each kind of riding has moved your numbe
 
 ## Model
 
-Can you trust the model behind the Rider page and the plan? Its status (version, what it's fitted to, when its
-ranges were made), today's numbers with their uncertainty, how far off its forecasts have been, its predictions
-next to what you rode and measured, and your fatigue. This is the page to look at when you
+Can you trust the model behind the Rider page and the plan? It opens with **One model, two fits**: the same model
+fitted two ways. The **best fit** is its single most likely set of numbers, re-made after every sync in about a second:
+today's numbers and what training did for you; the card says when it was made, on which data, and what it used. The
+**ranges** come from sampling the same model (a full run from the page's button, about an hour, or the weekly refresh
+in a few minutes): how sure it is of each number; the card says which run made them, on what data, whether it passed
+its checks and when the next refresh is due. Under both: the last backtest (how far off its 6-week forecasts were).
+Then today's numbers with their uncertainty, its predictions next to what you rode and measured, your fatigue, and,
+folded, the sampler's details and the fit's parameters. This is the page to look at when you
 [compare GoodPush with what you know](../community/feedback.md#do-the-numbers-make-sense).
 
 ## Plan
@@ -83,9 +88,10 @@ Illnesses come from words like "sick", "flu", "covid" or "cough" in your ride de
 
 Your connections (Garmin, Fitbit, Incyclist, your other computers), the plan's settings, your athlete details,
 FTP, the model and the trainer, in sections you open and close (each shows its status while closed; **Expand all**
-opens them all). Under **Data and model**: **Rebuild everything** (after importing an export) and **Fit the model
-from scratch** (`goodpush physio --fresh`: from the model's priors instead of the last fit, after a model update or
-when its numbers look implausible; its 5-95 % ranges come back with the next full run on the Model page). Everything
+opens them all). Under **Data and model**: **Rebuild everything** (after importing an export: it re-reads the rides
+and updates the model's best fit, without resetting it) and **Reset the model** (`goodpush physio --fresh`: from the
+model's priors instead of the last fit, after a model update or when its numbers look implausible; it also clears the
+5-95 % ranges until a sampling run on the Model page). Everything
 is saved in `goodpush.toml` in your GoodPush folder.
 
 ## Help & feedback
