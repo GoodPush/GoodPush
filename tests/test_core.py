@@ -1830,11 +1830,14 @@ def test_interval_recovery_share():
     assert "hrr_share" not in r.summary()["intervals"][0]
 
 
-def fit_with_file_id(kind: int, created_unix: int) -> bytes:
-    """a minimal FIT file: just its file_id (type, time_created)."""
+def fit_with_file_id(kind: int, created_unix: int, first_record_unix: int | None = None) -> bytes:
+    """a minimal FIT file: its file_id (type, time_created) and, if given, one record (its timestamp)."""
     from goodpush.io import fit
     recs = bytes([0x40, 0, 0]) + struct.pack("<HB", 0, 2) + bytes([0, 1, 0x00, 4, 4, 0x86])
     recs += bytes([0x00, kind]) + struct.pack("<I", created_unix - fit.FIT_EPOCH_OFFSET)
+    if first_record_unix is not None:
+        recs += bytes([0x41, 0, 0]) + struct.pack("<HB", 20, 1) + bytes([253, 4, 0x86])
+        recs += bytes([0x01]) + struct.pack("<I", first_record_unix - fit.FIT_EPOCH_OFFSET)
     return struct.pack("<BBHI4sH", 14, 0x20, 2100, len(recs), b".FIT", 0) + recs + b"\x00\x00"
 
 
@@ -1852,14 +1855,19 @@ def test_garmin_export_activities_matched_to_their_files(tmp_path):
     acts = [{"activityId": 11, "name": "Hill repeats", "activityType": "cycling", "startTimeGmt": t0 * 1000.0,
              "duration": 3_600_000.0, "elapsedDuration": 3_700_000.0, "distance": 3_000_000.0, "avgPower": 210.0},
             {"activityId": 12, "name": "Zwift", "activityType": "virtual_ride", "startTimeGmt": (t0 + 86400) * 1000.0,
-             "duration": 1_800_000.0}]
+             "duration": 1_800_000.0},
+            {"activityId": 13, "name": "Zwift - Race", "activityType": "virtual_ride",
+             "startTimeGmt": (t0 + 2 * 86400) * 1000.0, "duration": 2_400_000.0}]
     (fit_dir / "me_0_summarizedActivities.json").write_text(_json.dumps([{"summarizedActivitiesExport": acts}]))
     with zipfile.ZipFile(up / "UploadedFiles_0-_Part1.zip", "w") as z:
         z.writestr("me_1.fit", fit_with_file_id(4, t0 + 2))                  # the ride's file, created 2 s in
         z.writestr("me_2.fit", fit_with_file_id(32, t0 + 3))                 # a monitoring file: not an activity
-    assert G.import_export_activities(g, progress=lambda *a: None) == 2
+        # a Zwift event: the file is created on joining, 20 min before the start; its records begin at the start
+        z.writestr("me_3.fit", fit_with_file_id(4, t0 + 2 * 86400 - 1200, t0 + 2 * 86400 + 1))
+    assert G.import_export_activities(g, progress=lambda *a: None) == 3
     t = pd.read_csv(g / "activities" / "activities_garmin.csv", dtype=str, keep_default_na=False).set_index("id")
     assert t.loc["garmin_11", "filename"] == "garmin_11.fit" and t.loc["garmin_12", "filename"] == ""
+    assert t.loc["garmin_13", "filename"] == "garmin_13.fit"
     assert float(t.loc["garmin_11", "elapsed_s"]) == 3700 and float(t.loc["garmin_11", "distance_m"]) == 30000   # ms, cm
     assert t.loc["garmin_11", "type"] == "Ride" and t.loc["garmin_11", "start_utc"].startswith("2025-10-09")
     assert G.import_export_activities(g, progress=lambda *a: None) == 0      # again: nothing to do

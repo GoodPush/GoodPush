@@ -84,7 +84,8 @@ class PeerRules:
     HISTORY = ("data/processed/plan_state.json",)      # days before today are history: a merge never drops one
     ROWS = {"activities_goodpush.csv": "id",            # file name -> the column that identifies a row
             "activities_garmin.csv": "id"}             # (Garmin downloaded on both computers: every activity kept)
-    INDEX = ("data/raw/garmin/activities/export_activity_files.json",)   # JSON indexes: both sides' entries kept
+    INDEX = ("data/raw/garmin/activities/export_activity_files.json",     # JSON indexes: both sides' entries kept
+             "data/raw/garmin/activities/export_activity_files_2.json")
     DERIVED = ("data/processed/", "reports/")
     REBUILT = "data/raw/garmin/api/"                   # Garmin's combined files: rebuilt from the per-day ones (raw/)
     MACHINE = {"paths": ("downloads",), "incyclist": None, "ride": ("x", "y", "scale", "opacity", "click_through"),
