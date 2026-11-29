@@ -1,7 +1,23 @@
-## goodpush 0.4.1
+## goodpush 0.5.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.5.0
+
+- **Physiological model v18: slow change over the years is kept apart from training.** Your level without training
+  (age, health, life) may now drift slowly, about a step a quarter. Before, a fitness that fell or rose over years
+  for reasons other than training made the model think training did little, and "% from training" dropped. On the
+  Model page the tile now gives the share of your ups and downs that training explains apart from that slow change,
+  and how large the slow change is. Forecasts and the plan keep your level where it is today.
+- On the first run after updating, your fit is redone (about a minute); the ranges need a new full run (the Model
+  page shows the command).
+- **The heart-rate split on a first fit:** a new model's first fit now splits your rides' heart rate by its evidence
+  straight away, instead of using power alone until older data changed.
+- **Model starts on** (Settings > Physiological model): the first day the model learns from. Leave it empty for your first
+  ride with power. A change refits the model.
+- **Fixed:** Garmin export rides from Zwift events (whose file is created before the ride starts) now get their
+  ride file.
 
 ### New in 0.4.1
 
