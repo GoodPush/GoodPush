@@ -1049,7 +1049,7 @@ def _physio(processed) -> dict | None:
         from ..physio import PowerCurve
         p20 = np.asarray(PowerCurve.power(1200.0, *(st[c].to_numpy(float) for c in ("cp", "w_prime", "pmax", "fade"))))
         out["p20"] = [_num(v, 1) for v in p20]
-    diag =_read_json(processed / PhysioDiagnostics.FILE, {}) or {}
+    diag = _read_json(processed / PhysioDiagnostics.FILE, {}) or {}
     out["assumed"] = diag.get("assumed") or []                          # said by the numbers
     out["draws_day"] = diag.get("draws_day") or diag.get("full_date") or None   # the ranges' run (pages: when older)
     from ..physio import CHAINS

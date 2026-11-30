@@ -22,9 +22,13 @@ export class Trend {
     return v == null ? null : v;
   }
 
-  // the change in k over the n days up to ds (null when either end has no number)
+  // the change in k over the n days up to ds (null when either end has no number). A day just past the states' last
+  // reads the last (index): the n days count back from that day, so the change still spans n days
   change(k, ds, n) {
-    const now = this.value(k, ds), then = this.at.has(addDays(ds, -n)) ? this.P[k]?.[this.at.get(addDays(ds, -n))] : null;
+    const i = this.index(ds);
+    if (i < 0) return null;
+    const j = this.at.get(addDays(this.P.date[i], -n));
+    const now = this.P[k]?.[i], then = j == null ? null : this.P[k]?.[j];
     return now == null || then == null ? null : now - then;
   }
 
