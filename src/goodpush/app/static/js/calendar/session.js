@@ -206,7 +206,10 @@ class SessionModal {
         : `<div class="col-start-1"><b class="group-hover:underline">${esc(niceDate(c.date.slice(0, 10)))}</b>
           <div class="text-md text-muted [&_b]:font-semibold">Now: ${this.sessionLine(c.from, c.to)}</div>
           <div>Proposed: ${this.sessionLine(c.to, c.from)}</div></div>`;
-      return `<div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 border-t border-grid py-2 max-md:grid-cols-1 ${c.kind === "ftp" ? "" : `group cursor-pointer" data-goto="${esc(c.date.slice(0, 10))}" title="Show it in the calendar`}">${what}
+      // a day's change opens that day: its own classes and attributes (an FTP change has neither)
+      const day = c.kind === "ftp" ? ["", ""]
+        : ["group cursor-pointer", ` data-goto="${esc(c.date.slice(0, 10))}" title="Show it in the calendar"`];
+      return `<div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 border-t border-grid py-2 max-md:grid-cols-1 ${day[0]}"${day[1]}>${what}
       <div class="col-start-1 text-sm text-muted">${esc(c.why)}</div>
       <div class="col-start-2 row-[1/span_2] flex items-center gap-1.5 max-md:col-start-1 max-md:row-auto"><button class="btn sm primary" data-decide="accept" data-key="${esc(key)}">Accept</button>
         <button class="btn sm" data-decide="reject" data-key="${esc(key)}">Reject</button></div></div>`;

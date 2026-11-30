@@ -474,7 +474,7 @@ class CalendarPage extends Page {
     $("#calclear").addEventListener("click", () => this.clearMine());
     sessionMoves.wireCalDrag(cal);
     document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => sessionModal.decide(b.dataset.decide, b.dataset.key)));
-    document.querySelectorAll("[data-goto]").forEach((r) => r.addEventListener("click", (e) => {   // a proposed change: to its day
+    document.querySelectorAll(".card.proposal [data-goto]").forEach((r) => r.addEventListener("click", (e) => {   // a proposed change: to its day
       if (e.target.closest("button, a")) return;
       const ds = r.dataset.goto.slice(0, 10), cell = cal.querySelector(`.cd[data-day="${ds}"]`);
       cal.scrollIntoView({block: "nearest", behavior: "smooth"});
