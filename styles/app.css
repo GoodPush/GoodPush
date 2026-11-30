@@ -271,6 +271,8 @@ td.n { white-space:nowrap }
 .btn.ghost { --btn-color:transparent; --btn-border:transparent }
 .btn.ghost:hover { --btn-bg:var(--surface2) }
 .btn.circle { --btn-p:0; width:var(--size); border-radius:999px }
+.btn.danger { --btn-fg:var(--bad); --btn-border:color-mix(in srgb, var(--bad) 45%, var(--line)) }
+.btn.danger:hover { --btn-bg:var(--bad-bg) }
 .seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden }
 .seg button { border:0; background:var(--surface); padding:8px 14px; min-height:40px; cursor:pointer; font-weight:550; color:var(--ink2) }
 .seg button:hover:not(.on) { color:var(--ink) }
@@ -352,6 +354,7 @@ td.n, th.n { text-align:right; font-variant-numeric:tabular-nums }
 .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px }
 .legend i.dot { width:9px; height:9px; border-radius:50% }
 .legend i.band { height:9px; opacity:.35 }
+.legend i.dash { height:0; border-top:2px dashed; background:none !important; border-radius:0 }
 .chart-note { font-size:12.5px; color:var(--muted); margin-top:4px }
 
 .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
@@ -424,18 +427,24 @@ select[data-dip] { max-width:260px }
 .seg.small button { min-height:34px; padding:5px 10px; font-size:13px }
 #dipfilt { flex-wrap:wrap }
 
-/* calendar */
-.legend i.dash { height:0; border-top:2px dashed; background:none !important; border-radius:0 }
-.calchart { padding:12px 12px 6px }
-.tssbox { display:grid; grid-template-columns:40px minmax(0,1fr); margin-top:4px }
+/* a hint: the bulb by a title, its text in a tooltip (widgets.js hint) */
+.hint { display:inline-block; cursor:help; font-size:14px; margin-left:6px; vertical-align:middle; font-weight:400; border-radius:4px }
+#hintTip { position:fixed; z-index:60; pointer-events:none; width:min(380px, calc(100vw - 16px)); white-space:normal;
+  font-size:12.5px; font-weight:400; line-height:1.45; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line); border-radius:9px; padding:8px 10px; box-shadow:0 4px 18px rgba(0,0,0,.18) }
+#hintTip p { margin:0 0 4px } #hintTip p:last-child { margin-bottom:0 } #hintTip p.head { font-weight:600; margin-top:6px }
+#hintTip ul { margin:2px 0 6px; padding-left:16px } #hintTip ul:last-child { margin-bottom:0 } #hintTip li { margin:1px 0 }
+/* the Sources page's cards (pages/sources.js); a setting's days of the week (pages/settings.js) */
+.card.sources { margin-bottom:10px } .card.sources h3 { margin:0 0 2px } .card.sources ul { margin:6px 0 0; padding-left:20px; font-size:13px } .card.sources li { margin:3px 0 }
+.avail { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; margin-top:4px }
+
+/* Calendar (calendar/*.js): Tailwind utilities in its markup, and CSS for the parts below, whose looks follow states
+   set from JS (dragging, pasting, the hovered or focused day, a session's lock) and the workout type's colour (--c):
+   the TSS chart's scroller, the week grid, the day cells with the sessions and rides in them, the week's totals */
 .tss-scroll { position:relative; overflow-x:auto; overflow-y:hidden; cursor:grab; touch-action:pan-x; scrollbar-width:thin; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
 .tss-scroll.drag { cursor:grabbing }
 .tss-scroll svg { display:block }
 .tss-scroll .tip { top:4px }
-.caltools { margin-top:10px; gap:8px; flex-wrap:wrap }
-.card.sources { margin-bottom:10px } .card.sources h3 { margin:0 0 2px } .card.sources ul { margin:6px 0 0; padding-left:20px; font-size:13px } .card.sources li { margin:3px 0 }
-.caltools .goto { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--ink2) }
-.caltools .goto input { width:auto; min-height:34px; padding:3px 8px }
 .wk.focus { outline:2px solid var(--accent); outline-offset:-2px; position:relative; z-index:1 }
 .ws { cursor:pointer }
 .cal .cd.hl { background:color-mix(in srgb, var(--accent) 16%, var(--surface)); box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent) }   /* the hovered day: wins over shaded months and past days */
@@ -443,19 +452,8 @@ select[data-dip] { max-width:260px }
 .awaytag { font:inherit; font-size:11.5px; color:var(--ink2); font-weight:600; text-align:left; background:none; border:1px solid transparent; border-radius:6px; padding:1px 4px; cursor:pointer }
 .awaytag:hover { border-color:var(--line) }
 .awaytag.sel { color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); border-color:var(--accent) }
-.away-list .row { padding:5px 0; border-bottom:1px solid var(--grid) }
-.hint { display:inline-block; cursor:help; font-size:14px; margin-left:6px; vertical-align:middle; font-weight:400; border-radius:4px }
-#hintTip { position:fixed; z-index:60; pointer-events:none; width:min(380px, calc(100vw - 16px)); white-space:normal;
-  font-size:12.5px; font-weight:400; line-height:1.45; color:var(--ink); background:var(--surface);
-  border:1px solid var(--line); border-radius:9px; padding:8px 10px; box-shadow:0 4px 18px rgba(0,0,0,.18) }
-#hintTip p { margin:0 0 4px } #hintTip p:last-child { margin-bottom:0 } #hintTip p.head { font-weight:600; margin-top:6px }
-#hintTip ul { margin:2px 0 6px; padding-left:16px } #hintTip ul:last-child { margin-bottom:0 } #hintTip li { margin:1px 0 }
-.cal { position:relative; margin-top:8px; height:calc(100vh - 330px); min-height:360px; overflow-y:auto; overscroll-behavior:contain;
-  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius) }
+/* the week grid: the days and the week's totals, in the header and every week row */
 .cal-head, .wk { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)) 96px }
-.cal-head { position:sticky; top:0; z-index:2; background:var(--surface2); border-bottom:1px solid var(--line);
-  font-size:12px; font-weight:600; color:var(--ink2) }
-.cal-head div { padding:6px 8px }
 .wk { min-height:88px; border-bottom:1px solid var(--grid) }
 .cd { min-width:0; padding:5px 5px 7px; border-right:1px solid var(--grid); display:flex; flex-direction:column; gap:4px }
 .cd.alt { background:color-mix(in srgb, var(--surface2) 55%, transparent) }
@@ -498,13 +496,6 @@ select[data-dip] { max-width:260px }
 /* your change: the lock on blue (click: lock it; locked, click: back to the plan's version) */
 .pl .lk.mine { opacity:1; filter:none; border-radius:4px; padding:0 2px; margin-left:3px;
   background:color-mix(in srgb, var(--accent) 28%, transparent); box-shadow:0 0 0 1px var(--accent) }
-.edit-row { display:grid; grid-template-columns:1fr auto; gap:8px 10px; align-items:end; margin-top:10px }
-details.edit { margin-top:12px }
-.btn.danger { --btn-fg:var(--bad); --btn-border:color-mix(in srgb, var(--bad) 45%, var(--line)) }
-.btn.danger:hover { --btn-bg:var(--bad-bg) }
-.avail { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; margin-top:4px }
-.ev { font-size:11.5px; font-weight:650; padding:2px 6px; border-radius:7px; background:var(--warn-bg); color:var(--ink);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .pl[data-ds] { cursor:pointer }
 .pl[data-ds]:not(.rest) { cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
 .pl[data-ds] svg { pointer-events:none }
@@ -561,16 +552,6 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
 .ask-btns { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px }
 .card.sm { padding:10px 12px; margin-top:12px }
 .card.proposal { border-color:var(--warn); box-shadow:0 0 0 1px var(--warn) inset; margin-bottom:12px }
-.pr-row { display:grid; grid-template-columns:1fr auto; gap:2px 12px; padding:8px 0; border-top:1px solid var(--grid) }
-.pr-row .pr-what { grid-column:1 }
-.pr-row .pr-was { color:var(--muted); font-size:.92em }
-.pr-row .pr-was b { font-weight:600 }
-.pr-row > .small { grid-column:1 }
-.pr-btns { grid-column:2; grid-row:1 / span 2; display:flex; gap:6px; align-items:center }
-.pr-row s { color:var(--muted) }
-.prop { font-size:11px; color:var(--warn); border:1.5px dashed var(--warn); border-radius:7px; padding:2px 6px;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-@media (max-width:760px) { .pr-row { grid-template-columns:1fr } .pr-btns { grid-column:1; grid-row:auto } .prop { font-size:10px; padding:1px 3px } }
 .drag-ghost { position:fixed; z-index:30; pointer-events:none; max-width:220px; padding:5px 9px; border-radius:8px;
   background:var(--ink); color:var(--bg); font-size:12.5px; font-weight:600; box-shadow:0 6px 18px rgba(0,0,0,.25);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -584,8 +565,6 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
 .ramp-slow { color:var(--muted); font-weight:600; cursor:help }
 @media (max-width:760px) {
   .cal-head, .wk { grid-template-columns:repeat(7, minmax(0,1fr)) 50px }
-  .cal-head div { padding:5px 3px; text-align:center }
-  .cal { height:calc(100vh - 360px - var(--nav-h)); min-height:360px }
   .wk { min-height:64px }
   .cd { padding:3px 2px; gap:3px }
   .pl, .ac { padding:2px 3px; font-size:10.5px; border-radius:5px }
@@ -605,11 +584,7 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
 .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:baseline }
 .chk.smooth input { width:110px; height:auto; accent-color:var(--s1) } .chk.smooth span { min-width:56px }
 .chk { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer } .chk input { width:16px; height:16px; margin:0 }
-.clipbar { display:flex; align-items:center; gap:8px; margin-top:12px; padding:8px 12px; border-radius:var(--radius); background:var(--surface2); border:1px dashed var(--line); font-size:13px }
-.clipbar[hidden], .btn[hidden] { display:none }
-/* days away picked on the calendar: a popup at the bottom of the window, only while some are picked */
-.clipbar.pop { position:fixed; z-index:45; left:50%; bottom:24px; transform:translateX(-50%); width:min(560px, calc(100vw - 32px));
-  margin:0; background:var(--surface); border:1px solid var(--line); box-shadow:0 6px 24px rgba(0,0,0,.18) }
+.btn[hidden] { display:none }
 .cal.pasting .cd.fut, .cal.pasting .cd.today { cursor:copy }
 .cal.pasting .cd.fut:hover, .cal.pasting .cd.today:hover { box-shadow:inset 0 0 0 2px var(--accent) }
 .cal.pasting, .cal.pasting * { user-select:none; -webkit-user-select:none }   /* Shift+click pastes, not selects */
@@ -620,8 +595,6 @@ body.dropping::after { content:"Drop your Garmin or Strava export (.zip) to impo
   color:var(--ink); background:color-mix(in srgb, var(--surface) 88%, transparent); border:3px dashed var(--accent); border-radius:16px; pointer-events:none }
 
 /* a proposed change you clicked: its day in the calendar lights up for a moment */
-.pr-row[data-goto] { cursor:pointer }
-.pr-row[data-goto]:hover .pr-what b:first-child { text-decoration:underline }
 .cd.flash { animation:dayflash 1.6s ease-out }
 @keyframes dayflash { 0%, 30% { box-shadow:inset 0 0 0 2px var(--accent); background:color-mix(in srgb, var(--accent) 18%, transparent) } }
 
@@ -648,10 +621,7 @@ details.fold[open] > summary { margin-bottom:8px }
 .pos { color:var(--good) } .neg { color:var(--bad) }
 .tip .tipnote, .etip .tipnote { white-space:normal; max-width:320px; margin-top:2px }
 .tip .tipnote b, .etip .tipnote b { margin-left:0 }
-/* the Calendar's season editor (calendar/season.js) */
-.season-tools { gap:6px; margin-top:8px; flex-wrap:wrap; align-items:center }
-.season-tools .b-chip { cursor:grab; user-select:none; touch-action:none }
-.season-edit { margin-top:8px; align-items:flex-end }
+/* the Calendar's season band on the TSS chart (calendar/season.js) */
 #seasonBand .sb { cursor:grab }
 #seasonBand .sb-rec { cursor:grab }
 #seasonBand .sb-edge { cursor:ew-resize }

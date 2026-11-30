@@ -52,6 +52,23 @@ const CAL_HELP = "Chart and calendar follow each other.\n" +
   "• Clear my changes: the unlocked ones go back to the plan\n" +
   "• Days away (✈): the plan moves around them; click tags (Shift+click: a range), then Remove";
 
+// The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+// The week grid, the day cells, the sessions and rides in them and the TSS chart keep their CSS (styles/app.css):
+// their looks follow states set from JS (dragging, pasting, the hovered day) and the workout type's colour.
+export const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
+export const EDIT_ROW = "grid grid-cols-[1fr_auto] items-end gap-x-2.5 gap-y-2";   // fields, each with its button
+// a bar about what you're doing: a session copied (BAR + COPIED, in the page), days away picked (BAR + POP: at the
+// bottom of the window, on a phone above its bottom bar as the toast). One class per property: two would fight.
+const BAR = "flex items-center gap-2 rounded-box border border-line px-3 py-2 text-sm";
+const COPIED = "mt-3 border-dashed bg-surface2";
+const POP = "fixed bottom-6 left-1/2 z-45 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 bg-surface shadow-pop " +
+  "max-md:bottom-[calc(var(--nav-h)+20px)]";
+// the calendar's scroll box (fit() sets its height to the window once drawn; this is before that)
+const CAL_BOX = "relative mt-2 h-[calc(100vh-330px)] min-h-90 overflow-y-auto overscroll-contain rounded-box border " +
+  "border-line bg-surface max-md:h-[calc(100vh-360px-var(--nav-h))]";
+const CAL_HEAD = "cal-head sticky top-0 z-2 border-b border-line bg-surface2 text-xs font-semibold text-ink2";
+const CAL_HEAD_DAY = "px-2 py-1.5 max-md:px-0.75 max-md:py-1.25 max-md:text-center";
+
 class CalendarPage extends Page {
   wire() { requestAnimationFrame(() => this.wireCalendar()); }
 
@@ -192,13 +209,13 @@ class CalendarPage extends Page {
         const away = this.CAL.away?.[ds];
         const plans = (away != null ? `<button class="awaytag${AWAY_SEL.has(ds) ? " sel" : ""}" data-away="${ds}" title="You can't ride this day. Click to pick it (Shift+click: a range), then Remove">✈ Away${away ? ` · ${esc(away)}` : ""}</button>` : "") +
           (M.planByDay[ds] || []).filter((k) => away == null || this.CAL.planned[k].type !== "rest").map((k) => sessionModal.calPlan(this.CAL.planned[k], k)).join("") +
-          (this.CAL.events || []).filter((e) => e.date === ds).map((e) => `<div class="ev" title="${esc(e.series)}">🏁 ${esc(e.priority)} · ${esc(e.name)}</div>`).join("");
+          (this.CAL.events || []).filter((e) => e.date === ds).map((e) => `<div class="truncate rounded-selector bg-warn-bg px-1.5 py-0.5 text-2xs font-semibold text-ink" title="${esc(e.series)}">🏁 ${esc(e.priority)} · ${esc(e.name)}</div>`).join("");
         cells += `<div class="cd${i === M.ti ? " today" : ""}${i > M.ti ? " fut" : ""}${d.getMonth() % 2 ? " alt" : ""}${away != null ? " away" : ""}" data-day="${ds}" data-i="${i}">
         <div class="dn">${mon}${dn}</div>${plans}${(M.byDay[ds] || []).map((a) => sessionModal.calAct(a)).join("")}</div>`;
       }
       const hrs = hhmm;
       const sum = W.act ? `<b>${fmt(W.act)}</b><span>TSS${W.min ? ` · ${hrs(W.min)}` : ""}</span>${W.rest ? `<span>plan ${fmt(W.total)} · ${hrs(W.min + W.pmin)}</span>` : ""}`
-        : W.rest ? `<b class="pln">${fmt(W.total)}</b><span>TSS · ${hrs(W.pmin)} planned</span>` : '<span class="muted">–</span>';
+        : W.rest ? `<b class="pln">${fmt(W.total)}</b><span>TSS · ${hrs(W.pmin)} planned</span>` : '<span class="text-muted">–</span>';
       const rf = (this.CAL.ramp_flags || {})[W.start];
       const lim = ((this.CAL.push_weeks || []).includes(W.start) ? `<span class="pushwk" title="${PUSH_WEEK_TIP}">push week</span>` : "") +
         ((this.CAL.hours_limited || []).includes(W.start) ? `<span class="hrlim" title="${HOURS_LIMITED_TIP}">at your hours</span>` : "") +
@@ -213,32 +230,31 @@ class CalendarPage extends Page {
     if (!this.CAL) return '<h1>Calendar</h1><div class="loading">Loading…</div>';
     if (!this.CAL.tss) return '<h1>Calendar</h1><div class="card">Couldn\'t load the calendar. Run <code>goodpush run</code> first.</div>';
     return `
-  <div class="row"><h1>Calendar</h1>${hint(CAL_HELP)}</div>
-  <div class="card calchart">
-    <div class="small" style="margin-bottom:6px">${this.phaseNow()}</div>
+  <div class="${ROW}"><h1>Calendar</h1>${hint(CAL_HELP)}</div>
+  <div class="card px-3 pt-3 pb-1.5">
+    <div class="mb-1.5 text-sm">${this.phaseNow()}</div>
     <div class="legend"><span><i style="background:linear-gradient(90deg,var(--z3),var(--z5),var(--z7))"></i>Daily TSS, coloured by workout type</span><span><i class="band" style="background:var(--s1)"></i>Weekly TSS</span>
       <span><i style="background:var(--s2)"></i>Running weekly TSS</span><span><i class="dash" style="border-color:var(--s1)"></i>Planned</span>
       <span><i class="dash" style="border-color:var(--s3)"></i>Week target</span></div>
-    <div class="tssbox"><div id="tssAxis"></div><div class="tss-scroll" id="tssScroll"></div></div>
+    <div class="mt-1 grid grid-cols-[40px_minmax(0,1fr)]"><div id="tssAxis"></div><div class="tss-scroll" id="tssScroll"></div></div>
     ${seasonBlocks.tools()}
   </div>
   ${sessionModal.proposalCard()}
-  <div class="clipbar pop" id="awaybar" role="dialog" aria-label="Days away picked" hidden><span id="awaysel"></span><span class="spacer"></span><button class="btn sm primary" id="awayrm">Remove</button><button class="btn sm" id="awaynone">Cancel</button></div>
-  ${sessionMoves.CLIP ? `<div class="clipbar"><span>📋 <b>${esc(sessionMoves.CLIP.title)}</b> copied · click a day to paste it (or Cmd / Ctrl+V over a day); hold Shift to paste on more days</span><span class="spacer"></span><button class="btn sm" id="clipdone">Done</button></div>` : ""}
-  <div class="row caltools">
+  <div class="${BAR} ${POP} [&[hidden]]:hidden" id="awaybar" role="dialog" aria-label="Days away picked" hidden><span class="mr-auto" id="awaysel"></span><button class="btn sm primary" id="awayrm">Remove</button><button class="btn sm" id="awaynone">Cancel</button></div>
+  ${sessionMoves.CLIP ? `<div class="${BAR} ${COPIED}"><span class="mr-auto">📋 <b>${esc(sessionMoves.CLIP.title)}</b> copied · click a day to paste it (or Cmd / Ctrl+V over a day); hold Shift to paste on more days</span><button class="btn sm" id="clipdone">Done</button></div>` : ""}
+  <div class="mt-2.5 flex flex-wrap items-center gap-2">
     <button class="btn sm" id="caltoday">Today</button>
-    <label class="goto">Go to <input type="date" id="calgoto" min="${this.CAL.start}" max="${addDays(this.CAL.start, this.calModel().n - 1)}" value="${this.calFocus != null ? this.calModel().dates[this.calFocus * 7] : this.CAL.today}"></label>
+    <label class="flex items-center gap-1.5 text-sm text-ink2">Go to <input class="min-h-8.5 w-auto px-2 py-0.75" type="date" id="calgoto" min="${this.CAL.start}" max="${addDays(this.CAL.start, this.calModel().n - 1)}" value="${this.calFocus != null ? this.calModel().dates[this.calFocus * 7] : this.CAL.today}"></label>
     <button class="btn sm" id="calaway" title="Days you can't ride (travel, work): the plan works around them">Days away</button>
-    <button class="btn sm" id="calclear" title="Your changes from today on that aren't locked go back to the plan">
+    <button class="btn sm mr-auto" id="calclear" title="Your changes from today on that aren't locked go back to the plan">
       Clear my changes</button>
-    <span class="spacer"></span>
     <button class="btn sm" id="calnew" title="Build your own workout: drag blocks or write it as text">New workout</button>
   </div>
-  <div class="cal${sessionMoves.CLIP ? " pasting" : ""}" id="cal">
-    <div class="cal-head">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div>${d}</div>`).join("")}<div>Week</div></div>
+  <div class="cal${sessionMoves.CLIP ? " pasting" : ""} ${CAL_BOX}" id="cal">
+    <div class="${CAL_HEAD}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Week"].map((d) => `<div class="${CAL_HEAD_DAY}">${d}</div>`).join("")}</div>
     ${this.calRows()}
   </div>
-  <div class="legend" style="margin-top:8px"><span><i class="dash" style="border-color:var(--muted)"></i>Planned session</span>
+  <div class="legend mt-2"><span><i class="dash" style="border-color:var(--muted)"></i>Planned session</span>
     <span><i class="band" style="background:var(--muted)"></i>What you did (click to open)</span></div>`;
   }
 
@@ -314,11 +330,11 @@ class CalendarPage extends Page {
     const ahead = fut && p != null;            // a day still to come: "planned" once, by the date
     const races = (this.CAL.events || []).filter((e) => e.date === M.dates[i])
       .map((e) => `<div><i style="background:${RACE_STAR[e.priority] || RACE_STAR.C}"></i>${esc(e.priority)} race <b>${esc(e.name)}</b></div>`).join("");
-    tip.innerHTML = `<div class="th">${niceDate(M.dates[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"})}${ahead ? ' <span class="muted">· planned</span>' : ""}</div>${races}
+    tip.innerHTML = `<div class="th">${niceDate(M.dates[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"})}${ahead ? ' <span class="text-muted">· planned</span>' : ""}</div>${races}
     ${t != null ? row(css("--s1"), "TSS", fmt(t)) : ""}${p != null && (fut || !t) ? row("transparent", ahead ? "TSS" : "Planned", fmt(p)) : ""}
     ${row(css("--s2"), "Week so far", fmt(fut ? W.prun[k] : W.run[k]))}${row(css("--s1"), "Week total", fmt(W.act) + (W.rest ? ` → ${fmt(W.total)}` : ""))}
     ${W.target ? row(css("--s3"), "Week target", fmt(W.target)) : ""}
-    ${M.phase[i] ? `<div class="muted">${esc(M.phase[i].name)}${W.kind ? ` · ${W.kind} week` : ""}</div>` : ""}`;
+    ${M.phase[i] ? `<div class="text-muted">${esc(M.phase[i].name)}${W.kind ? ` · ${W.kind} week` : ""}</div>` : ""}`;
     tip.hidden = false;
     this.calMark(i);
     const tw = tip.offsetWidth, px = i * this.DAY_W + this.DAY_W + 8;
@@ -458,7 +474,7 @@ class CalendarPage extends Page {
     $("#calclear").addEventListener("click", () => this.clearMine());
     sessionMoves.wireCalDrag(cal);
     document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => sessionModal.decide(b.dataset.decide, b.dataset.key)));
-    document.querySelectorAll(".pr-row[data-goto]").forEach((r) => r.addEventListener("click", (e) => {   // a proposed change: to its day
+    document.querySelectorAll("[data-goto]").forEach((r) => r.addEventListener("click", (e) => {   // a proposed change: to its day
       if (e.target.closest("button, a")) return;
       const ds = r.dataset.goto.slice(0, 10), cell = cal.querySelector(`.cd[data-day="${ds}"]`);
       cal.scrollIntoView({block: "nearest", behavior: "smooth"});
