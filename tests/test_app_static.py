@@ -360,6 +360,66 @@ def test_the_physio_lines_take_their_zone_colours():
         assert all(contrast(z[c[2:]], surface) >= 3 for c in col.values()), (surface, z)
 
 
+def test_trend_reads_a_number_and_its_change_over_days():
+    """trend.js (Trend): a day's number from the physio model's states and its change over n days, run in Node."""
+    import json
+    import shutil
+    import subprocess
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no Node.js")
+    script = """globalThis.location = {hostname: "test"};
+const {Trend} = await import("./trend.js");
+const P = {date: ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-08"], cp: [200, 202, null, 207.4]};
+const t = new Trend(P);
+console.log(JSON.stringify([t.value("cp", "2026-11-08"), t.value("cp", "2026-11-11"), t.value("cp", "2026-11-12"),
+  t.change("cp", "2026-11-08", 7), t.change("cp", "2026-11-08", 5), t.change("cp", "2026-11-08", 30),
+  t.change("cp", "2026-11-10", 7), t.change("cp", "2026-11-12", 7),
+  Trend.words(5.4), Trend.words(-2.6), Trend.words(0.4), Trend.words(0.04, 1), Trend.words(null)]));"""
+    # (Node detects an ES module by its syntax since 22.7; --experimental-default-type is gone in Node 26)
+    out = subprocess.run([node, "--input-type=module", "-e", script], cwd=JS,
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    got = json.loads(out)
+    assert got[:3] == [207.4, 207.4, None]          # a day up to 3 past the last state reads the last; later, none
+    assert abs(got[3] - 7.4) < 1e-9 and got[4] is None and got[5] is None   # no number then (null, or before the first)
+    assert abs(got[6] - 7.4) < 1e-9 and got[7] is None   # 2 days past the last state: 7 days back from that day
+    assert got[8:] == [["+5", "up"], ["−3", "down"], ["±0", ""], ["±0", ""], ["–", ""]]
+
+
+def test_today_shows_your_numbers_with_their_changes():
+    """Today: LT1, CP · FTP, MAP, 20 min and W′ from the physio model (S.physio, p20 from the server), each with its
+    7, 14 and 30-day change (Trend), below the morning strip; not for days ahead of the model."""
+    today = (JS / "pages" / "today.js").read_text(encoding="utf-8")
+    assert 'import {Trend} from "../trend.js";' in today and "const SPANS = [7, 14, 30];" in today
+    for k in ('"lt1"', '"cp"', '"map"', '"p20"', '"w_prime"'):
+        assert k in today.split("const NUMBERS = ", 1)[1].split(";", 1)[0]
+    assert "${this.strip(d)}\n      ${this.numbers(d)}" in today and "T.index(d) < 0" in today
+    numbers = today.split("  numbers(d) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "grid-cols-3 lg:grid-cols-5" in numbers and "grid-cols-[repeat(3,auto)]" in numbers     # 5 cells, 3 changes
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert r".lg\:grid-cols-5" in css and r".grid-cols-\[repeat\(3\,auto\)\]" in css             # built in
+
+
+def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():
+    """Today moved to Tailwind utilities (the first page): its markup holds the layout, spacing and colours (whole
+    class names, so the build finds them), its old classes (.daycard, .verdict, .strip ...) are gone from the
+    stylesheet, and it writes no inline spacing styles."""
+    today = (JS / "pages" / "today.js").read_text(encoding="utf-8")
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("dayhead", "daytitle", "dayarrow", "backtoday", "nudge", "daycard", "verdict", "daysession", "vword",
+            "vbadge", "basis", "vwhy", "feel", "dayfold", "whybody", "eyebrow", "striptitle", "planline", "strip",
+            "nextline", "todaynumbers", "chg")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    classes = " ".join(re.findall(r'class="([^"$]*)', today))
+    assert not [c for c in gone if re.search(rf"(?<![\w-]){c}(?![\w-])", classes)]
+    assert 'const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
+    assert "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" in today and "grid-cols-3 lg:grid-cols-6" in today
+    assert not re.search(r'style="[^"]*(margin|padding)', today)
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".bg-good-bg", r".lg\:grid-cols-6", r".size-13", r".\*\:my-0\!", r".ico svg"):
+        assert built in css, built
+
 def test_the_model_page_answers_can_i_trust_it_at_the_top():
     """2026-11-27 Model page critique (reviews/model-page/README.md): one ranges verdict opens the page (no Ranges tile
     beside it to disagree with), predicted vs observed has titled axes over one range, the readings chart can take
