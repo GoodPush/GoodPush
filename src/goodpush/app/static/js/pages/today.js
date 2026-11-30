@@ -20,6 +20,19 @@ const SPANS = [7, 14, 30];       // the changes shown, in days
 const NUMBERS_TIP = "Your fitness from the physiology model, fresh, and how it moved over the last 7, 14 and 30 days.\n• LT1: the top of easy riding\n• CP: the most you can hold without tiring quickly; FTP is about 1 hour\n• MAP: about your best 5 minutes\n• 20 min: the most you could hold for 20 minutes, fresh and all-out\n• W′: the work you can do above CP, like a battery\n• Small changes are within the model's noise: look at the 30 days\n• More: the Rider page";
 const NO_VERDICT = '<svg viewBox="0 0 24 24"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17.5v.01"/></svg>';
 
+// The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+// a verdict's colours: its badge, and its word
+const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};
+const WORD = {green: "text-good", amber: "text-warn", red: "text-bad"};
+const CHANGE = {up: "text-good", down: "text-bad", mid: "text-warn"};   // a number against your usual, or its change
+// the card's two columns (the verdict, the session); side by side from lg, the verdict on top below that
+const COLUMN = "flex min-w-0 flex-col gap-3 px-5.5 py-5";
+const EYEBROW = "m-0 text-xs font-semibold uppercase tracking-wider text-muted";
+// a strip of numbers: hairlines between the cells (each cell's right and bottom edge; the strip's border clips the
+// outer ones), so any number of cells lines up at any width
+const STRIP = "grid overflow-hidden rounded-box border border-line bg-surface";
+const CELL = "min-w-0 py-2.5 shadow-[1px_0_0_var(--line),0_1px_0_var(--line)]";
+
 class TodayPage extends Page {
   // the day shown: #today/YYYY-MM-DD, else today
   day() {
@@ -51,34 +64,44 @@ class TodayPage extends Page {
     const prev = addDays(d, -1), next = addDays(d, 1);
     const arrow = (to, dir, label) => {
       const ok = r && to >= r[0] && to <= r[1];
-      return `<a class="btn sm ghost circle dayarrow" ${ok ? `href="${this.dayHref(to)}"` : 'aria-disabled="true"'} aria-label="${label}" title="${label} (${dir === -1 ? "←" : "→"})">${dir === -1 ? "‹" : "›"}</a>`;
+      return `<a class="btn sm ghost circle text-2xl leading-none text-ink2 no-underline aria-disabled:pointer-events-none aria-disabled:opacity-30"
+        ${ok ? `href="${this.dayHref(to)}"` : 'aria-disabled="true"'} aria-label="${label}" title="${label} (${dir === -1 ? "←" : "→"})">${dir === -1 ? "‹" : "›"}</a>`;
     };
-    return `<div class="dayhead">
+    return `<div class="mb-3.5 flex flex-wrap items-center gap-2">
       ${arrow(prev, -1, "Previous day")}
-      <div class="daytitle"><h1>${title}</h1><p class="sub">${niceDate(d, {weekday: "long", day: "numeric", month: "long"})}</p></div>
+      <div class="min-w-0"><h1 class="m-0">${title}</h1><p class="sub m-0">${niceDate(d, {weekday: "long", day: "numeric", month: "long"})}</p></div>
       ${arrow(next, 1, "Next day")}
-      ${off ? `<a class="chip today backtoday" href="#today">Back to today</a>` : ""}
+      ${off ? `<a class="chip today ml-1 no-underline" href="#today">Back to today</a>` : ""}
     </div>`;
   }
 
   // no Garmin and no mornings: the one setup step that keeps today's verdict away gets a line here
   nudge(d) {
     if (d !== today() || wellnessAge() != null || S.garmin_api?.configured) return "";
-    return `<div class="nudge">${syncIcon("off")}<span><b>Connect Garmin</b> to get a readiness verdict: your sleep, HRV and resting HR
-      each morning. The Personal API key goes in once.</span><span class="spacer"></span><a class="btn sm primary" href="#settings/keys">Connect Garmin</a></div>`;
+    return `<div class="ico mb-3.5 flex flex-wrap items-center gap-3 rounded-box border border-dashed border-line bg-surface px-3.5 py-2.5 text-sm [&>svg]:size-5.5 [&>svg]:text-muted">
+      ${syncIcon("off")}<span class="min-w-0 flex-[1_1_260px]"><b>Connect Garmin</b> to get a readiness verdict: your sleep, HRV and resting HR
+      each morning. The Personal API key goes in once.</span><a class="btn sm primary" href="#settings/keys">Connect Garmin</a></div>`;
   }
 
   feel() {
     const ov = S.plan?.override || "";
-    return `<div class="feel"><span>How do you feel?</span><div class="seg" id="feel">
+    return `<div class="flex flex-wrap items-center gap-2.5 text-sm text-muted"><span>How do you feel?</span><div class="seg small" id="feel">
       <button data-v="" class="${ov === "" ? "on" : ""}">Normal</button>
       <button data-v="off" class="${ov === "off" ? "on" : ""}">A bit off</button>
       <button data-v="sick" class="${ov === "sick" ? "on" : ""}">Sick</button></div></div>`;
   }
 
+  // the verdict column: its badge and word in the verdict's colours (st: green / amber / red; none: grey), what it is
+  // based on, a line of why, then the rest
+  verdictColumn(st, icon, word, basis, why, rest = "") {
+    return `<div class="${COLUMN} border-b border-line lg:border-r lg:border-b-0">
+      <div class="flex items-center gap-3"><span class="ico grid size-13 flex-none place-items-center rounded-full ${BADGE[st] || "bg-surface2 text-muted"} [&>svg]:size-7 [&>svg]:stroke-[2.6]">${icon}</span>
+        <div><h2 class="m-0 text-2xl tracking-tight ${WORD[st] || ""}">${word}</h2><div class="text-xs text-muted">${basis}</div></div></div>
+      <p class="m-0 text-base">${why}</p>${rest}</div>`;
+  }
+
   noVerdict(title, basis, why, feel = "") {
-    return `<div class="verdict v-none"><div class="vword"><span class="vbadge">${NO_VERDICT}</span>
-      <div><h2>${title}</h2><div class="basis">${basis}</div></div></div><p class="vwhy">${why}</p>${feel}</div>`;
+    return this.verdictColumn("none", NO_VERDICT, title, basis, why, feel);
   }
 
   verdict(d) {
@@ -87,9 +110,8 @@ class TodayPage extends Page {
     if (d < td) {
       const m = (rd.mornings || []).find((x) => x.date === d);
       if (!m) return this.noVerdict("No verdict kept", "goodpush keeps the last 7 mornings' verdicts", "That morning's numbers are below, when there are any.");
-      return `<div class="verdict v-${esc(m.status)}"><div class="vword"><span class="vbadge">${ICON[m.status] || ""}</span>
-        <div><h2>${esc(STATUS_LABEL[m.status] || m.status)}</h2><div class="basis">That morning's verdict</div></div></div>
-        <p class="vwhy">${m.reasons.length ? m.reasons.map(esc).join("; ") : "Nothing flagged in sleep, HRV, resting HR or load."}</p></div>`;
+      return this.verdictColumn(m.status, ICON[m.status] || "", esc(STATUS_LABEL[m.status] || m.status), "That morning's verdict",
+        m.reasons.length ? m.reasons.map(esc).join("; ") : "Nothing flagged in sleep, HRV, resting HR or load.");
     }
     const age = wellnessAge();
     if (age == null) return this.noVerdict("No verdict yet", "Readiness needs your mornings",
@@ -99,49 +121,60 @@ class TodayPage extends Page {
     const more = `${signsRow(rd)}${morningsStrip(rd)}
       ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="muted">${esc(r)}</li>`).join("")}</ul>` : ""}
       ${markers.illWatchLine()}${markers.overWatchLine()}${markers.alphaLine()}`;
-    return `<div class="verdict v-${esc(st)}"><div class="vword"><span class="vbadge">${ICON[st] || ""}</span>
-      <div><h2>${esc(STATUS_LABEL[st] || st)}</h2><div class="basis">${basis}</div></div></div>
-      <p class="vwhy">${esc(reasons[0] || "Nothing flagged in sleep, HRV, resting HR or load.")}</p>
-      ${this.feel()}
-      <details class="dayfold" id="todaywhy" open><summary>Why</summary><div class="whybody">${more}</div></details></div>`;
+    return this.verdictColumn(st, ICON[st] || "", esc(STATUS_LABEL[st] || st), basis,
+      esc(reasons[0] || "Nothing flagged in sleep, HRV, resting HR or load."),
+      `${this.feel()}<details id="todaywhy" open><summary class="text-sm font-semibold">Why</summary>
+      <div class="flex flex-col gap-1.5 pt-1.5 text-sm *:mt-0!">${more}</div></details>`);
+  }
+
+  // the session column (its children's own margins off: the column's gap spaces them)
+  sessionColumn(label, body) {
+    return `<div class="${COLUMN} *:my-0!"><div class="${EYEBROW}">${label}</div>${body}</div>`;
   }
 
   session(d) {
     const td = today(), pl = S.plan || {};
-    const proposal = d === td && pl.proposal?.length ? `<div class="planline"><b>Plan update proposed</b>
-      <span class="muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
-      <span class="spacer"></span><a href="#calendar">Review</a></div>` : "";
+    const proposal = d === td && pl.proposal?.length ? `<div class="flex flex-wrap items-center gap-2 rounded-field bg-surface2 px-2.5 py-2 text-sm">
+      <b>Plan update proposed</b><span class="muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
+      <a class="ml-auto" href="#calendar">Review</a></div>` : "";
     const label = d === td ? "Today's session" : d < td ? "What you rode" : "Planned";
     const s = sessionOn(d);
-    if (d < td && !s) return `<div class="daysession"><div class="eyebrow">${label}</div>${this.ridden(d)}</div>`;
+    if (d < td && !s) return this.sessionColumn(label, this.ridden(d));
     if (!s) {
-      const body = sessions().length ? `<h3>Rest day</h3><p class="why">Nothing planned.</p>`
-        : `<h3>No plan yet</h3><p class="why">The plan fills in once goodpush has rides to learn from${S.rides?.length ? "" : ": connect Garmin or import your history"}. Or run <code>goodpush plan</code>.</p>`;
-      return `<div class="daysession"><div class="eyebrow">${label}</div>${body}${proposal}</div>`;
+      const body = sessions().length ? `<h3 class="m-0 text-xl">Rest day</h3><p class="why">Nothing planned.</p>`
+        : `<h3 class="m-0 text-xl">No plan yet</h3><p class="why">The plan fills in once goodpush has rides to learn from${S.rides?.length ? "" : ": connect Garmin or import your history"}. Or run <code>goodpush plan</code>.</p>`;
+      return this.sessionColumn(label, body + proposal);
     }
-    if (s.type === "rest") return `<div class="daysession"><div class="eyebrow">${label}</div><h3>Rest day</h3>
-      <p class="why">${esc(s.why)}</p>${s.adjusted ? `<div class="adj">${esc(s.adjusted)}</div>` : ""}${proposal}</div>`;
+    if (s.type === "rest") return this.sessionColumn(label, `<h3 class="m-0 text-xl">Rest day</h3>
+      <p class="why">${esc(s.why)}</p>${s.adjusted ? `<div class="adj">${esc(s.adjusted)}</div>` : ""}${proposal}`);
     const steps = stepsList(s);
-    return `<div class="daysession"><div class="eyebrow">${label}</div>
-      <h3>${esc(s.title)}</h3>
+    return this.sessionColumn(label, `<h3 class="m-0 text-xl">${esc(s.title)}</h3>
       <div class="meta">${TYPE_LABEL[s.type] || s.type} · ${hhmm(s.minutes)} · ${fmt(s.tss)} TSS · FTP ${fmt(pl.ftp)} W</div>
       ${profileSVG(s)}
       ${s.adjusted ? `<div class="adj">⚠ ${esc(s.adjusted)}</div>` : ""}
       ${d === td ? markButtons(s) : ""}
-      <div class="whybody" id="todaysteps">${steps}
+      <div class="flex flex-col gap-1.5 text-sm *:mt-0!" id="todaysteps">${steps}
         ${s.note ? `<p class="why">${esc(s.note)}</p>` : ""}<p class="why">${esc(s.why)}</p>
         ${d !== td ? markButtons(s) : ""}</div>
-      ${proposal}</div>`;
+      ${proposal}`);
   }
 
   // a past day: its rides (the load table), linked to the ride page when it's among the recent rides
   ridden(d) {
     const P = S.pmc || {}, i = (P.date || []).indexOf(d);
     const rides = (S.rides || []).filter((r) => r.date === d);
-    if (rides.length) return rides.map((r) => `<h3><a href="#ride/${encodeURIComponent(r.id)}">${esc(r.name || "Ride")}</a></h3>
+    if (rides.length) return rides.map((r) => `<h3 class="m-0 text-xl"><a class="text-inherit" href="#ride/${encodeURIComponent(r.id)}">${esc(r.name || "Ride")}</a></h3>
       <div class="meta">${hhmm(r.min)} · ${fmt(r.tss)} TSS${r.np ? ` · NP ${fmt(r.np)} W` : ""}</div>`).join("");
-    if (i >= 0 && P.tss?.[i] > 0) return `<h3>${esc(P.title?.[i] || "Ride")}</h3><div class="meta">${hhmm((P.hours?.[i] || 0) * 60)} · ${fmt(P.tss[i])} TSS</div>`;
-    return `<h3>No ride</h3><p class="why">Nothing recorded that day.</p>`;
+    if (i >= 0 && P.tss?.[i] > 0) return `<h3 class="m-0 text-xl">${esc(P.title?.[i] || "Ride")}</h3><div class="meta">${hhmm((P.hours?.[i] || 0) * 60)} · ${fmt(P.tss[i])} TSS</div>`;
+    return `<h3 class="m-0 text-xl">No ride</h3><p class="why">Nothing recorded that day.</p>`;
+  }
+
+  // one number in a strip: its name, the value and unit, a line under it (sub, coloured by cls: up / down / mid, or
+  // the up / down spans delta() writes), and anything after
+  cell(k, v, u, sub, cls = "", after = "", pad = "px-3.5") {
+    return `<div class="${CELL} ${pad}"><div class="text-xs text-ink2">${k}</div>
+      <div class="text-xl font-semibold tabular-nums">${v}${u ? `<small class="text-xs font-medium text-ink2"> ${u}</small>` : ""}</div>
+      <div class="text-xs [&_.down]:text-bad [&_.up]:text-good ${CHANGE[cls] || "text-muted"}">${sub || "&nbsp;"}</div>${after}</div>`;
   }
 
   // that morning's numbers: today's from S.today (with your usual), another day's from the daily series
@@ -156,14 +189,13 @@ class TodayPage extends Page {
     if (!t || [t.sleep_h, t.hrv, t.rhr].every((v) => v == null)) return "";
     const hrvRange = t.hrv_base_low && t.hrv_base_high ? `range ${fmt(t.hrv_base_low)}–${fmt(t.hrv_base_high)}` : "";
     const hrvCls = t.hrv == null || !t.hrv_base_low ? "" : t.hrv < t.hrv_base_low ? "down" : t.hrv > t.hrv_base_high ? "mid" : "up";
-    const cell = (k, v, u, sub, cls = "") => `<div class="cell"><div class="k">${k}</div><div class="v">${v}${u ? `<small> ${u}</small>` : ""}</div><div class="s ${cls}">${sub || "&nbsp;"}</div></div>`;
-    return `<div><h2 class="striptitle">${d === td ? "This morning" : "That morning"}</h2><div class="strip">
-      ${cell("Sleep", hhmm(t.sleep_h * 60, false), "h", delta(t.sleep_h, t.sleep_h_base, " h", true, 1))}
-      ${cell("Sleep score", fmt(t.sleep_score), "", t.sleep_score_base ? `usual ${fmt(t.sleep_score_base)}` : "")}
-      ${cell("HRV", fmt(t.hrv), "ms", hrvRange, hrvCls)}
-      ${cell("Resting HR", fmt(t.rhr), "bpm", delta(t.rhr, t.rhr_base, " bpm", false))}
-      ${cell("Body battery", fmt(t.body_battery_max), "", "overnight high")}
-      ${cell("Form (TSB)", (t.tsb > 0 ? "+" : "") + fmt(t.tsb), "", `load ${fmt(t.ctl)} · fatigue ${fmt(t.atl)}`)}
+    return `<div><h2 class="${EYEBROW} mb-1.5">${d === td ? "This morning" : "That morning"}</h2><div class="${STRIP} mb-4 grid-cols-3 lg:grid-cols-6">
+      ${this.cell("Sleep", hhmm(t.sleep_h * 60, false), "h", delta(t.sleep_h, t.sleep_h_base, " h", true, 1))}
+      ${this.cell("Sleep score", fmt(t.sleep_score), "", t.sleep_score_base ? `usual ${fmt(t.sleep_score_base)}` : "")}
+      ${this.cell("HRV", fmt(t.hrv), "ms", hrvRange, hrvCls)}
+      ${this.cell("Resting HR", fmt(t.rhr), "bpm", delta(t.rhr, t.rhr_base, " bpm", false))}
+      ${this.cell("Body battery", fmt(t.body_battery_max), "", "overnight high")}
+      ${this.cell("Form (TSB)", (t.tsb > 0 ? "+" : "") + fmt(t.tsb), "", `load ${fmt(t.ctl)} · fatigue ${fmt(t.atl)}`)}
     </div></div>`;
   }
 
@@ -175,17 +207,18 @@ class TodayPage extends Page {
     const cells = NUMBERS.map(([k, name, unit, div, nd]) => {
       const v = T.value(k, d);
       if (v == null) return "";
-      const ftp = k === "cp" && T.value("ftp", d) != null ? `FTP ${fmt(T.value("ftp", d))} W` : "&nbsp;";
+      const ftp = k === "cp" && T.value("ftp", d) != null ? `FTP ${fmt(T.value("ftp", d))} W` : "";
       const chg = SPANS.map((n) => {
         const c = T.change(k, d, n), [w, cls] = Trend.words(c == null ? null : c / div, nd);
-        return `<dt>${n} d</dt><dd class="${cls}">${w}</dd>`;
+        return `<dt class="row-start-1 whitespace-nowrap text-2xs text-muted">${n} d</dt><dd class="row-start-2 m-0 text-sm font-semibold ${CHANGE[cls] || "text-ink2"}">${w}</dd>`;
       }).join("");
-      return `<div class="cell"><div class="k">${k === "cp" ? "CP · FTP" : name}</div><div class="v">${fmt(v / div, nd)}<small> ${unit}</small></div>
-        <div class="s">${ftp}</div><dl class="chg" aria-label="${name}: change over ${SPANS.join(", ")} days">${chg}</dl></div>`;
+      return this.cell(k === "cp" ? "CP · FTP" : name, fmt(v / div, nd), unit, ftp, "",
+        `<dl class="mt-1.5 mb-0 grid grid-cols-[repeat(3,auto)] justify-start gap-x-2 tabular-nums lg:gap-x-3" aria-label="${name}: change over ${SPANS.join(", ")} days">${chg}</dl>`,
+        "px-2.5 lg:px-3.5");
     }).join("");
     if (!cells) return "";
-    return `<div id="todaynumbers"><h2 class="striptitle">${d === today() ? "Your numbers" : "Your numbers that day"}${hint(NUMBERS_TIP)}
-      <a class="more" href="#rider">More →</a></h2><div class="strip nums">${cells}</div></div>`;
+    return `<div id="todaynumbers"><h2 class="${EYEBROW} mb-1.5 flex items-center gap-1.5">${d === today() ? "Your numbers" : "Your numbers that day"}${hint(NUMBERS_TIP)}
+      <a class="ml-auto text-xs font-medium normal-case tracking-normal" href="#rider">More →</a></h2><div class="${STRIP} grid-cols-3 lg:grid-cols-5">${cells}</div></div>`;
   }
 
   html() {
@@ -195,7 +228,7 @@ class TodayPage extends Page {
     const d = this.day();
     return `${this.header(d)}
       ${this.nudge(d)}
-      <div class="daycard">${this.verdict(d)}${this.session(d)}</div>
+      <div class="mb-4.5 grid grid-cols-1 overflow-hidden rounded-box border border-line bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">${this.verdict(d)}${this.session(d)}</div>
       ${this.strip(d)}
       ${this.numbers(d)}`;
   }
