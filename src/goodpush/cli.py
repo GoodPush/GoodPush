@@ -163,6 +163,69 @@ def cmd_peer(args):
     print("Done.")
 
 
+def cmd_share(args):
+    """A sanitised copy of the processed data to send to someone (share.SharePackage): one .zip."""
+    from .progress import Progress
+    from .share import ShareLeak, SharePackage
+    proj = _proj(args)
+    out = Path(args.out) if args.out else _downloads_dir(proj) / f"goodpush_share_{time.strftime('%Y-%m-%d')}.zip"
+    try:
+        m = SharePackage(proj).write(out, Progress.terminal())
+    except ShareLeak as e:
+        sys.exit(f"Nothing written - {e}")
+    print(f"{out}  {out.stat().st_size / 1e6:.1f} MB: {m['rides']} rides, {len(m['files'])} files")
+    print("  taken out: " + "; ".join(m["taken_out"]))
+    print("  to open it: unzip, then `goodpush athlete add NAME FOLDER` (FOLDER: the unzipped folder)")
+
+
+def cmd_backup(args):
+    """The whole athlete (folder and sign-ins) in one .zip for another computer (backup.Backup)."""
+    import getpass
+
+    from .backup import Backup
+    from .progress import Progress
+    proj = _proj(args)
+    b = Backup.of(proj.root, Progress.terminal())
+    out = Path(args.out) if args.out else _downloads_dir(proj) / b.file_name()
+    passphrase = ""
+    if not args.no_sign_ins:
+        print("A passphrase seals your sign-ins in the backup (Enter alone: leave them out, sign in again there).")
+        passphrase = getpass.getpass("Passphrase: ")
+        if passphrase and getpass.getpass("Again: ") != passphrase:
+            sys.exit("The two passphrases differ: nothing written.")
+    m = b.write(out, passphrase)
+    print(f"{out}  {out.stat().st_size / 1e6:.1f} MB: {len(m['files'])} files"
+          + (f", {len(m['sealed'])} sign-in file(s) sealed" if m["sealed"] else ", no sign-ins"))
+    print("  on the new computer: `goodpush restore FILE` (quit the app here first if it should stop syncing)")
+
+
+def cmd_restore(args):
+    """A backup onto this computer (backup.Restore): the folder, the sign-ins, the athlete registered."""
+    import getpass
+
+    from .backup import Restore
+    from .progress import Progress
+    try:
+        r = Restore(Path(args.file), args.name or "", args.folder or "", progress=Progress.terminal())
+        passphrase = getpass.getpass("Passphrase of the sign-ins (Enter alone: leave them out): ") if r.box else ""
+        clash = r.clashes(r.sign_ins(passphrase))
+        question = f"This computer has other sign-ins for {r.name} ({', '.join(clash)}). Use the backup's? [y/N] "
+        replace = bool(clash) and input(question).strip().lower() == "y"
+        done = r.run(passphrase, args.default, replace)
+    except ValueError as e:
+        sys.exit(f"Not restored - {e}")
+    print(f"{r.name}: {done['folder']}  ({done['files']} files)")
+    if done["sign_ins"]:
+        print(f"  sign-ins: {len(done['sign_ins'])} file(s)")
+    if done["kept"]:
+        print(f"  kept this computer's own: {', '.join(done['kept'])}")
+    elif r.manifest.get("sign_ins_left_out") or (r.box and not passphrase):
+        print("  sign-ins left out: sign in to Garmin / Strava / intervals.icu again in the app")
+    if done["home"]:
+        print(f"  home computer: {done['home']}")
+    print("  pair other computers again in Settings > Other computers")
+
+
 def cmd_init(args):
     from .config import init_project
     proj = init_project(args.root or ".")
@@ -804,6 +867,21 @@ def main(argv=None):
     sp.add_argument("--force", action="store_true",
                     help="Garmin: try even if Garmin rate-limited a recent login")
     sp.set_defaults(fn=cmd_auth)
+    sp = sub.add_parser("share", help="your processed data, sanitised, in one .zip to send to someone (no raw files, "
+                                      "ride ids, names or notes)")
+    sp.add_argument("--out", help="the .zip to write (default: goodpush_share_DATE.zip in your Downloads folder)")
+    sp.set_defaults(fn=cmd_share)
+    sp = sub.add_parser("backup", help="everything of this athlete in one .zip (raw, processed, plan, fits, sign-ins "
+                                       "sealed with a passphrase) to restore on another computer")
+    sp.add_argument("--out", help="the .zip to write (default: goodpush_backup_NAME_DATE.zip in Downloads)")
+    sp.add_argument("--no-sign-ins", action="store_true", help="leave the sign-ins out (no passphrase asked)")
+    sp.set_defaults(fn=cmd_backup)
+    sp = sub.add_parser("restore", help="a `goodpush backup` .zip onto this computer: folder, sign-ins, registered")
+    sp.add_argument("file", help="the backup .zip")
+    sp.add_argument("--name", help="the athlete's name here (default: the one in the backup)")
+    sp.add_argument("--folder", help="a new or empty folder (default: next to this computer's default athlete's)")
+    sp.add_argument("--default", action="store_true", help="make them this computer's default athlete")
+    sp.set_defaults(fn=cmd_restore)
     sp = sub.add_parser("streams", help="ride sample streams in one HDF5 file (status/pack/check/prune/bench)")
     sp.add_argument("action", nargs="?", default="status", choices=["status", "pack", "check", "prune", "bench"])
     sp.add_argument("--compact", action="store_true", help="pack: rewrite the file without dead space")
