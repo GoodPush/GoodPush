@@ -189,10 +189,12 @@ jobs:
           [ ${#files[@]} -gt 0 ] || { echo "the build made no disk image, .zip or .tar.gz"; exit 1; }
           gh release upload "${{ needs.release.outputs.tag }}" "${files[@]}" --clobber
 
-  # Only after every installer is on it: a tag's release goes public and the older releases go (their tags stay)
+  # Only after every installer is on it: a tag's release goes public and the older releases go (their tags stay).
+  # It waits for the desktop builds too, so their files are on it, but goes ahead when one of them fails: the
+  # installers must all build, GoodPush Desktop may miss a release.
   publish:
     needs: [release, build, desktop]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.release.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

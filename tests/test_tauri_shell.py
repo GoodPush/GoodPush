@@ -48,11 +48,40 @@ def test_spec_rewrite_names_what_changed():
         s.text()
 
 
-def test_spec_rewrite_skips_fixes_the_spec_already_has():
-    fixed = rewrite.SpecRewrite().source.replace('collect_data_files("goodpush")',
-                                                 'collect_data_files("goodpush", include_py_files=True)')
-    text = rewrite.SpecRewrite(fixed).text()
-    assert text.count("include_py_files=True") == 1
+def test_spec_rewrite_skips_fixes_the_spec_already_has(monkeypatch):
+    s = rewrite.SpecRewrite()
+    fix = rewrite.Edit("a fix the spec has by now", "no such text in the spec", "anything", required=False)
+    monkeypatch.setattr(rewrite.SpecRewrite, "edits", lambda self: [fix])
+    assert s.missing() == [] and s.text().endswith(s.source)
+
+
+def test_the_installers_spec_has_the_desktop_apps_two_fixes():
+    """found building the desktop app, fixed in packaging/goodpush.spec itself, so the installers have them too:
+    goodpush's .py files in the bundle (numba's kernel cache), and pyarrow's substrait library kept (pyarrow.lib
+    links it since pyarrow 26: without it no parquet file opens)."""
+    src = rewrite.SpecRewrite().source
+    assert 'collect_data_files("goodpush", include_py_files=True)' in src
+    unused = src.split("UNUSED_FILES = ", 1)[1].split(")", 1)[0]
+    assert '"substrait"' not in unused and '"flight"' in unused
+
+
+def test_a_release_waits_for_the_desktop_builds_but_not_on_their_success():
+    """build.yml: publish waits for the desktop job (its files go on the release first), but only the installers
+    must have built: a failed desktop build doesn't hold the release back."""
+    wf = (TAURI.parent / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    pub = wf.split("\n  publish:\n", 1)[1].split("\n    runs-on:", 1)[0]
+    assert "needs: [release, build, desktop]" in pub
+    assert "!cancelled()" in pub and "needs.build.result == 'success'" in pub and "needs.desktop.result" not in pub
+
+
+def test_the_shell_shows_a_goodpush_already_running():
+    """main.rs: before starting a server of its own, the shell looks for a goodpush on its ports (/api/job names a
+    build, as launcher.App.build_at reads it) and shows that one: two servers on one athlete folder would both sync
+    and write the plan."""
+    rs = (TAURI / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
+    setup = rs.split(".setup(|app| {", 1)[1].split("match Server::start(&handle)", 1)[0]
+    assert "if let Some(port) = Server::running()" in setup and "return Ok(());" in setup
+    assert "GET /api/job" in rs and 'answer.contains("\\"build\\"")' in rs
 
 
 def test_spec_rewrite_check_and_write(tmp_path):

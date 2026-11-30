@@ -16,8 +16,11 @@ it reaches the desktop app too, with nothing to port.
 | `build_windows.ps1` | builds the Windows .zip (not code-signed), on a Windows computer or GitHub Actions |
 | `build_linux.sh` | builds the Linux .tar.gz, on a Linux computer or GitHub Actions |
 
-When it starts, the shell runs the server on the first free port from 8765 (another goodpush running, such as a
-development one, keeps its port) and shows its page once it listens. Closing the window leaves goodpush running,
+When it starts, the shell first looks for a goodpush already running on ports 8765-8774 (the installed app, or
+`goodpush app`) and shows that one: two servers on one athlete folder would both sync and write the plan. Quitting
+the desktop app then leaves that goodpush running. Otherwise it runs its own server on the first free port from
+8765 and shows its page once it listens. The window keeps its own page settings (the choices the pages remember),
+apart from your browser's. Closing the window leaves goodpush running,
 as closing the browser tab did: the Dock icon or the tray icon opens it again. Quit (the menu, the tray, or the
 page's Quit) stops the server; if the shell goes another way, the server notices and stops too.
 

@@ -52,11 +52,6 @@ class SpecRewrite:
                  f'bundle_identifier="{self.BUNDLE_ID}"'),
             Edit("no Qt WebEngine: the desktop app's window shows the page (about 200 MB less)",
                  '"PySide6.QtQml",', '"PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml",'),
-            Edit("fix: the physio model and numba's cache need goodpush's .py files in the bundle",
-                 'collect_data_files("goodpush")', 'collect_data_files("goodpush", include_py_files=True)',
-                 required=False),
-            Edit("fix: pyarrow.lib links libarrow_substrait (pyarrow 26): leaving it out breaks parquet",
-                 '("flight", "arrow_s3", "substrait", ', '("flight", "arrow_s3", ', required=False),
         ]
 
     def missing(self) -> list[Edit]:
