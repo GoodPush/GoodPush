@@ -167,11 +167,10 @@ class SeasonBlocks {
     const chips = KINDS.map((k) => `<span class="b-chip" data-season="${k}" style="--c:var(${PHASE_COLOR[k]})"
       title="Drag onto the chart, or double-click to add at the end">${esc(this.label(k).split(" /")[0])}</span>`)
       .join("");
-    return `<div class="row season-tools"><span class="small">Season</span>${hint(SEASON_HELP)}${chips}
+    return `<div class="mt-2 flex flex-wrap items-center gap-1.5"><span class="text-sm">Season</span>${hint(SEASON_HELP)}${chips}
       <button class="btn sm" id="sbLock"></button>
       <button class="btn sm" id="sbDiscard" title="Back to the season as planned" hidden>Discard</button>
-      <span class="spacer"></span>
-      <a class="small" href="#plan" title="Your races and the plan's weeks">Races on the Plan page</a>
+      <a class="ml-auto text-sm" href="#plan" title="Your races and the plan's weeks">Races on the Plan page</a>
       ${this.racing() ? `<button class="btn sm" id="sbAuto" title="Plan the whole season back from your A races">
         Auto-plan from my races</button>` : `<button class="btn sm" id="sbAuto" title="${esc(GENERIC_TIP)}">
         Lay out a general plan</button>`}
@@ -190,15 +189,14 @@ class SeasonBlocks {
     const dates = `${esc(niceDate(p.start))} – ${esc(niceDate(p.end))}${recs.length ? " · recovery weeks:" : ""}`;
     const recButtons = recs.map((k) =>
       `<button class="btn sm" data-rec="${k}" title="Take this recovery week out">week ${k + 1} ×</button>`).join("");
-    box.innerHTML = `<div class="b-fields season-edit">
-      <label class="f">Name<input id="sbName" value="${esc(b.name || "")}" style="width:150px"></label>
+    box.innerHTML = `<div class="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+      <label class="f">Name<input class="w-37.5" id="sbName" value="${esc(b.name || "")}"></label>
       <label class="f">Type<select id="sbType">${types.join("")}</select></label>
-      <label class="f">Weeks<input id="sbWeeks" type="number" min="1" max="52" value="${b.weeks}"
-        style="width:64px"></label>
-      <label class="f">Hours / week<input id="sbHours" type="number" min="0" max="40" step=".5" value="${b.hours ?? ""}"
-        placeholder="usual" style="width:80px"></label>
-      ${start}<span class="small muted">${dates}</span>${recButtons}
-      <span class="spacer"></span><button class="btn sm danger" id="sbDel">Delete block</button></div>`;
+      <label class="f">Weeks<input class="w-16" id="sbWeeks" type="number" min="1" max="52" value="${b.weeks}"></label>
+      <label class="f">Hours / week<input class="w-20" id="sbHours" type="number" min="0" max="40" step=".5"
+        value="${b.hours ?? ""}" placeholder="usual"></label>
+      ${start}<span class="text-sm text-muted">${dates}</span>${recButtons}
+      <button class="btn sm danger ml-auto" id="sbDel">Delete block</button></div>`;
     const on = (id, f) => $(id, box)?.addEventListener("change", (e) => {
       f(e.target.value); this.changed(); this.settle();
     });

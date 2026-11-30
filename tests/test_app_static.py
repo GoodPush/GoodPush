@@ -202,7 +202,7 @@ def test_the_theme_holds_the_apps_tokens_only():
 
 # spacing written as inline styles in index.html and js/ (style="margin..." / "padding..."): moved to Tailwind
 # utilities one page at a time, so this number only goes down (lower it when a page moves; never raise it)
-INLINE_SPACING = 157
+INLINE_SPACING = 143
 
 
 def test_inline_spacing_styles_only_go_down():
@@ -359,6 +359,38 @@ def test_the_physio_lines_take_their_zone_colours():
     for surface, z in zip(surfaces, zones):
         assert all(contrast(z[c[2:]], surface) >= 3 for c in col.values()), (surface, z)
 
+
+def test_calendar_is_styled_with_utilities_and_keeps_css_for_its_grid_only():
+    """The Calendar moved to Tailwind utilities: its markup holds the page's layout, spacing and colours (whole class
+    names, so the build finds them) and its old classes (.calchart, .caltools, .clipbar, .pr-row ...) are gone from the
+    stylesheet. CSS stays for what follows states set from JS: the TSS chart's scroller, the week grid, the day cells
+    and the sessions and rides in them (dragging, pasting), the week's totals. No inline spacing styles."""
+    cal = {p.name: p.read_text(encoding="utf-8") for p in (JS / "calendar").glob("*.js")}
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("calchart", "tssbox", "caltools", "goto", "away-list", "edit-row", "ev", "pr-row", "pr-what", "pr-was",
+            "pr-new", "pr-btns", "prop", "clipbar", "season-tools", "season-edit")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    assert "details.edit" not in src
+    classes = " ".join(" ".join(re.findall(r'class="([^"]*)', js)) for js in cal.values())
+    for c in (*gone, "row", "spacer", "small", "muted", "b-fields"):                   # utilities in their place
+        assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
+    for kept in (".tss-scroll {", ".cal-head, .wk {", ".cd.today {", ".pl.done {", ".cal.dragging .cd.over {",
+                 ".cal.pasting .cd.fut", ".awaytag.sel {", ".ws b {", ".drag-ghost {"):
+        assert kept in src, kept
+    for name, js in cal.items():
+        assert not re.search(r'style="[^"]*(margin|padding)', js), name
+    assert 'export const ROW = "flex flex-wrap items-center gap-2.5";' in cal["calendar.js"]
+    assert "[&[hidden]]:hidden" in cal["calendar.js"]           # the days-away bar: a utility's flex can't show it
+    assert 'querySelectorAll(".card.proposal [data-goto]")' in cal["calendar.js"]    # the proposal card's rows only
+    assert "group-hover:underline" in cal["session.js"]
+    card = cal["session.js"].split("  proposalCard() {", 1)[1].split("\n  }\n", 1)[0]
+    assert 'cursor-pointer" data-goto' not in card            # attributes beside the class, not spliced into it
+    assert 'max-md:grid-cols-1 ${day[0]}"${day[1]}>' in card
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".grid-cols-\[1fr_auto\]{", r".max-md\:grid-cols-1{", r".row-\[1\/span_2\]{", r".max-md\:row-auto{",
+                  r".\[\&\[hidden\]\]\:hidden[hidden]{", r".max-md\:bottom-\[calc\(var\(--nav-h\)\+20px\)\]{", r".-translate-x-1\/2{", r".w-37\.5{", r".min-h-90{",
+                  r".max-md\:h-\[calc\(100vh-360px-var\(--nav-h\)\)\]{", r".grid-cols-\[40px_minmax\(0\,1fr\)\]{"):
+        assert built in css, built
 
 def test_trend_reads_a_number_and_its_change_over_days():
     """trend.js (Trend): a day's number from the physio model's states and its change over n days, run in Node."""

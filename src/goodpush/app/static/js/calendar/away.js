@@ -3,7 +3,7 @@ import {api, toast} from "../api.js";
 import {$, addDays, esc} from "../util.js";
 import {hint, niceDate} from "../widgets.js";
 import {router} from "../main.js";
-import {calendarPage} from "./calendar.js";
+import {calendarPage, EDIT_ROW, ROW} from "./calendar.js";
 import {el} from "../charts.js";
 
 // days away picked on the calendar (click a ✈ tag, Shift+click for a range) -> Remove takes them all off at once
@@ -57,9 +57,9 @@ class AwayDays {
     el.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-label="Days away">
     <button class="modal-x" aria-label="Close">×</button>
     <div class="sess-head"><div class="sess-title">Days away</div>${hint("Days you can't ride.\n• No session goes on them\n• Key sessions and the long ride move to the days around\n• The week's hours shrink with them")}</div>
-    ${list.length ? `<div class="away-list">${list.map(([a, b, n]) => `<div class="row"><span>✈ ${esc(span(a, b))}${n ? ` · <span class="muted">${esc(n)}</span>` : ""}</span><span class="spacer"></span>
-      <button class="btn sm" data-from="${a}" data-to="${b}">Remove</button></div>`).join("")}</div>` : '<p class="small muted">None planned.</p>'}
-    <div class="edit-row" style="margin-top:12px">
+    ${list.length ? `<div>${list.map(([a, b, n]) => `<div class="${ROW} border-b border-grid py-1.25"><span class="mr-auto">✈ ${esc(span(a, b))}${n ? ` · <span class="text-muted">${esc(n)}</span>` : ""}</span>
+      <button class="btn sm" data-from="${a}" data-to="${b}">Remove</button></div>`).join("")}</div>` : '<p class="text-sm text-muted">None planned.</p>'}
+    <div class="${EDIT_ROW} mt-3">
       <label class="f">From<input type="date" id="aw-from" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
       <label class="f">To<input type="date" id="aw-to" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
       <label class="f">Note<input type="text" id="aw-note" maxlength="80" placeholder="e.g. work trip"></label>
