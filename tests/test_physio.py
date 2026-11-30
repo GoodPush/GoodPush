@@ -1743,6 +1743,61 @@ def test_physio_load_chooses_key_sessions():
     assert PhysioLoad(m, m.spec.mean, 250.0).choose_sessions(wos, [], {}, {}) == ({}, None)
 
 
+def test_a_nuts_run_says_how_far_it_is_while_it_holds_the_lock(tmp_path):
+    """PhysioRun.tracked keeps PROGRESS up to date; nuts_progress reads it only while a run holds LOCK
+    (the Model page shows a run started from a terminal, or the weekly refresh)."""
+    from filelock import FileLock
+    from goodpush.models.physio import PhysioRun
+    run = PhysioRun.__new__(PhysioRun)
+    run.processed = tmp_path
+    run.PROGRESS_EVERY = 0.0                                          # every line written (the throttle: below)
+    said = []
+    with FileLock(str(tmp_path / PhysioRun.LOCK)):
+        say = run.tracked(said.append, "full")
+        say("NUTS: warm-up 1-40 of 400")
+        p = PhysioRun.nuts_progress(tmp_path)
+        assert p["kind"] == "full" and p["line"] == "NUTS: warm-up 1-40 of 400" and p["t"] >= p["started"]
+        run.untrack()
+        assert PhysioRun.nuts_progress(tmp_path) is None              # held, but nothing said: nothing to show
+    say("after the run")
+    assert PhysioRun.nuts_progress(tmp_path) is None                  # no run holds LOCK
+    assert said[-1] == "after the run" and said[0].startswith("physio model: starting")
+
+
+class BlockedSwap:
+    """PhysioRun.write_whole while another process has the file open (Windows): every try refused, recorded."""
+
+    def __init__(self):
+        self.tries = []
+
+    def write_whole(self, path, write, waits=None):
+        self.tries.append(waits)
+        raise PermissionError(f"{path} is open in another process")
+
+
+def test_a_nuts_runs_progress_file_never_holds_the_run_up(tmp_path, monkeypatch):
+    """the progress file is rewritten at most every PROGRESS_EVERY and in one try: on Windows the app reading it
+    blocks the swap, and the sampler mustn't wait for it (WRITE_WAITS would sleep up to ~8 s). Every line still goes
+    to the run's own progress."""
+    import time
+    from filelock import FileLock
+    from goodpush.models.physio import PhysioRun
+    run = PhysioRun.__new__(PhysioRun)
+    run.processed = tmp_path
+    said, blocked = [], BlockedSwap()
+    with FileLock(str(tmp_path / PhysioRun.LOCK)):
+        say = run.tracked(said.append, "full")
+        say("NUTS: warm-up 1-40 of 400")                             # within PROGRESS_EVERY: not written
+        assert PhysioRun.nuts_progress(tmp_path)["line"].startswith("physio model: starting")
+        run.progress_at = 0.0                                         # time's up: the next line is written
+        monkeypatch.setattr(PhysioRun, "write_whole", staticmethod(blocked.write_whole))
+        t = time.time()
+        say("NUTS: warm-up 41-80 of 400")                             # the swap blocked: given up at once
+        assert time.time() - t < 0.5 and blocked.tries == [(None,)]
+    assert said == ["physio model: starting the sampling run ...", "NUTS: warm-up 1-40 of 400",
+                    "NUTS: warm-up 41-80 of 400"]
+
+
 def test_compiled_code_kept_apart_by_compression(tmp_path, monkeypatch):
     """jax names a cache entry the same for zstd and zlib, so each compression gets its own folder (the installed app
     on Python 3.12 and a 3.14 checkout shared one and read each other's entries wrong); entries from before go."""
@@ -1760,3 +1815,91 @@ def test_compiled_code_kept_apart_by_compression(tmp_path, monkeypatch):
     assert set_to["jax_compilation_cache_dir"] == str(tmp_path / PhysioRun.cache_codec())
     assert sorted(p.name for p in tmp_path.iterdir()) == ["zlib"]
     assert (tmp_path / "zlib" / "jit_g-def-cache").exists()
+
+
+def test_model_page_says_what_the_fit_used_and_what_the_latest_rides_moved(tmp_path):
+    """2026-11-28 Model page: the diagnostics name what the fit was given, today's best-fit numbers, and the best fit
+    before the newest data day (kept through refits of the same day, dropped across model versions); the power check's
+    set-aside rides are counted from the fit's first day."""
+    import pandas as pd
+    from types import SimpleNamespace
+    from goodpush.models.physio import PhysioDiagnostics, PhysioRun
+    from goodpush.physio.model import VERSION
+    m = PhysioModel(synthetic(n_days=84))
+    z = PhysioFit(m).map(maxiter=50).z
+    run = PhysioRun(SimpleNamespace(processed=tmp_path, reports=tmp_path, cfg={}))
+    run.save(m, m.data, z, np.zeros((0, m.spec.size)), "", None, progress=lambda s: None)
+    f = tmp_path / PhysioDiagnostics.FILE
+    d = json.loads(f.read_text(encoding="utf-8"))
+    I = d["inputs"]
+    assert I["first_day"] == str(m.data.days[0]) and I["days"] == len(m.data.days) == 84
+    assert I["efforts"] == len(m.data.effort_w) and I["readings"] == len(m.data.reading_w)
+    assert 0 < I["ride_days"] <= 84 and I["hours"] > 0
+    assert d["best"]["cp"] == pytest.approx(float(m.trajectory(z)["cp"][-1]), abs=0.05)
+    assert 5 < d["best"]["w_prime"] < 60 and d["previous"] is None   # kJ; nothing before the first fit
+    old = {**d, "day": "2000-01-01", "best": {"cp": 1.0}}
+    assert PhysioDiagnostics.previous(old, d["day"], VERSION) == {"day": "2000-01-01", "best": {"cp": 1.0}}
+    same = {**d, "previous": {"day": "2000-01-01", "best": {"cp": 1.0}}}
+    assert PhysioDiagnostics.previous(same, d["day"], VERSION) == same["previous"]   # a refit of the same day
+    assert PhysioDiagnostics.previous(old, d["day"], VERSION + 1) is None            # another model
+    acts = pd.DataFrame({"date": pd.to_datetime(["2026-01-01", "2026-03-01", "2026-03-02", "2026-03-03"]),
+                         "power_ignored": ["marked", "marked", "heart rate", ""]})
+    assert PhysioDiagnostics.set_aside(acts, "2026-02-01") == {"marked": 1, "heart rate": 1}
+    assert PhysioDiagnostics.set_aside(None, "2026-02-01") == {"marked": 0, "heart rate": 0}
+
+
+from goodpush.models.physio import PhysioRun as _PhysioRun  # noqa: E402
+
+
+class GivenDataRun(_PhysioRun):
+    """a PhysioRun on the data it's given (`data`) instead of a workspace's, with tiny NUTS runs"""
+    data = None
+    WARMUP, REFRESH_DRAWS, REFRESH_ESS = 12, 4, 0
+
+    def inputs(self):
+        return self.data
+
+
+def test_model_page_says_how_each_fit_was_made_and_what_the_ranges_saw(tmp_path):
+    """GoodPush issue 11 (one model, two fits): the diagnostics keep how the best fit was made (when, full / daily
+    update / ranges refresh / from scratch, its iterations and -log posterior), which run made the ranges and on what
+    data (a full run's can be days behind the best fit), and the fit's parameters bar the weekly noise, grouped, with
+    their prior and 5-95 % once there are draws. The fitting itself doesn't change."""
+    from types import SimpleNamespace
+    from goodpush.models.physio import PhysioDiagnostics, PhysioRun
+    d = synthetic(n_days=84)
+    run = GivenDataRun(SimpleNamespace(processed=tmp_path, reports=tmp_path, cfg={}))
+    run.data = d.until(56)
+    quiet = lambda *a: None  # noqa: E731
+    diag = lambda: json.loads((tmp_path / PhysioDiagnostics.FILE).read_text(encoding="utf-8"))  # noqa: E731
+    run.fit(samples=4, warmup=12, nuts=True, progress=quiet)
+    D = diag()
+    F, G = D["fit"], D["sampling"]
+    assert F["kind"] == "full" and F["iterations"] > 0 and np.isfinite(F["neg_log_post"]) and F["seconds"] >= 0
+    assert len(F["made"]) == len("2026-11-29 12:00") and F["message"]
+    assert G["kind"] == "full" and G["inputs"] == D["inputs"] and G["inputs"]["days"] == 56
+    P = D["parameters"]
+    model = PhysioModel(d.until(56))
+    assert not any(p["name"].startswith("eta") for p in P)
+    assert len(P) == sum(b.mean.size for b in model.spec.blocks if b.name not in ("eta", "eta_drift"))
+    assert {p["group"] for p in P} <= set(PhysioDiagnostics.GROUPS.values()) and P[0]["group"] == "Starting point"
+    assert all(p["p05"] is not None and p["p05"] <= p["p95"] and p["prior_sd"] > 0 for p in P)
+    i = model.spec.names().index("log_tau_f")
+    tau_f = next(p for p in P if p["name"] == "log_tau_f")
+    assert tau_f["prior"] == pytest.approx(model.spec.mean[i], abs=1e-3) and tau_f["group"] == "Fatigue"
+    assert [p["of"] for p in P if p["name"].startswith("bias")] == [s.name for s in model.data.sources]
+    run.data = d.until(63)
+    run.current(progress=quiet)                            # a daily update: the ranges' run and data stay as they were
+    D = diag()
+    assert D["fit"]["kind"] == "update" and D["inputs"]["days"] == 63
+    assert D["sampling"]["kind"] == "full" and D["sampling"]["inputs"]["days"] == 56 and D["draws_day"] == str(d.days[55])
+    run.data = d.until(70)
+    assert run.refresh(quiet) is not None                  # the weekly refresh: its mode and its ranges, today's data
+    D = diag()
+    assert D["fit"]["kind"] == "refresh" and D["sampling"]["kind"] == "refresh" and D["sampling"]["inputs"]["days"] == 70
+    run.fit(progress=quiet, fresh=True)                    # Settings > Reset the model: the ranges go
+    D = diag()
+    assert D["fit"]["kind"] == "fresh" and D["sampling"] is None and D["draws_day"] == ""
+    assert all(p["p05"] is None for p in D["parameters"])
+    with pytest.raises(AssertionError):
+        PhysioRun.made_by("weekly", None, 0.0)

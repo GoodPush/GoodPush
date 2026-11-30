@@ -337,6 +337,20 @@ class DailyRanges:
             return None
         return day
 
+    def schedule(self, proj) -> dict:
+        """for the Model page: every_days ([physio] ranges_every_days, 0 = never), due_on (the data day the next
+        refresh is due by: the draws' day + every_days; None without draws or when off; sooner when a best-fit number
+        leaves its range, `is_due`) and last_tried (the data day the last refresh was started for, "" none)."""
+        every = self.every_days(proj.cfg)
+        try:
+            from ..models.physio import PhysioRun
+            with np.load(proj.processed / PhysioRun.FIT, allow_pickle=False) as f:
+                drawn = str(f["draws_day"])
+        except (ImportError, OSError, KeyError, ValueError):
+            drawn = ""
+        due = str((pd.Timestamp(drawn) + pd.Timedelta(days=every)).date()) if drawn and every > 0 else None
+        return {"every_days": every, "due_on": due, "last_tried": self.tried(proj)}
+
     def tried(self, proj) -> str:
         """the data day the last refresh was started for ("" none)."""
         try:
@@ -428,13 +442,15 @@ class FullModelRun:
         except OSError:
             return None
 
+    NUTS_BUSY = "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+
     def busy(self, proj) -> str:
         """why a run can't start now ("" it can)."""
         from ..models.physio import PhysioRun
         if self.running():
             return "A full model run is going on already."
         if PhysioRun.nuts_running(proj.processed):
-            return "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+            return self.NUTS_BUSY
         if self.jobs.status()["running"]:
             return "Busy with another job: try again when it's done."
         if RideLauncher.proc is not None and RideLauncher.proc.poll() is None:
@@ -442,12 +458,12 @@ class FullModelRun:
         return ""
 
     def start_fresh(self, proj):
-        """Settings → Data → Fit the model from scratch (`fresh_fit`) as a job; raises ValueError (busy's reason)
+        """Settings → Data → Reset the model (`fresh_fit`) as a job; raises ValueError (busy's reason)
         when it can't start now - never while a NUTS run (its checkpoint) or another job goes on."""
         why = self.busy(proj)
         if why:
             raise ValueError(why)
-        return self.jobs.start("Fitting the model from scratch", lambda log: self.fresh_fit(proj, log))
+        return self.jobs.start("Resetting the model (a fit from scratch)", lambda log: self.fresh_fit(proj, log))
 
     @staticmethod
     def fresh_fit(proj, log) -> None:
@@ -522,12 +538,26 @@ class FullModelRun:
         couldn't start now."""
         proj = self.project()
         now = time.time()
+        busy = "" if self.stage else self.busy(proj)
         return {"stage": self.stage, "label": dict(self.STAGES).get(self.stage, ""),
                 "step": next((i + 1 for i, (k, _) in enumerate(self.STAGES) if k == self.stage), None),
                 "steps": len(self.STAGES), "elapsed": round(now - self.started) if self.stage else None,
                 "stage_elapsed": round(now - self.stage_started) if self.stage else None,
                 "last": self.last_line(proj) if self.stage or self.result else "", "result": self.result,
-                "busy": "" if self.stage else self.busy(proj), "log": str(proj.logs / self.LOG)}
+                "busy": busy, "log": str(proj.logs / self.LOG),
+                "other": self.other(proj) if busy == self.NUTS_BUSY else None}   # (the NUTS lock tried once)
+
+    @staticmethod
+    def other(proj) -> dict | None:
+        """a NUTS run started elsewhere (a terminal's, or the weekly ranges refresh): its kind, start and last
+        progress line (PhysioRun.PROGRESS), with its age in seconds; None when there is none."""
+        from ..models.physio import PhysioRun
+        p = PhysioRun.nuts_progress(proj.processed, running=True)   # (status: busy just found the lock held)
+        if not p:
+            return None
+        now = time.time()
+        return {"kind": p.get("kind", ""), "line": p.get("line", ""), "elapsed": round(now - float(p.get("started", now))),
+                "quiet": round(now - float(p.get("t", now)))}
 
 
 UPLOAD_MAX = 20 * 1024 ** 3       # bytes: an account export with years of data is a few GB
@@ -2379,7 +2409,11 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         out["backtest"]["date"] = full_run.file_day(report.folder / f"{PhysioCalibrated.name}.json")
                     if "coverage" in out:
                         out["coverage"]["date"] = full_run.file_day(report.folder / PosteriorCoverage.FILE)
+                    if out.get("inputs"):                # rides whose power the power check set aside, in the fit's days
+                        out["inputs"]["set_aside"] = PhysioDiagnostics.set_aside(data._tables()[1],
+                                                                                 out["inputs"]["first_day"])
                     out["run"] = full_run.status()
+                    out["ranges_refresh"] = ranges.schedule(proj)     # when the weekly refresh is next due
                     return self._json(out)
                 if u.path in ("/api/diagnostics", "/api/log"):     # Settings > Diagnostics (app/diagnostics.py)
                     from .diagnostics import Diagnostics
