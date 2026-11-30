@@ -182,23 +182,18 @@ def cmd_backup(args):
     """The whole athlete (folder and sign-ins) in one .zip for another computer (backup.Backup)."""
     import getpass
 
-    from .athletes import Athletes
     from .backup import Backup
     from .progress import Progress
-    from .sync import secrets_dir
     proj = _proj(args)
-    reg = Athletes()
-    name = reg.name_of(proj.root) or proj.root.name.lower()
-    secrets = reg.secrets(name) if name in reg.folders else secrets_dir()
-    stamp = time.strftime("%Y-%m-%d")
-    out = Path(args.out) if args.out else _downloads_dir(proj) / f"goodpush_backup_{name}_{stamp}.zip"
+    b = Backup.of(proj.root, Progress.terminal())
+    out = Path(args.out) if args.out else _downloads_dir(proj) / b.file_name()
     passphrase = ""
     if not args.no_sign_ins:
         print("A passphrase seals your sign-ins in the backup (Enter alone: leave them out, sign in again there).")
         passphrase = getpass.getpass("Passphrase: ")
         if passphrase and getpass.getpass("Again: ") != passphrase:
             sys.exit("The two passphrases differ: nothing written.")
-    m = Backup(proj.root, name, secrets, Progress.terminal()).write(out, passphrase)
+    m = b.write(out, passphrase)
     print(f"{out}  {out.stat().st_size / 1e6:.1f} MB: {len(m['files'])} files"
           + (f", {len(m['sealed'])} sign-in file(s) sealed" if m["sealed"] else ", no sign-ins"))
     print("  on the new computer: `goodpush restore FILE` (quit the app here first if it should stop syncing)")
@@ -213,13 +208,17 @@ def cmd_restore(args):
     try:
         r = Restore(Path(args.file), args.name or "", args.folder or "", progress=Progress.terminal())
         passphrase = getpass.getpass("Passphrase of the sign-ins (Enter alone: leave them out): ") if r.box else ""
-        done = r.run(passphrase, args.default)
+        clash = r.clashes(r.sign_ins(passphrase))
+        question = f"This computer has other sign-ins for {r.name} ({', '.join(clash)}). Use the backup's? [y/N] "
+        replace = bool(clash) and input(question).strip().lower() == "y"
+        done = r.run(passphrase, args.default, replace)
     except ValueError as e:
         sys.exit(f"Not restored - {e}")
     print(f"{r.name}: {done['folder']}  ({done['files']} files)")
     if done["sign_ins"]:
-        print(f"  sign-ins: {len(done['sign_ins'])} file(s)" + (f"; {len(done['kept'])} kept as they were here"
-                                                              if done["kept"] else ""))
+        print(f"  sign-ins: {len(done['sign_ins'])} file(s)")
+    if done["kept"]:
+        print(f"  kept this computer's own: {', '.join(done['kept'])}")
     elif r.manifest.get("sign_ins_left_out") or (r.box and not passphrase):
         print("  sign-ins left out: sign in to Garmin / Strava / intervals.icu again in the app")
     if done["home"]:

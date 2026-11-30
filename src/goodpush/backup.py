@@ -100,6 +100,18 @@ class Backup:
         self.secrets = Path(secrets) if secrets else None
         self.done = self.total = 0
 
+    @classmethod
+    def of(cls, root: Path, progress=print) -> Backup:
+        """the backup of the athlete whose folder `root` is: their credentials (a folder not registered: this
+        computer's own sign-ins, named after the folder)"""
+        from .sync import secrets_dir
+        reg = Athletes()
+        name = reg.name_of(root) or Path(root).name.lower()
+        return cls(root, name, reg.secrets(name) if name in reg.folders else secrets_dir(), progress)
+
+    def file_name(self) -> str:
+        return f"goodpush_backup_{self.name}_{time.strftime('%Y-%m-%d')}.zip"
+
     def athlete_files(self) -> tuple[list[str], list[str]]:
         """(files, secret files) of the athlete folder, relative"""
         files, secret = [], []
@@ -166,9 +178,9 @@ class Backup:
 
 class Restore:
     """A backup unpacked onto this computer: the athlete folder into `folder` (new or empty), the sign-ins into the
-    athlete's credentials folder here (files there already stay), the athlete registered, and goodpush.toml's
-    settings of the old computer taken out (as peer sync keeps them per computer); [sync] home follows to this
-    computer when the old one was home. ValueError before anything is written: why not."""
+    athlete's credentials folder here (ones there already only replaced when you say so: clashes), the athlete
+    registered, and goodpush.toml's settings of the old computer taken out (as peer sync keeps them per computer);
+    [sync] home follows to this computer when the old one was home. ValueError before anything is written: why not."""
 
     def __init__(self, path: Path, name: str = "", folder: Path | str = "", reg: Athletes | None = None,
                  progress=print):
@@ -221,8 +233,9 @@ class Restore:
             raise ValueError(f"A sealed path outside its folder ({bad[0]}): not restored.")
         return out
 
-    def run(self, passphrase: str = "", default: bool = False) -> dict:
-        """unpack, place, register: what was done ({"folder", "files", "sign_ins", "kept", "home"})"""
+    def run(self, passphrase: str = "", default: bool = False, replace: bool = False) -> dict:
+        """unpack, place, register: what was done ({"folder", "files", "sign_ins", "kept", "home"}). `replace`:
+        sign-ins this computer has already for them are replaced (clashes: ask first)."""
         sealed = self.sign_ins(passphrase)            # a wrong passphrase stops it before anything is written
         files = self.manifest["files"]
         total, done = max(sum(s for s, _ in files.values()) // Backup.MB, 1), 0
@@ -250,7 +263,7 @@ class Restore:
                 self.empty(self.folder)
             raise
         home = self.machine_settings()
-        placed, kept = self.credentials(sealed)
+        placed, kept = self.credentials(sealed, replace)
         self.reg.add(self.name, self.folder, default=default)
         return {"folder": self.folder, "files": len(files), "sign_ins": placed, "kept": kept, "home": home}
 
@@ -270,14 +283,24 @@ class Restore:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
 
-    def credentials(self, sealed: dict[str, bytes]) -> tuple[list[str], list[str]]:
-        """the sign-ins into this athlete's credentials folder here: (placed, kept as they were here)"""
+    def credential_files(self, sealed: dict[str, bytes]) -> dict[str, bytes]:
+        """the sealed sign-ins of the credentials folder: path in it -> bytes"""
+        pre = Backup.CREDENTIALS + "/"
+        return {k[len(pre):]: v for k, v in sorted(sealed.items()) if k.startswith(pre)}
+
+    def clashes(self, sealed: dict[str, bytes]) -> list[str]:
+        """the sign-in files this computer has already for the athlete, other than the backup's (ask before
+        replacing them)"""
+        dest = self.reg.secrets(self.name)
+        return [r for r, v in self.credential_files(sealed).items()
+                if (dest / r).is_file() and (dest / r).read_bytes() != v]
+
+    def credentials(self, sealed: dict[str, bytes], replace: bool = False) -> tuple[list[str], list[str]]:
+        """the sign-ins into this athlete's credentials folder here: (placed, kept as they were here). Ones there
+        already are kept unless `replace`."""
         dest, placed, kept = self.reg.secrets(self.name), [], []
-        for k, v in sorted(sealed.items()):
-            if not k.startswith(Backup.CREDENTIALS + "/"):
-                continue
-            rel = k[len(Backup.CREDENTIALS) + 1:]
-            if (dest / rel).exists():
+        for rel, v in self.credential_files(sealed).items():
+            if (dest / rel).exists() and not replace:
                 kept.append(rel)
             else:
                 self.put(dest / rel, v)

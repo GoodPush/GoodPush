@@ -128,3 +128,74 @@ def test_a_restore_refuses_a_taken_name_a_full_folder_and_paths_outside(made, tm
     with pytest.raises(ValueError, match="outside"):
         Restore(out, name="three", folder=tmp_path / "new", reg=reg)
     assert not BackupRules.safe("D:x") and not BackupRules.safe("/x") and BackupRules.safe("data/a.fit")
+
+
+def test_a_restore_asks_before_replacing_sign_ins_this_computer_has(made, tmp_path):
+    out, _ = made
+    reg = Athletes(tmp_path / "machine")
+    mine = reg.secrets("rider") / "intervals_icu.json"
+    mine.parent.mkdir(parents=True)
+    mine.write_text('{"key": "this computer\'s"}', encoding="utf-8")
+    r = Restore(out, folder=tmp_path / "new", reg=reg, progress=lambda *a: None)
+    assert r.clashes(r.sign_ins("pass phrase")) == ["intervals_icu.json"]
+    assert r.clashes(r.sign_ins("")) == []                         # no passphrase: no sign-ins, nothing to ask
+    done = r.run("pass phrase", replace=False)
+    assert done["kept"] == ["intervals_icu.json"] and "this computer" in mine.read_text(encoding="utf-8")
+    r = Restore(out, name="again", folder=tmp_path / "new2", reg=reg, progress=lambda *a: None)
+    mine2 = reg.secrets("again") / "intervals_icu.json"
+    mine2.parent.mkdir(parents=True)
+    mine2.write_text("{}", encoding="utf-8")
+    done = r.run("pass phrase", replace=True)
+    assert "intervals_icu.json" in done["sign_ins"] and json.loads(mine2.read_text(encoding="utf-8")) == \
+        {"key": "intervals_icu.json"}
+
+
+def finished(jobs) -> None:
+    """the app's job done (10 s at most), and well"""
+    import time
+    for _ in range(200):
+        if not jobs.status()["running"]:
+            break
+        time.sleep(0.05)
+    assert jobs.status()["ok"], jobs.status()["log"]
+
+
+def test_the_app_backs_up_and_restores_an_athlete(tmp_path, monkeypatch):
+    """Settings > Backup: a job writes the .zip to Downloads; Restore asks about sign-ins there already, then adds
+    the athlete as a job and shows them."""
+    import goodpush.cli
+    from goodpush.app.server import AthleteSwitch, DailyRanges, Data, Jobs, PeerHub
+    from goodpush.config import init_project, load_project
+    monkeypatch.setattr(goodpush.cli, "_downloads_dir", lambda proj: tmp_path / "downloads")
+    monkeypatch.delenv("GOODPUSH_SECRETS", raising=False)               # (else the app may not switch athletes)
+    monkeypatch.setattr(Athletes, "SET", None)
+    reg = Athletes()
+    init_project(tmp_path / "first")
+    reg.add("first", tmp_path / "first")
+    reg.secrets("first").mkdir(parents=True, exist_ok=True)
+    (reg.secrets("first") / "garmin_personal_api.json").write_text('{"key": "k"}', encoding="utf-8")
+    data, jobs = Data(load_project(athlete="first")), Jobs()
+    hub = PeerHub(data, jobs, 0)
+    switch = AthleteSwitch(data, hub, DailyRanges(jobs, hub.home_here, lambda: data.proj))
+    assert switch.backup("pw")
+    finished(jobs)
+    [zipped] = (tmp_path / "downloads").glob("goodpush_backup_first_*.zip")
+    with pytest.raises(ValueError, match="passphrase"):
+        switch.restore(str(zipped), "wrong", "second", str(tmp_path / "second"), None)
+    reg.secrets("second").mkdir(parents=True, exist_ok=True)
+    (reg.secrets("second") / "garmin_personal_api.json").write_text('{"key": "other"}', encoding="utf-8")
+    asked = switch.restore(f'"{zipped}"', "pw", "second", str(tmp_path / "second"), None)
+    assert asked["answer"] == "replace" and "garmin_personal_api.json" in asked["ask"]
+    assert not (tmp_path / "second").exists()                              # nothing written before the answer
+    assert switch.restore(str(zipped), "pw", "second", str(tmp_path / "second"), True)["started"]
+    finished(jobs)
+    assert data.proj.root == (tmp_path / "second").resolve()                # the app shows them
+    assert json.loads((Athletes().secrets("second") / "garmin_personal_api.json").read_text())["key"] == "k"
+
+
+def test_the_settings_page_has_the_backup_section():
+    js = (Path(__file__).parents[1] / "src/goodpush/app/static/js/pages/settings.js").read_text(encoding="utf-8")
+    assert 'LOCAL ? this.section("backup"' in js                            # on the computer running the app only
+    for act in ('action: "athlete_backup"', 'action: "athlete_restore"', '$("#bkgo")?.addEventListener',
+                '$("#rsgo")?.addEventListener', 'if (d.id === "set-backup") return;'):
+        assert act in js, act
