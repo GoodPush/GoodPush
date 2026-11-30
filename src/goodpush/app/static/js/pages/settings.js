@@ -123,16 +123,16 @@ class SettingsPage extends Page {
   // back up this athlete into one .zip in Downloads, or restore one made elsewhere (backup.Backup / Restore)
   backupCard(st) {
     return `<div class="card">
-    <h3 style="margin:0 0 4px">Back up</h3>
-    <p class="small muted" style="margin:0 0 8px">Rides, health data, plan, model fits and settings in one .zip in
+    <h3 class="mt-0 mb-1">Back up</h3>
+    <p class="small muted mt-0 mb-2">Rides, health data, plan, model fits and settings in one .zip in
       ${esc(st.downloads || "your Downloads folder")}. A passphrase seals your sign-ins in it as well; without one, you
       connect Garmin and the others again on the new computer.</p>
     <div class="row">
       <label class="f">Passphrase (optional) <input type="password" id="bkpass" autocomplete="new-password"></label>
       <label class="f">Again <input type="password" id="bkpass2" autocomplete="new-password"></label>
       <button class="btn sm" id="bkgo" type="button" style="align-self:flex-end">Back up</button></div>
-    <h3 style="margin:18px 0 4px">Restore</h3>
-    <p class="small muted" style="margin:0 0 8px">A backup made on another computer: its athlete is added here, with
+    <h3 class="mt-4.5 mb-1">Restore</h3>
+    <p class="small muted mt-0 mb-2">A backup made on another computer: its athlete is added here, with
       their sign-ins, and the app switches to them.</p>
     <div class="row">
       <label class="f" style="flex:2">Backup file (its whole path) <input type="text" id="rsfile" spellcheck="false"></label>
@@ -141,7 +141,7 @@ class SettingsPage extends Page {
       <label class="f">Name here (optional) <input type="text" id="rsname" spellcheck="false"></label>
       <label class="f" style="flex:2">Folder (optional: a new or empty one) <input type="text" id="rsfolder" spellcheck="false"></label>
       <button class="btn sm" id="rsgo" type="button" style="align-self:flex-end">Restore</button></div>
-    <p class="small muted" style="margin:8px 0 0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
+    <p class="small muted mt-2 mb-0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
   </div>`;
   }
 
