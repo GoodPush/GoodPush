@@ -337,6 +337,20 @@ class DailyRanges:
             return None
         return day
 
+    def schedule(self, proj) -> dict:
+        """for the Model page: every_days ([physio] ranges_every_days, 0 = never), due_on (the data day the next
+        refresh is due by: the draws' day + every_days; None without draws or when off; sooner when a best-fit number
+        leaves its range, `is_due`) and last_tried (the data day the last refresh was started for, "" none)."""
+        every = self.every_days(proj.cfg)
+        try:
+            from ..models.physio import PhysioRun
+            with np.load(proj.processed / PhysioRun.FIT, allow_pickle=False) as f:
+                drawn = str(f["draws_day"])
+        except (ImportError, OSError, KeyError, ValueError):
+            drawn = ""
+        due = str((pd.Timestamp(drawn) + pd.Timedelta(days=every)).date()) if drawn and every > 0 else None
+        return {"every_days": every, "due_on": due, "last_tried": self.tried(proj)}
+
     def tried(self, proj) -> str:
         """the data day the last refresh was started for ("" none)."""
         try:
@@ -428,13 +442,15 @@ class FullModelRun:
         except OSError:
             return None
 
+    NUTS_BUSY = "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+
     def busy(self, proj) -> str:
         """why a run can't start now ("" it can)."""
         from ..models.physio import PhysioRun
         if self.running():
             return "A full model run is going on already."
         if PhysioRun.nuts_running(proj.processed):
-            return "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+            return self.NUTS_BUSY
         if self.jobs.status()["running"]:
             return "Busy with another job: try again when it's done."
         if RideLauncher.proc is not None and RideLauncher.proc.poll() is None:
@@ -442,12 +458,12 @@ class FullModelRun:
         return ""
 
     def start_fresh(self, proj):
-        """Settings → Data → Fit the model from scratch (`fresh_fit`) as a job; raises ValueError (busy's reason)
+        """Settings → Data → Reset the model (`fresh_fit`) as a job; raises ValueError (busy's reason)
         when it can't start now - never while a NUTS run (its checkpoint) or another job goes on."""
         why = self.busy(proj)
         if why:
             raise ValueError(why)
-        return self.jobs.start("Fitting the model from scratch", lambda log: self.fresh_fit(proj, log))
+        return self.jobs.start("Resetting the model (a fit from scratch)", lambda log: self.fresh_fit(proj, log))
 
     @staticmethod
     def fresh_fit(proj, log) -> None:
@@ -522,12 +538,26 @@ class FullModelRun:
         couldn't start now."""
         proj = self.project()
         now = time.time()
+        busy = "" if self.stage else self.busy(proj)
         return {"stage": self.stage, "label": dict(self.STAGES).get(self.stage, ""),
                 "step": next((i + 1 for i, (k, _) in enumerate(self.STAGES) if k == self.stage), None),
                 "steps": len(self.STAGES), "elapsed": round(now - self.started) if self.stage else None,
                 "stage_elapsed": round(now - self.stage_started) if self.stage else None,
                 "last": self.last_line(proj) if self.stage or self.result else "", "result": self.result,
-                "busy": "" if self.stage else self.busy(proj), "log": str(proj.logs / self.LOG)}
+                "busy": busy, "log": str(proj.logs / self.LOG),
+                "other": self.other(proj) if busy == self.NUTS_BUSY else None}   # (the NUTS lock tried once)
+
+    @staticmethod
+    def other(proj) -> dict | None:
+        """a NUTS run started elsewhere (a terminal's, or the weekly ranges refresh): its kind, start and last
+        progress line (PhysioRun.PROGRESS), with its age in seconds; None when there is none."""
+        from ..models.physio import PhysioRun
+        p = PhysioRun.nuts_progress(proj.processed, running=True)   # (status: busy just found the lock held)
+        if not p:
+            return None
+        now = time.time()
+        return {"kind": p.get("kind", ""), "line": p.get("line", ""), "elapsed": round(now - float(p.get("started", now))),
+                "quiet": round(now - float(p.get("t", now)))}
 
 
 UPLOAD_MAX = 20 * 1024 ** 3       # bytes: an account export with years of data is a few GB
@@ -1015,6 +1045,10 @@ def _physio(processed) -> dict | None:
     from ..models.physio import PhysioDiagnostics
     cols = [c for c in ("cp", "lt1", "map", "ftp", "w_prime", "fatigue", "form") for c in (c, c + "_p05", c + "_p95") if c in st]
     out = {"date": [str(i.date()) for i in st.index], **{c: [_num(v, 1) for v in st[c].to_numpy()] for c in cols}}
+    if {"cp", "w_prime", "pmax", "fade"} <= set(st):      # 20-min power, fresh (as the Rider page's power over time)
+        from ..physio import PowerCurve
+        p20 = np.asarray(PowerCurve.power(1200.0, *(st[c].to_numpy(float) for c in ("cp", "w_prime", "pmax", "fade"))))
+        out["p20"] = [_num(v, 1) for v in p20]
     diag = _read_json(processed / PhysioDiagnostics.FILE, {}) or {}
     out["assumed"] = diag.get("assumed") or []                          # said by the numbers
     out["draws_day"] = diag.get("draws_day") or diag.get("full_date") or None   # the ranges' run (pages: when older)
@@ -1205,13 +1239,15 @@ class Jobs:
         log = Progress(add, step)                # callable like print, plus the progress bar
 
         def run():
-            ok = True
+            ok, name, t0 = True, self.cur["name"], time.time()
+            print(f"job started: {name}")          # the app log's record of what ran (AppLog)
             try:
                 fn(log)
             except BaseException as e:  # noqa: BLE001 - report every failure in the UI
                 ok = False
                 log(f"failed: {e}")
                 traceback.print_exc()
+            print(f"job {'finished' if ok else 'failed'}: {name} ({time.time() - t0:.0f} s)")
             with self.lock:                       # the waiting job takes over without an idle moment
                 self.cur.update(running=False, ok=ok)
                 nxt, self.next = self.next, None
@@ -1751,7 +1787,7 @@ class AthleteSwitch:
     def switch(self, name: str) -> None:
         """the app shows athlete `name` from now on (ValueError: why not now)."""
         from .. import athletes
-        from ..config import CONFIG_NAME, load_project
+        from ..config import CONFIG_NAME
         reason = self.why_not()
         if reason:
             raise ValueError(reason)
@@ -1761,9 +1797,66 @@ class AthleteSwitch:
             raise ValueError(f"There is no athlete '{name}' on this computer.") from None
         if not (folder / CONFIG_NAME).exists():
             raise ValueError(f"{name}'s folder isn't there any more: {folder}")
+        self.show(name)
+
+    def show(self, name: str) -> None:
+        from ..config import load_project
         self.data.proj = load_project(athlete=name)
         self.data._cache = {}
         self.hub.moved()
+
+    def backup(self, passphrase: str):
+        """this athlete's folder and sign-ins (sealed with `passphrase`; none: left out) in one .zip in Downloads
+        (backup.Backup), as a job"""
+        from ..backup import Backup
+        from ..cli import _downloads_dir
+        proj = self.data.proj
+        b = Backup.of(proj.root)
+        out = _downloads_dir(proj) / b.file_name()
+        return self.ranges.jobs.start("Backing up", lambda log: self.backing_up(b, out, passphrase, log))
+
+    @staticmethod
+    def backing_up(b, out: Path, passphrase: str, log) -> None:
+        b.progress = log
+        m = b.write(out, passphrase)
+        log(f"Saved {out} ({out.stat().st_size / 1e6:.0f} MB, {len(m['files'])} files"
+            + (f", {len(m['sealed'])} sign-in files sealed)." if m["sealed"] else ", no sign-ins)."))
+        log("Take it to the other computer and restore it there: Settings > Backup > Restore.")
+
+    def restore(self, path: str, passphrase: str, name: str, folder: str, replace):
+        """a backup onto this computer (backup.Restore) as a job, then the app shows them. ValueError before
+        anything is written: why not. {"ask": ...} when this computer has other sign-ins for them: replace them?"""
+        from ..backup import Restore
+        p = Path(path.strip().strip('"')).expanduser()
+        if not p.is_file():
+            raise ValueError(f"There is no file {p}.")
+        r = Restore(p, name, folder)
+        clash = r.clashes(r.sign_ins(passphrase))       # a wrong passphrase: ValueError here
+        if clash and replace is None:
+            return {"ask": f"This computer has other sign-ins for {r.name} already ({', '.join(clash)}). Use the "
+                           f"backup's instead?", "title": "Replace sign-ins?", "yes": "Use the backup's",
+                    "no": "Keep this computer's", "answer": "replace"}
+        switch = not self.why_not()
+        started = self.ranges.jobs.start(f"Restoring {r.name}",
+                                         lambda log: self.restoring(r, passphrase, bool(replace), switch, log))
+        return {"started": bool(started), "busy": not started}
+
+    def restoring(self, r, passphrase: str, replace: bool, switch: bool, log) -> None:
+        r.progress = log
+        done = r.run(passphrase, replace=replace)
+        log(f"{r.name}: {done['files']} files in {done['folder']}.")
+        if done["sign_ins"]:
+            log(f"Sign-ins: {len(done['sign_ins'])} files.")
+        elif r.box is None or not passphrase:
+            log("No sign-ins: connect Garmin, Strava and intervals.icu again here.")
+        if done["kept"]:
+            log(f"Kept this computer's own: {', '.join(done['kept'])}.")
+        log("Pair your other computers again (Settings > Other computers).")
+        if switch:
+            self.show(r.name)
+            log(f"The app shows {r.name} now.")
+        else:
+            log(f"Switch to {r.name} in the menu under the app's name.")
 
     def add(self, name: str, folder: str) -> None:
         """register athlete `name` with `folder` (default: next to the default athlete's; a new folder gets a
@@ -2320,8 +2413,22 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         out["backtest"]["date"] = full_run.file_day(report.folder / f"{PhysioCalibrated.name}.json")
                     if "coverage" in out:
                         out["coverage"]["date"] = full_run.file_day(report.folder / PosteriorCoverage.FILE)
+                    if out.get("inputs"):                # rides whose power the power check set aside, in the fit's days
+                        out["inputs"]["set_aside"] = PhysioDiagnostics.set_aside(data._tables()[1],
+                                                                                 out["inputs"]["first_day"])
                     out["run"] = full_run.status()
+                    out["ranges_refresh"] = ranges.schedule(proj)     # when the weekly refresh is next due
                     return self._json(out)
+                if u.path in ("/api/diagnostics", "/api/log"):     # Settings > Diagnostics (app/diagnostics.py)
+                    from .diagnostics import Diagnostics
+                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], lan)
+                    if u.path == "/api/diagnostics":
+                        return self._json({**diag.report(), "shareable_text": diag.shareable_text()})
+                    try:
+                        return self._json(diag.tail((q.get("where") or [""])[0], (q.get("name") or [""])[0],
+                                                    int((q.get("lines") or [diag.LOG_LINES])[0])))
+                    except KeyError as e:
+                        return self._json({"error": str(e)}, 404)
                 if u.path == "/api/model_run":          # the Model page's full run, while it goes (FullModelRun)
                     return self._json(full_run.status())
                 if u.path == "/api/alive":
@@ -2431,6 +2538,20 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     self._json({"ok": True})
                     threading.Thread(target=self.server.shutdown, name="goodpush quit", daemon=True).start()
                     return None
+                if body.get("action") == "reveal":       # Diagnostics: a folder or log in Finder / Explorer
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Open folders on the computer running goodpush."}, 400)
+                    from ..io.strava import StravaUpload
+                    from .diagnostics import Diagnostics
+                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], lan)
+                    if body.get("name"):
+                        target = diag.log_path(str(body.get("where") or ""), str(body["name"]))
+                    else:
+                        target = diag.folders()[str(body.get("folder") or "")]
+                    if not body.get("name"):
+                        target.mkdir(parents=True, exist_ok=True)
+                    StravaUpload.reveal(target)
+                    return self._json({"ok": True})
                 if body.get("action") == "incyclist_settings" and self.client_address[0] not in ("127.0.0.1", "::1"):
                     return self._json({"error": "Change the Incyclist settings on the PC running goodpush."}, 400)
                 if body.get("action") in ("icu_key", "icu_forget"):     # the key only travels from this PC's browser
@@ -2499,6 +2620,15 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if a == "peer_share":
                         hub.set_share(bool(body.get("on")))
                         return self._json({"ok": True})
+                if body.get("action") in ("athlete_backup", "athlete_restore"):    # Settings > Backup
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Back up and restore on the computer running goodpush."}, 400)
+                    if body["action"] == "athlete_backup":
+                        started = switcher.backup(str(body.get("passphrase") or ""))
+                        return self._json({"started": bool(started), "busy": not started})
+                    return self._json(switcher.restore(str(body.get("file") or ""), str(body.get("passphrase") or ""),
+                                                       str(body.get("name") or ""), str(body.get("folder") or ""),
+                                                       body.get("replace")))
                 if body.get("action") in ("athlete_switch", "athlete_add", "athlete_remove", "athlete_move"):
                     if self.client_address[0] not in ("127.0.0.1", "::1"):     # the app name's menu
                         return self._json({"error": "Switch athletes on the computer running goodpush."}, 400)

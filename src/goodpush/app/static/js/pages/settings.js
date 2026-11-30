@@ -1,4 +1,4 @@
-// Settings: Garmin / Google Health, other computers, Incyclist, the goodpush.toml sections (SettingsPage).
+// Settings: Garmin / Google Health, other computers, Incyclist, the goodpush.toml sections, Diagnostics (SettingsPage).
 import {Page} from "./page.js";
 import {api, jobs, S, toast} from "../api.js";
 import {$, esc, fmt, LOCAL} from "../util.js";
@@ -8,6 +8,7 @@ import {DAYS, SAVE_LABEL, WIDE_KINDS} from "./plan.js";
 import {markers} from "../markers.js";
 import {el} from "../charts.js";
 import {ask, Pref} from "../controls.js";
+import {diagnostics} from "../diagnostics.js";
 
 // what each goodpush.toml section holds, shown beside its title while it is closed
 const SECTION_NOTE = {
@@ -27,6 +28,11 @@ const PEERS_TIP = "Pair your computers once; goodpush keeps rides, health data, 
   "• Changes on both survive; the same thing changed on both: home wins\n" +
   "• Your own network only, encrypted, paired with a code\n" +
   "• Sign-ins stay on each computer, unless you share the Garmin / intervals.icu keys (encrypted)";
+
+const BACKUP_TIP = "Everything of this athlete in one file, to keep or to take to a new computer.\n" +
+  "• Rides, health data, plan, model fits and settings\n" +
+  "• Sign-ins too when you give a passphrase (sealed with it)\n" +
+  "• Restoring adds the athlete on that computer; pair your computers again afterwards";
 
 class SettingsPage extends Page {
   html() {
@@ -77,19 +83,22 @@ class SettingsPage extends Page {
 
   <h2 class="setgroup">App and data</h2>
   ${toml(["ride", "ingest", "paths"])}
+  ${LOCAL ? this.section("backup", `Backup ${hint(BACKUP_TIP)}`, "Everything in one file, for another computer", this.backupCard(st)) : ""}
   ${this.section("data", "Data and model", lastRun ? `last analysis ${esc(lastRun)}` : "Not analysed yet", `<div class="card">
     <div class="maint">
       <div><button class="btn" data-act="rebuild">Rebuild everything</button></div>
-      <p class="small muted">Re-read every ride file and re-analyse. Use it after importing a Strava or Garmin export.</p>
-      <div><button class="btn" id="physiofresh">Fit the model from scratch</button></div>
+      <p class="small muted">Re-read every ride file and re-analyse, then update the model's best fit as after any sync (the
+        model isn't reset). Use it after importing a Strava or Garmin export.</p>
+      <div><button class="btn" id="physiofresh">Reset the model</button></div>
       <p class="small muted">Fit the physiological model again from its starting assumptions instead of the last fit, then
         update the analysis and plan (the same as <code>goodpush physio --fresh</code>). Use it after a model update or when
-        its numbers look implausible. Takes a few minutes, and the 5–95 % ranges are cleared until the next full run on the
+        its numbers look implausible. Takes a few minutes. It also clears the 5–95 % ranges until a sampling run on the
         <a href="#model">Model</a> page.</p>
     </div>
     <p class="small muted" style="margin:12px 0 0">Last analysis: ${lastRun ? esc(lastRun) : "never"}</p>
     ${(S.notes || []).length ? `<h3 style="margin:14px 0 4px">Data notes</h3><ul class="small muted" style="margin:0">${S.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
   </div>`)}
+  ${this.section("diagnostics", "Diagnostics", `GoodPush ${esc(S.about?.version || "")} · versions, folders and logs`, diagnostics.card())}
   <p class="small muted" style="margin-top:16px">GoodPush ${esc(S.about?.version || "")} (beta) · <a href="#help">Help &amp; feedback</a> · where the methods come from: <a href="#sources">Sources</a>.</p>`;
   }
 
@@ -112,6 +121,44 @@ class SettingsPage extends Page {
 
   rememberOpen() {
     SettingsPage.opened.set([...document.querySelectorAll("details.setsec[open]")].map((d) => d.dataset.secId).join(","));
+  }
+
+  // back up this athlete into one .zip in Downloads, or restore one made elsewhere (backup.Backup / Restore)
+  backupCard(st) {
+    return `<div class="card">
+    <h3 class="mt-0 mb-1">Back up</h3>
+    <p class="small muted mt-0 mb-2">Rides, health data, plan, model fits and settings in one .zip in
+      ${esc(st.downloads || "your Downloads folder")}. A passphrase seals your sign-ins in it as well; without one, you
+      connect Garmin and the others again on the new computer.</p>
+    <div class="row">
+      <label class="f">Passphrase (optional) <input type="password" id="bkpass" autocomplete="new-password"></label>
+      <label class="f">Again <input type="password" id="bkpass2" autocomplete="new-password"></label>
+      <button class="btn sm" id="bkgo" type="button" style="align-self:flex-end">Back up</button></div>
+    <h3 class="mt-4.5 mb-1">Restore</h3>
+    <p class="small muted mt-0 mb-2">A backup made on another computer: its athlete is added here, with
+      their sign-ins, and the app switches to them.</p>
+    <div class="row">
+      <label class="f" style="flex:2">Backup file (its whole path) <input type="text" id="rsfile" spellcheck="false"></label>
+      <label class="f">Its passphrase <input type="password" id="rspass" autocomplete="off"></label></div>
+    <div class="row">
+      <label class="f">Name here (optional) <input type="text" id="rsname" spellcheck="false"></label>
+      <label class="f" style="flex:2">Folder (optional: a new or empty one) <input type="text" id="rsfolder" spellcheck="false"></label>
+      <button class="btn sm" id="rsgo" type="button" style="align-self:flex-end">Restore</button></div>
+    <p class="small muted mt-2 mb-0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
+  </div>`;
+  }
+
+  async backup() {
+    const a = $("#bkpass").value;
+    if (a !== $("#bkpass2").value) { toast.show("The two passphrases differ"); return; }
+    if (await api.action({action: "athlete_backup", passphrase: a}, "Backing up…")) $("#bkpass").value = $("#bkpass2").value = "";
+  }
+
+  async restore() {
+    const file = $("#rsfile").value.trim();
+    if (!file) { toast.show("Give the backup file's path"); return; }
+    if (await api.action({action: "athlete_restore", file, passphrase: $("#rspass").value, name: $("#rsname").value.trim(),
+      folder: $("#rsfolder").value.trim()}, "Restoring…")) $("#rspass").value = "";
   }
 
   peersCard() {
@@ -352,8 +399,10 @@ class SettingsPage extends Page {
       secs.forEach((d) => { d.open = open; });
     });
     label();
-    // an edit not saved yet shows on the section's title, so closing it doesn't hide it
+    // an edit not saved yet shows on the section's title, so closing it doesn't hide it (Backup and Diagnostics
+    // have nothing to save)
     secs.forEach((d) => {
+      if (d.id === "set-backup" || d.id === "set-diagnostics") return;
       const mark = () => { d.querySelector(".setdirty").hidden = false; };
       d.querySelector(".setbody").addEventListener("input", mark);
       d.querySelectorAll(".days button").forEach((b) => b.addEventListener("click", mark));
@@ -367,12 +416,13 @@ class SettingsPage extends Page {
       requestAnimationFrame(() => target.scrollIntoView({block: "start"}));
     }
     if (!want) this.jumped = "";
+    diagnostics.wire($("#set-diagnostics"));
     $("#physiofresh")?.addEventListener("click", async () => {
-      if (!await ask.confirm({title: "Fit the model from scratch?", yes: "Fit from scratch", danger: true,
+      if (!await ask.confirm({title: "Reset the model?", yes: "Reset the model", danger: true,
         text: "It starts from the model's priors instead of the last fit (the same as goodpush physio --fresh), then "
           + "updates the analysis and plan.\n\nA stopped sampling run's checkpoint is dropped, and the 5–95 % ranges "
-          + "are cleared until the next full run on the Model page."})) return;
-      api.action({action: "physio_fresh"}, "Fitting the model from scratch…");
+          + "are cleared until a sampling run on the Model page (about an hour)."})) return;
+      api.action({action: "physio_fresh"}, "Resetting the model…");
     });
     const sk = $("#savekey");
     if (sk) sk.addEventListener("click", async () => {
@@ -479,6 +529,8 @@ class SettingsPage extends Page {
       const j = await r.json().catch(() => ({}));
       toast.show(j.error || j.message || "Checked");
     });
+    $("#bkgo")?.addEventListener("click", () => this.backup());
+    $("#rsgo")?.addEventListener("click", () => this.restore());
     $("#saveauto").addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",
       values: {auto_sync_hours: Number($("#autoh").value || 0)}}, "Saved"));
     document.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", () => {

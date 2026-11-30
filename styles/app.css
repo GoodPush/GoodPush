@@ -73,7 +73,9 @@
   /* good / warn / bad: every red-amber-green in the app, colour-blind safe (tests/test_app_static.py measures them) */
   --good: #2b7d74; --warn: #916508; --bad: #9a0b33; --mring: rgba(11,11,11,.22);
   --good-bg: #f1f8f6; --warn-bg: #fdf1d8; --bad-bg: #f8e1e7;
+  /* intensity, easy -> hard: yellow -> navy here, yellow -> blue in dark (the same hue order in both themes) */
   --z1: #e5cf52; --z2: #bcae6c; --z3: #948e77; --z4: #727274; --z5: #4f576c; --z6: #243c6e; --z7: #00224e;
+  --on-z1: #0b0b0b; --on-z3: #0b0b0b; --on-z5: #fcfcfb; --on-z7: #fcfcfb;   /* text on those colours */
 }
 @plugin "./vendor/daisyui-theme.mjs" {
   name: "dark";
@@ -95,7 +97,8 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s7: #9085e9;
   --good: #6fd6c0; --warn: #e1a536; --bad: #e8505f; --mring: rgba(255,255,255,.18);
   --good-bg: #143029; --warn-bg: #33270c; --bad-bg: #2f151a;
-  --z1: #3b496c; --z2: #5b606e; --z3: #777777; --z4: #979177; --z5: #b9ab6d; --z6: #dcc859; --z7: #fee838;
+  --z1: #d8c24e; --z2: #b3a76a; --z3: #918e7c; --z4: #7b7f8c; --z5: #6b7ea6; --z6: #5f84c8; --z7: #6a94f0;
+  --on-z1: #121211; --on-z3: #121211; --on-z5: #121211; --on-z7: #121211;
 }
 
 /* the app's own CSS, in its layer (see the top); not indented */
@@ -112,6 +115,11 @@ a { color:var(--accent) }
 code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radius:5px }
 /* one visible keyboard focus ring everywhere (buttons, links, tabs, inputs, hints, calendar cells) */
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+
+
+/* a line icon (strokes, round ends, the text colour): .ico on the svg or on its parent; size it with size-* */
+.ico svg, svg.ico { flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+
 
 /* header / nav */
 .top { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:16px;
@@ -681,62 +689,7 @@ details.fold[open] > summary { margin-bottom:8px }
   .stpop { position:fixed; top:58px; right:8px; left:8px; width:auto }
 }
 
-/* Today: one day at a time (pages/today.js) */
-.dayhead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px }
-.daytitle { min-width:0 }
-.daytitle h1 { margin:0 }
-.daytitle .sub { margin:0 }
-.dayarrow { font-size:22px; line-height:1; text-decoration:none; color:var(--ink2) }
-.dayarrow[aria-disabled="true"] { opacity:.3; pointer-events:none }
-.backtoday { text-decoration:none; margin-left:4px }
-.nudge { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; padding:10px 14px; border:1px dashed var(--line);
-  border-radius:12px; background:var(--surface); font-size:13.5px }
-.nudge > svg { width:22px; height:22px; flex:none; fill:none; stroke:var(--muted); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
-.nudge > span:not(.spacer) { min-width:0; flex:1 1 260px }
-.nudge .spacer { display:none }
-.daycard { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); background:var(--surface); border:1px solid var(--line);
-  border-radius:16px; overflow:hidden; margin-bottom:18px }
-.verdict, .daysession { padding:20px 22px; display:flex; flex-direction:column; gap:12px; min-width:0 }
-.verdict { border-right:1px solid var(--line) }
-.vword { display:flex; align-items:center; gap:12px }
-.vbadge { width:52px; height:52px; flex:none; display:grid; place-items:center; border-radius:999px; background:var(--surface2); color:var(--muted) }
-.vbadge svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round }
-.v-green .vbadge { background:var(--good-bg); color:var(--good) }
-.v-amber .vbadge { background:var(--warn-bg); color:var(--warn) }
-.v-red .vbadge { background:var(--bad-bg); color:var(--bad) }
-.vword h2 { margin:0; font-size:26px; letter-spacing:-.01em }
-.v-green h2 { color:var(--good) } .v-amber h2 { color:var(--warn) } .v-red h2 { color:var(--bad) }
-.basis { font-size:12.5px; color:var(--muted) }
-.vwhy { margin:0; font-size:15px }
-.feel { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--muted) }
-.feel .seg button { padding:5px 11px; font-size:13px }
-details.dayfold > summary { cursor:pointer; color:var(--accent); font-weight:600; font-size:13.5px }
-.whybody { display:flex; flex-direction:column; gap:6px; padding-top:6px; font-size:13.5px }
-.whybody .signs, .whybody .reasons, .whybody .why { margin-top:0 }
-.whybody .row { margin-top:4px !important }
-.daysession .eyebrow, .striptitle { font-size:12px; font-weight:650; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin:0 }
-.daysession h3 { margin:0; font-size:19px }
-.daysession h3 a { color:inherit }
-.daysession .profile { margin:2px 0 }
-.daysession .why, .daysession .adj { margin:0 }
-.daysession > .row { margin-top:0 !important }
-.planline { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:9px; background:var(--surface2); font-size:13px }
-.striptitle { margin:0 0 6px }
-.strip { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); background:var(--surface); border:1px solid var(--line); border-radius:12px; margin-bottom:16px }
-.strip .cell { padding:10px 14px; border-left:1px solid var(--line); min-width:0 }
-.strip .cell:first-child { border-left:0 }
-.strip .k { font-size:12px; color:var(--ink2) }
-.strip .v { font-size:20px; font-weight:650; font-variant-numeric:tabular-nums }
-.strip .v small { font-size:12.5px; font-weight:500; color:var(--ink2) }
-.strip .s { font-size:12px; color:var(--muted) }
-.strip .s.up, .strip .s .up { color:var(--good) } .strip .s.down, .strip .s .down { color:var(--bad) } .strip .s.mid { color:var(--warn) }
-@media (max-width:900px) {
-  .daycard { grid-template-columns:1fr }
-  .verdict { border-right:0; border-bottom:1px solid var(--line) }
-  .strip { grid-template-columns:repeat(3, minmax(0,1fr)) }
-  .strip .cell:nth-child(4) { border-left:0 }
-  .strip .cell:nth-child(n+4) { border-top:1px solid var(--line) }
-}
+/* Today (pages/today.js): Tailwind utilities in its markup, no CSS of its own */
 
 /* Sync (pages/sync.js) */
 .card.flush { padding:0 }
@@ -771,5 +724,66 @@ details.setsec[open] > summary { border-bottom:1px solid var(--grid); border-rad
 .maint p { margin:0 }
 .maint .btn { width:100% }
 @media (max-width:640px) { .maint { grid-template-columns:1fr; gap:4px } .maint p { margin-bottom:10px } }
+
+
+
+
+
+/* Model page: one model, two fits at the top - the best fit beside the ranges (stacked on a phone: .g2), each a column
+   of facts; the ranges' verdict and Run button in the second, the backtest under both */
+.mdfits { margin-bottom:6px }
+.mdfits > .row { margin-bottom:10px }
+.mdfits .g2 { gap:18px 28px }
+.mdfit { min-width:0; display:flex; flex-direction:column; gap:8px }
+.mdfit h3 { margin:0 }
+.mdfit h4 { margin:0; font-size:13px; font-weight:650; color:var(--ink2) }
+.mdsub2 { font-weight:400; font-size:13px; color:var(--muted) }
+.mdsum { margin:0; font-size:14px }
+.mdfit .small.muted { margin:0 }
+/* the card's Details: a quiet toggle under both columns, the facts in the same two columns when open */
+.mdmore { margin-top:12px; border-top:1px solid var(--line); padding-top:8px }
+.mdmore > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--ink2); padding:4px 0; width:max-content }
+.mdmore[open] > summary { margin-bottom:10px }
+.mdfit .facts { margin:0; padding:0; list-style:none; font-size:13px; color:var(--ink2) }
+.mdfit .facts li { padding:2px 0 }
+.mdfit .facts b { color:var(--ink) }
+.mdused { padding-top:8px; border-top:1px solid var(--line) }
+.mdreset { margin:auto 0 0 }
+.mdbt { margin:14px 0 0; padding-top:10px; border-top:1px solid var(--line) }
+@media (min-width:761px) { .mdfit + .mdfit { border-left:1px solid var(--line); padding-left:28px } }
+@media (max-width:760px) { .mdfit + .mdfit { border-top:1px solid var(--line); padding-top:16px } }
+.mdv-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px }
+.mdv-say { color:var(--ink2); font-size:14px; margin:0; min-width:0 }
+.mdpgroup th { text-align:left; padding-top:12px; color:var(--ink2); font-weight:650 }
+.status.gray { background:var(--surface2); color:var(--ink2) }
+/* Model page: its two groups of sections, the riding table's heading, the legend's shaped marks */
+.mdgroup { margin:34px 0 -6px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; font-weight:650;
+  letter-spacing:.06em; text-transform:uppercase; color:var(--ink2) }
+.mdsub { font-size:15px; margin:22px 0 8px }
+.legend .sym { font-size:11px; line-height:1; margin-right:5px }
+/* a table that becomes one card per row on a phone: each cell with its column's name (data-label) */
+@media (max-width:640px) {
+  table.stacktable thead { display:none }
+  table.stacktable, table.stacktable tbody, table.stacktable tr, table.stacktable td { display:block; width:100% }
+  table.stacktable tr { padding:8px 0; border-bottom:1px solid var(--line) }
+  table.stacktable td { border:0; padding:3px 0; text-align:left }
+  table.stacktable td[data-label]::before { content:attr(data-label); display:block; font-size:11.5px; color:var(--ink2); margin-bottom:1px }
+  table.stacktable td[style*="min-width"] { min-width:0 !important }
+}
+@media (max-width:760px) { .seg button { min-height:44px } }
+@media (max-width:640px) {   /* .kv: short values, each beside its column's name */
+  table.stacktable.kv td[data-label] { display:flex; justify-content:space-between; gap:12px }
+  table.stacktable.kv td[data-label]::before { display:inline; margin:0 }
+}
+
+/* Settings > Diagnostics (js/diagnostics.js) */
+.diaggrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px 28px }
+.diaggrid h3 { margin:0 0 4px }
+.diaggrid > .wide { grid-column:1 / -1 }
+.diaggrid > .wide td:first-child { width:30% }
+.diaggrid td { padding:5px 6px }
+.diaggrid td:first-child { white-space:normal; color:var(--ink2); width:45% }
+.diagpath { font:12px ui-monospace,Consolas,monospace; overflow-wrap:anywhere }
+.log.tall { max-height:420px; overflow-wrap:anywhere }
 
 }   /* @layer utilities.app */

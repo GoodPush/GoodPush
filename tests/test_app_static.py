@@ -202,7 +202,7 @@ def test_the_theme_holds_the_apps_tokens_only():
 
 # spacing written as inline styles in index.html and js/ (style="margin..." / "padding..."): moved to Tailwind
 # utilities one page at a time, so this number only goes down (lower it when a page moves; never raise it)
-INLINE_SPACING = 145
+INLINE_SPACING = 143
 
 
 def test_inline_spacing_styles_only_go_down():
@@ -381,9 +381,181 @@ def test_calendar_is_styled_with_utilities_and_keeps_css_for_its_grid_only():
         assert not re.search(r'style="[^"]*(margin|padding)', js), name
     assert 'export const ROW = "flex flex-wrap items-center gap-2.5";' in cal["calendar.js"]
     assert "[&[hidden]]:hidden" in cal["calendar.js"]           # the days-away bar: a utility's flex can't show it
-    assert 'querySelectorAll("[data-goto]")' in cal["calendar.js"] and "group-hover:underline" in cal["session.js"]
+    assert 'querySelectorAll(".card.proposal [data-goto]")' in cal["calendar.js"]    # the proposal card's rows only
+    assert "group-hover:underline" in cal["session.js"]
+    card = cal["session.js"].split("  proposalCard() {", 1)[1].split("\n  }\n", 1)[0]
+    assert 'cursor-pointer" data-goto' not in card            # attributes beside the class, not spliced into it
+    assert 'max-md:grid-cols-1 ${day[0]}"${day[1]}>' in card
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     for built in (r".grid-cols-\[1fr_auto\]{", r".max-md\:grid-cols-1{", r".row-\[1\/span_2\]{", r".max-md\:row-auto{",
                   r".\[\&\[hidden\]\]\:hidden[hidden]{", r".max-md\:bottom-\[calc\(var\(--nav-h\)\+20px\)\]{", r".-translate-x-1\/2{", r".w-37\.5{", r".min-h-90{",
                   r".max-md\:h-\[calc\(100vh-360px-var\(--nav-h\)\)\]{", r".grid-cols-\[40px_minmax\(0\,1fr\)\]{"):
         assert built in css, built
+
+def test_trend_reads_a_number_and_its_change_over_days():
+    """trend.js (Trend): a day's number from the physio model's states and its change over n days, run in Node."""
+    import json
+    import shutil
+    import subprocess
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no Node.js")
+    script = """globalThis.location = {hostname: "test"};
+const {Trend} = await import("./trend.js");
+const P = {date: ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-08"], cp: [200, 202, null, 207.4]};
+const t = new Trend(P);
+console.log(JSON.stringify([t.value("cp", "2026-11-08"), t.value("cp", "2026-11-11"), t.value("cp", "2026-11-12"),
+  t.change("cp", "2026-11-08", 7), t.change("cp", "2026-11-08", 5), t.change("cp", "2026-11-08", 30),
+  t.change("cp", "2026-11-10", 7), t.change("cp", "2026-11-12", 7),
+  Trend.words(5.4), Trend.words(-2.6), Trend.words(0.4), Trend.words(0.04, 1), Trend.words(null)]));"""
+    # (Node detects an ES module by its syntax since 22.7; --experimental-default-type is gone in Node 26)
+    out = subprocess.run([node, "--input-type=module", "-e", script], cwd=JS,
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    got = json.loads(out)
+    assert got[:3] == [207.4, 207.4, None]          # a day up to 3 past the last state reads the last; later, none
+    assert abs(got[3] - 7.4) < 1e-9 and got[4] is None and got[5] is None   # no number then (null, or before the first)
+    assert abs(got[6] - 7.4) < 1e-9 and got[7] is None   # 2 days past the last state: 7 days back from that day
+    assert got[8:] == [["+5", "up"], ["−3", "down"], ["±0", ""], ["±0", ""], ["–", ""]]
+
+
+def test_today_shows_your_numbers_with_their_changes():
+    """Today: LT1, CP · FTP, MAP, 20 min and W′ from the physio model (S.physio, p20 from the server), each with its
+    7, 14 and 30-day change (Trend), below the morning strip; not for days ahead of the model."""
+    today = (JS / "pages" / "today.js").read_text(encoding="utf-8")
+    assert 'import {Trend} from "../trend.js";' in today and "const SPANS = [7, 14, 30];" in today
+    for k in ('"lt1"', '"cp"', '"map"', '"p20"', '"w_prime"'):
+        assert k in today.split("const NUMBERS = ", 1)[1].split(";", 1)[0]
+    assert "${this.strip(d)}\n      ${this.numbers(d)}" in today and "T.index(d) < 0" in today
+    numbers = today.split("  numbers(d) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "grid-cols-3 lg:grid-cols-5" in numbers and "grid-cols-[repeat(3,auto)]" in numbers     # 5 cells, 3 changes
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert r".lg\:grid-cols-5" in css and r".grid-cols-\[repeat\(3\,auto\)\]" in css             # built in
+
+
+def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():
+    """Today moved to Tailwind utilities (the first page): its markup holds the layout, spacing and colours (whole
+    class names, so the build finds them), its old classes (.daycard, .verdict, .strip ...) are gone from the
+    stylesheet, and it writes no inline spacing styles."""
+    today = (JS / "pages" / "today.js").read_text(encoding="utf-8")
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("dayhead", "daytitle", "dayarrow", "backtoday", "nudge", "daycard", "verdict", "daysession", "vword",
+            "vbadge", "basis", "vwhy", "feel", "dayfold", "whybody", "eyebrow", "striptitle", "planline", "strip",
+            "nextline", "todaynumbers", "chg")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    classes = " ".join(re.findall(r'class="([^"$]*)', today))
+    assert not [c for c in gone if re.search(rf"(?<![\w-]){c}(?![\w-])", classes)]
+    assert 'const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
+    assert "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" in today and "grid-cols-3 lg:grid-cols-6" in today
+    assert not re.search(r'style="[^"]*(margin|padding)', today)
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".bg-good-bg", r".lg\:grid-cols-6", r".size-13", r".\*\:my-0\!", r".ico svg"):
+        assert built in css, built
+
+def test_the_model_page_answers_can_i_trust_it_at_the_top():
+    """2026-11-27 Model page critique (reviews/model-page/README.md): one ranges verdict opens the page (no Ranges tile
+    beside it to disagree with), predicted vs observed has titled axes over one range, the readings chart can take
+    each source's bias out, chart kinds have shapes as well as colours, and the charts have a text alternative."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert 'tile("Ranges"' not in model and "rangesVerdict()" in model
+    assert all(f'["Ranges: {w}' in model for w in ("none yet", "rough", "trustworthy"))
+    effort = model.split('EChart.draw("mdEffort"', 1)[1].split("series:", 1)[0]
+    assert all(k in effort for k in ("xDomain: [lo, hi]", "yDomain: [lo, hi]", "xName:", "yName:", "tick", "label:"))
+    assert "yDomain" in charts.split("yRange(view) {", 1)[1].split("}", 1)[0]
+    assert 'id="mdReadFair"' in model and "bias[n]" in model and "READ_NAME" in model
+    assert all(f'"{s}"]' in model for s in ("diamond", "triangle")) and "symbol: s.shape" in charts
+    assert 'box.setAttribute("role", "img")' in charts
+    assert all(f'EChart.draw("{c}"' in model for c in ("mdEffort", "mdRead", "mdFatigue"))
+    assert model.count("label: `") >= 3
+    assert "j.stage || j.other" in model                         # keeps polling while a run started elsewhere goes on
+
+
+def test_the_model_page_shows_todays_best_fit_before_any_ranges():
+    """2026-11-28 Model page review: before a sampling run the verdict says today's numbers come from the best fit,
+    so the page shows them (W' in kJ, as on the Rider page); the fatigue legend names "Planned" only when the plan's
+    forecast draws that dashed line; the riding table's hint sits in its heading, not alone in the card."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    assert "if (!rows) return this.bestFitSection();" in model
+    best = model.split("bestFitSection() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "Today, from the best fit" in best and "after a sampling run" in best and "/ 1000" in best
+    fatigue = model.split("fatigueSection() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "this.fatiguePlanned() ?" in fatigue
+    riding = model.split("ridingSection() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '<div class="card">${hint(' not in riding
+
+
+def test_the_model_page_says_where_you_are_heading_and_what_the_fit_used():
+    """2026-11-28 Model page ideas: today's numbers with their 6-week change and what the latest rides moved (a big
+    move flagged), what the fit was given (days, rides, best powers, readings, rides set aside), the predicted vs
+    observed chart in one sentence, and how fresh the LT1 / CP readings are, with a ramp test named when they're old."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    assert model.count("this.trendCell(k)") == 2 and model.count("${this.movedLine()}") == 2
+    assert "const TREND_DAYS = 42;" in model and "const MOVED_BIG = 0.03;" in model and "const FRESH_DAYS = 42;" in model
+    assert "${this.inputsCard()}" in model and "I.set_aside" in model
+    assert 'id="mdEffortSay"' in model and '$("#mdEffortSay").textContent = this.effortSay(pick);' in model
+    assert "${this.readingsFresh()}" in model and "a ramp test would add a fresh one" in model
+    server = (Path(__file__).parents[1] / "src" / "goodpush" / "app" / "server.py").read_text(encoding="utf-8")
+    assert "PhysioDiagnostics.set_aside(" in server
+
+
+def test_the_intensity_colours_keep_their_order_in_both_themes():
+    """--z1 (easy) is the yellow end and --z7 (hard) the blue end in light and dark alike (the dark theme reversed
+    the scale before 2026-11-27); text on a zone colour (--on-z*) stays readable on it."""
+    css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    zones = [dict(re.findall(r"--(z\d): (#\w{6})", z)) for z in re.findall(r"(--z1: #\w{6};.*)", css)]
+    on = [dict(re.findall(r"--on-(z\d): (#\w{6})", z)) for z in re.findall(r"(--on-z1: #\w{6};.*)", css)]
+    assert len(zones) == len(on) == 2
+    for z, t in zip(zones, on):
+        r, g, b = (int(z["z1"][i:i + 2], 16) for i in (1, 3, 5))
+        assert r > b + 60 and g > b + 60                         # z1 yellow
+        r, g, b = (int(z["z7"][i:i + 2], 16) for i in (1, 3, 5))
+        assert b > r + 40                                        # z7 blue
+        assert all(contrast(t[k], z[k]) >= 4.5 for k in t), (z, t)
+
+
+def test_the_model_page_shows_one_model_and_its_two_fits():
+    """GoodPush issue 11: one card near the top, the best fit (when and how it was made, what it used, a link to reset
+    it in Settings - no reset button on the Model page) beside the ranges (the verdict, which run on what data, its
+    checks, the next refresh, the Run button), the backtest under both; Fitted to and Backtest leave the Status tiles;
+    the fit's parameters folded below the sampler's details. Settings says Rebuild everything doesn't reset the model
+    and calls the fresh fit Reset the model."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    page = model.split("\n  html() {", 1)[1]
+    assert page.index("${this.fitsCard()}") < page.index('<p class="mdgroup">What the model says about you</p>')
+    assert page.index("${this.samplerSection()}") < page.index("${this.parametersSection()}")
+    card = model.split("  fitsCard() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "One model, two fits" in card and '<div class="grid g2">${best}${ranges}</div>' in card
+    best, ranges = card.split("const best", 1)[1].split("const ranges", 1)   # simple first: one line each (Vincent,
+    ranges, more = ranges.split("const bestMore", 1)                          # 2026-11-29), the rest under Details
+    assert "${this.inputsCard()}" not in best and "${this.runCard.inner(D, V.state)}" in ranges and "V.short" in ranges
+    assert "${this.inputsCard()}" in more and "${this.nextRefresh()}" in more and "${V.say}" in more
+    assert '<details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>' in card
+    assert '<div class="grid g2">${bestMore}${rangesMore}</div>' in card and 'new Pref("md_fits_more", false)' in model
+    assert '$("#mdFitsMore")?.addEventListener("toggle", (e) => this.fitsMore.set(e.target.open));' in model
+    assert all("short:" in model.split(f'state: "{s}"', 1)[1][:30] or "short:" in model.split(f'state: "{s}"', 1)[1][:120]
+               for s in ("none", "kept", "ok", "rough"))
+    assert 'href="#settings/data">Reset the model</a>' in card and "physio_fresh" not in model
+    assert "F.made" in card and "F.kind" in card and "G?.kind" in card and "G?.inputs" in card and "behind the best fit" in card
+    assert all(f"{k}:" in model.split("const FIT_KIND", 1)[1].split("};", 1)[0] for k in ("update", "full", "fresh", "refresh"))
+    status = model.split("  statusHtml(D", 1)[1].split("\n  }\n", 1)[0]
+    assert 'tile("Fitted to"' not in status and 'tile("Backtest"' not in status and 'tile("Version"' in status
+    assert "R.due_on" in model and "R.last_tried" in model and "R.every_days" in model
+    assert '<button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
+    assert "Run sampling + backtest" not in model                # (Vincent, 2026-11-29: a small button, named for what it does)
+    params = model.split("  parametersSection() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '<details class="fold" id="mdParams">' in params and "p.prior_sd" in params and "p.group" in params
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    assert ">Reset the model</button>" in settings and "Fit the model from scratch" not in settings
+    assert "model isn't reset" in settings and 'a sampling run on the\n        <a href="#model">Model</a> page' in settings
+    css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    assert ".mdfit + .mdfit" in css and ".mdbt" in css
+
+def test_the_power_curve_colours_ignore_the_theme():
+    """2026-11-27: the power-over-time durations (Rider page) take one cividis range in light and dark mode, the
+    highest power (shortest duration) yellow at the top of the ramp."""
+    rider = (JS / "pages" / "rider.js").read_text(encoding="utf-8")
+    body = rider.split("  powerColour(s) {", 1)[1].split("\n  }", 1)[0]
+    assert "theme" not in body and "prefers-color-scheme" not in body
+    assert "(1 - a) * j / (POWER_S.length - 1)" in body                         # the last duration ends on 1: yellow
+    assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
