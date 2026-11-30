@@ -358,3 +358,13 @@ def test_the_physio_lines_take_their_zone_colours():
     assert len(surfaces) == len(zones) == 2
     for surface, z in zip(surfaces, zones):
         assert all(contrast(z[c[2:]], surface) >= 3 for c in col.values()), (surface, z)
+
+
+def test_the_power_curve_colours_ignore_the_theme():
+    """2026-11-27: the power-over-time durations (Rider page) take one cividis range in light and dark mode, the
+    highest power (shortest duration) yellow at the top of the ramp."""
+    rider = (JS / "pages" / "rider.js").read_text(encoding="utf-8")
+    body = rider.split("  powerColour(s) {", 1)[1].split("\n  }", 1)[0]
+    assert "theme" not in body and "prefers-color-scheme" not in body
+    assert "(1 - a) * j / (POWER_S.length - 1)" in body                         # the last duration ends on 1: yellow
+    assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
