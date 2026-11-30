@@ -500,17 +500,18 @@ def test_the_model_page_says_where_you_are_heading_and_what_the_fit_used():
 
 
 def test_the_intensity_colours_keep_their_order_in_both_themes():
-    """--z1 (easy) is the yellow end and --z7 (hard) the blue end in light and dark alike (the dark theme reversed
-    the scale before 2026-11-27); text on a zone colour (--on-z*) stays readable on it."""
+    """--z1 (easy) is the navy / blue end and --z7 (hard) the yellow end in light and dark alike: cividis' order, as
+    the Rider page's power over time (the highest power yellow; 2026-11-30, the other way round was wrong in both);
+    text on a zone colour (--on-z*) stays readable on it."""
     css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
     zones = [dict(re.findall(r"--(z\d): (#\w{6})", z)) for z in re.findall(r"(--z1: #\w{6};.*)", css)]
     on = [dict(re.findall(r"--on-(z\d): (#\w{6})", z)) for z in re.findall(r"(--on-z1: #\w{6};.*)", css)]
     assert len(zones) == len(on) == 2
     for z, t in zip(zones, on):
         r, g, b = (int(z["z1"][i:i + 2], 16) for i in (1, 3, 5))
-        assert r > b + 60 and g > b + 60                         # z1 yellow
+        assert b > r + 40                                        # z1 blue
         r, g, b = (int(z["z7"][i:i + 2], 16) for i in (1, 3, 5))
-        assert b > r + 40                                        # z7 blue
+        assert r > b + 60 and g > b + 60                         # z7 yellow
         assert all(contrast(t[k], z[k]) >= 4.5 for k in t), (z, t)
 
 
@@ -559,3 +560,32 @@ def test_the_power_curve_colours_ignore_the_theme():
     assert "theme" not in body and "prefers-color-scheme" not in body
     assert "(1 - a) * j / (POWER_S.length - 1)" in body                         # the last duration ends on 1: yellow
     assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
+
+
+def test_at_your_hours_goes_to_the_hours_setting():
+    """2026-11-30: "at your hours" (the Calendar's week totals, the Plan page's weeks) is a link to Settings > Plan >
+    Hours per week; #settings/<section>/<setting> opens the section, centres that setting, focuses it and lights it."""
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    plan = (JS / "pages" / "plan.js").read_text(encoding="utf-8")
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    assert 'export const HOURS_SETTING = "#settings/plan/hours_per_week";' in cal
+    for js in (cal, plan):
+        assert re.search(r'<a class="[^"]*hrlim[^"]*" href="\$\{HOURS_SETTING\}"', js)
+        assert '<span class="hrlim"' not in js and '<div class="s hrlim"' not in js
+    assert '!e.target.closest("a") && e.target.closest(".ws")' in cal          # the week's own click leaves the link be
+    assert 'const want = router.routeArg(), [secId, key] = want.split("/");' in settings
+    jump = settings.split("  jumpTo(section, key) {", 1)[1].split("\n  }\n", 1)[0]
+    assert '.setting[data-key="${CSS.escape(key)}"]' in jump and ".focus(" in jump and '"lit"' in jump
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert ".setting.lit{" in css and "a.hrlim{" in css
+
+
+def test_a_base_or_build_dropped_on_the_calendar_is_one_3_plus_1_block():
+    """2026-11-30: a Base or Build chip dropped on the Calendar makes a 4-week phase (was 6): with its cadence of 3
+    loading weeks (season.PHASE_TYPES), that's 3 weeks on, 1 recovery week."""
+    from goodpush.planning.season import PHASE_TYPES, Phase
+    js = (JS / "calendar" / "season.js").read_text(encoding="utf-8")
+    weeks = dict(re.findall(r"(\w+): (\d+)", js.split("const NEW_WEEKS = ", 1)[1].split("};", 1)[0]))
+    for kind in ("base", "build"):
+        assert int(weeks[kind]) == PHASE_TYPES[kind][1] + 1 == 4
+        assert Phase(type=kind, start="2026-11-30", weeks=4).recovery_weeks == [3]

@@ -73,9 +73,10 @@
   /* good / warn / bad: every red-amber-green in the app, colour-blind safe (tests/test_app_static.py measures them) */
   --good: #2b7d74; --warn: #916508; --bad: #9a0b33; --mring: rgba(11,11,11,.22);
   --good-bg: #f1f8f6; --warn-bg: #fdf1d8; --bad-bg: #f8e1e7;
-  /* intensity, easy -> hard: yellow -> navy here, yellow -> blue in dark (the same hue order in both themes) */
-  --z1: #e5cf52; --z2: #bcae6c; --z3: #948e77; --z4: #727274; --z5: #4f576c; --z6: #243c6e; --z7: #00224e;
-  --on-z1: #0b0b0b; --on-z3: #0b0b0b; --on-z5: #fcfcfb; --on-z7: #fcfcfb;   /* text on those colours */
+  /* intensity, easy -> hard: navy -> yellow in both themes (cividis' order, as the Rider page's power over time:
+     the highest power yellow). Here the yellow end is a dark gold, so z3-z7 stay visible as lines (3:1) */
+  --z1: #00224e; --z2: #203a6b; --z3: #4a546b; --z4: #66675c; --z5: #7b7240; --z6: #8f7a20; --z7: #a07f00;
+  --on-z1: #fcfcfb; --on-z3: #fcfcfb; --on-z5: #fcfcfb; --on-z7: #0b0b0b;   /* text on those colours */
 }
 @plugin "./vendor/daisyui-theme.mjs" {
   name: "dark";
@@ -97,8 +98,8 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s7: #9085e9;
   --good: #6fd6c0; --warn: #e1a536; --bad: #e8505f; --mring: rgba(255,255,255,.18);
   --good-bg: #143029; --warn-bg: #33270c; --bad-bg: #2f151a;
-  --z1: #d8c24e; --z2: #b3a76a; --z3: #918e7c; --z4: #7b7f8c; --z5: #6b7ea6; --z6: #5f84c8; --z7: #6a94f0;
-  --on-z1: #121211; --on-z3: #121211; --on-z5: #121211; --on-z7: #121211;
+  --z1: #3b496c; --z2: #5b606e; --z3: #82817c; --z4: #979177; --z5: #b9ab6d; --z6: #dcc859; --z7: #fee838;
+  --on-z1: #f0efec; --on-z3: #121211; --on-z5: #121211; --on-z7: #121211;
 }
 
 /* the app's own CSS, in its layer (see the top); not indented */
@@ -290,6 +291,9 @@ td.n { white-space:nowrap }
 label.f { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--ink2) }
 .setting { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--ink2) }
 .setting textarea.snip { height:auto; color:var(--ink) }
+/* the setting a link jumped to (SettingsPage.jumpTo): lit for a moment */
+.setting { border-radius:8px; transition:box-shadow .6s, background .6s }
+.setting.lit { background:color-mix(in srgb, var(--accent) 14%, transparent); box-shadow:0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent) }
 /* every text field, date, number and select: one height, border, radius and focus ring */
 input:is([type=number],[type=password],[type=text],[type=search],[type=date],[type=time],[type=email],[type=url],:not([type])), select {
   min-height:40px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--radius-field, 10px);
@@ -568,6 +572,8 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
 .ws b.pln { color:var(--ink2) }
 .wk.cur .ws { box-shadow:inset 3px 0 0 var(--accent) }
 .hrlim { color:var(--warn); font-weight:600; cursor:help }
+a.hrlim { cursor:pointer; text-decoration:none }   /* goes to the hours setting (HOURS_SETTING) */
+a.hrlim:hover { text-decoration:underline }
 .pushwk { color:var(--accent); font-weight:600; cursor:help }
 .ramp-fast { color:var(--bad); font-weight:600; cursor:help }
 .ramp-slow { color:var(--muted); font-weight:600; cursor:help }

@@ -21,7 +21,9 @@ const biggest = (xs) => xs.reduce((b, x) => (x.tss || 0) > (b?.tss || 0) ? x : b
 // calTop: the calendar's scroll position in weeks (fractional), kept across re-renders
 // a loading week that uses (nearly) all its hours: why its TSS stops rising
 const RACE_STAR = {A: "#d4a62a", B: "#b8bcc4", C: "#b5793e"};   // a race's star on the TSS strip: gold, silver, bronze
-export const HOURS_LIMITED_TIP ="This week uses nearly all the hours it may (weekly hours, each day's time, or the build-up from recent weeks).\n• TSS levels off: progress comes from the interval levels\n• More hours a week or a day (Settings > Plan) lets it grow";
+export const HOURS_LIMITED_TIP ="This week uses nearly all the hours it may (weekly hours, each day's time, or the build-up from recent weeks).\n• TSS levels off: progress comes from the interval levels\n• More hours a week or a day (Settings > Plan) lets it grow\n• Click: your hours per week in Settings";
+// where "at your hours" takes you: the setting itself (SettingsPage.jumpTo)
+export const HOURS_SETTING = "#settings/plan/hours_per_week";
 export const PUSH_WEEK_TIP = "The block's last loading week, before its recovery week: the overload.\n• A harder load target (more fatigue)\n• Hours still at most +10 % a week on your recent weeks";
 // a week whose 4-week CTL ramp is outside your range (RampRange): why, and where the range comes from
 const rampTip = (flag, r, rr) => {
@@ -218,7 +220,7 @@ class CalendarPage extends Page {
         : W.rest ? `<b class="pln">${fmt(W.total)}</b><span>TSS · ${hrs(W.pmin)} planned</span>` : '<span class="text-muted">–</span>';
       const rf = (this.CAL.ramp_flags || {})[W.start];
       const lim = ((this.CAL.push_weeks || []).includes(W.start) ? `<span class="pushwk" title="${PUSH_WEEK_TIP}">push week</span>` : "") +
-        ((this.CAL.hours_limited || []).includes(W.start) ? `<span class="hrlim" title="${HOURS_LIMITED_TIP}">at your hours</span>` : "") +
+        ((this.CAL.hours_limited || []).includes(W.start) ? `<a class="hrlim" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours</a>` : "") +
         (rf ? rampChip(rf[0], rf[1], this.CAL.ramp_range) : "");
       h += `<div class="wk${w === cw ? " cur" : ""}${w === this.calFocus ? " focus" : ""}" data-w="${w}">${cells}<div class="ws" title="Click to focus this week in the chart and the calendar">${sum}${W.target ? `<span>target ${fmt(W.target)}</span>` : ""}${lim}</div></div>`;
     }
@@ -468,7 +470,7 @@ class CalendarPage extends Page {
       if (cell) { cell.classList.remove("flash"); void cell.offsetWidth; cell.classList.add("flash"); }
     });
     $("#calaway").addEventListener("click", () => awayDays.awayModal());
-    cal.addEventListener("click", (e) => { const ws = e.target.closest(".ws"); if (ws) focusWeek(Number(ws.parentElement.dataset.w)); });
+    cal.addEventListener("click", (e) => { const ws = !e.target.closest("a") && e.target.closest(".ws"); if (ws) focusWeek(Number(ws.parentElement.dataset.w)); });
     cal.addEventListener("pointerover", (e) => { const cd = e.target.closest(".cd[data-i]"); if (cd && !sessionMoves.calDrag?.on) this.calMark(Number(cd.dataset.i)); });
     $("#calnew").addEventListener("click", () => builder.open({date: this.CAL.today}));
     $("#calclear").addEventListener("click", () => this.clearMine());

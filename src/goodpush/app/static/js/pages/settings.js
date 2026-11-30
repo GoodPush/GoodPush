@@ -115,6 +115,16 @@ class SettingsPage extends Page {
 
   jump(id, text) { return `<a href="#settings/${id}">${esc(text)}</a>`; }
 
+  // scroll to an open section, or to its setting `key` (centred, focused and briefly lit) when it has one
+  jumpTo(section, key) {
+    const field = key && section.querySelector(`.setting[data-key="${CSS.escape(key)}"]`);
+    if (!field) { section.scrollIntoView({block: "start"}); return; }
+    field.scrollIntoView({block: "center"});
+    field.querySelector("input, select")?.focus({preventScroll: true});
+    field.classList.add("lit");
+    setTimeout(() => field.classList.remove("lit"), 1600);
+  }
+
   static opened = new Pref("settings.open", null);    // the sections you left open (comma-separated ids)
 
   static openSet() { return new Set((SettingsPage.opened.value || "").split(",").filter(Boolean)); }
@@ -407,13 +417,14 @@ class SettingsPage extends Page {
       d.querySelector(".setbody").addEventListener("input", mark);
       d.querySelectorAll(".days button").forEach((b) => b.addEventListener("click", mark));
     });
-    // #settings/<section>: open that section and scroll to it (links from Today, Plan and this page)
-    const want = router.routeArg();
-    const target = want && $(`#set-${CSS.escape(want)}`);
+    // #settings/<section>[/<setting>]: open that section and scroll to it, or to one of its settings, which gets
+    // the focus (links from Today, Plan, the Calendar's "at your hours" and this page)
+    const want = router.routeArg(), [secId, key] = want.split("/");
+    const target = secId && $(`#set-${CSS.escape(secId)}`);
     if (target && this.jumped !== location.hash) {
       this.jumped = location.hash;
       target.open = true;
-      requestAnimationFrame(() => target.scrollIntoView({block: "start"}));
+      requestAnimationFrame(() => this.jumpTo(target, key));
     }
     if (!want) this.jumped = "";
     diagnostics.wire($("#set-diagnostics"));
