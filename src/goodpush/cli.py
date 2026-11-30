@@ -178,6 +178,55 @@ def cmd_share(args):
     print("  to open it: unzip, then `goodpush athlete add NAME FOLDER` (FOLDER: the unzipped folder)")
 
 
+def cmd_backup(args):
+    """The whole athlete (folder and sign-ins) in one .zip for another computer (backup.Backup)."""
+    import getpass
+
+    from .athletes import Athletes
+    from .backup import Backup
+    from .progress import Progress
+    from .sync import secrets_dir
+    proj = _proj(args)
+    reg = Athletes()
+    name = reg.name_of(proj.root) or proj.root.name.lower()
+    secrets = reg.secrets(name) if name in reg.folders else secrets_dir()
+    stamp = time.strftime("%Y-%m-%d")
+    out = Path(args.out) if args.out else _downloads_dir(proj) / f"goodpush_backup_{name}_{stamp}.zip"
+    passphrase = ""
+    if not args.no_sign_ins:
+        print("A passphrase seals your sign-ins in the backup (Enter alone: leave them out, sign in again there).")
+        passphrase = getpass.getpass("Passphrase: ")
+        if passphrase and getpass.getpass("Again: ") != passphrase:
+            sys.exit("The two passphrases differ: nothing written.")
+    m = Backup(proj.root, name, secrets, Progress.terminal()).write(out, passphrase)
+    print(f"{out}  {out.stat().st_size / 1e6:.1f} MB: {len(m['files'])} files"
+          + (f", {len(m['sealed'])} sign-in file(s) sealed" if m["sealed"] else ", no sign-ins"))
+    print("  on the new computer: `goodpush restore FILE` (quit the app here first if it should stop syncing)")
+
+
+def cmd_restore(args):
+    """A backup onto this computer (backup.Restore): the folder, the sign-ins, the athlete registered."""
+    import getpass
+
+    from .backup import Restore
+    from .progress import Progress
+    try:
+        r = Restore(Path(args.file), args.name or "", args.folder or "", progress=Progress.terminal())
+        passphrase = getpass.getpass("Passphrase of the sign-ins (Enter alone: leave them out): ") if r.box else ""
+        done = r.run(passphrase, args.default)
+    except ValueError as e:
+        sys.exit(f"Not restored - {e}")
+    print(f"{r.name}: {done['folder']}  ({done['files']} files)")
+    if done["sign_ins"]:
+        print(f"  sign-ins: {len(done['sign_ins'])} file(s)" + (f"; {len(done['kept'])} kept as they were here"
+                                                              if done["kept"] else ""))
+    elif r.manifest.get("sign_ins_left_out") or (r.box and not passphrase):
+        print("  sign-ins left out: sign in to Garmin / Strava / intervals.icu again in the app")
+    if done["home"]:
+        print(f"  home computer: {done['home']}")
+    print("  pair other computers again in Settings > Other computers")
+
+
 def cmd_init(args):
     from .config import init_project
     proj = init_project(args.root or ".")
@@ -823,6 +872,17 @@ def main(argv=None):
                                       "ride ids, names or notes)")
     sp.add_argument("--out", help="the .zip to write (default: goodpush_share_DATE.zip in your Downloads folder)")
     sp.set_defaults(fn=cmd_share)
+    sp = sub.add_parser("backup", help="everything of this athlete in one .zip (raw, processed, plan, fits, sign-ins "
+                                       "sealed with a passphrase) to restore on another computer")
+    sp.add_argument("--out", help="the .zip to write (default: goodpush_backup_NAME_DATE.zip in Downloads)")
+    sp.add_argument("--no-sign-ins", action="store_true", help="leave the sign-ins out (no passphrase asked)")
+    sp.set_defaults(fn=cmd_backup)
+    sp = sub.add_parser("restore", help="a `goodpush backup` .zip onto this computer: folder, sign-ins, registered")
+    sp.add_argument("file", help="the backup .zip")
+    sp.add_argument("--name", help="the athlete's name here (default: the one in the backup)")
+    sp.add_argument("--folder", help="a new or empty folder (default: next to this computer's default athlete's)")
+    sp.add_argument("--default", action="store_true", help="make them this computer's default athlete")
+    sp.set_defaults(fn=cmd_restore)
     sp = sub.add_parser("streams", help="ride sample streams in one HDF5 file (status/pack/check/prune/bench)")
     sp.add_argument("action", nargs="?", default="status", choices=["status", "pack", "check", "prune", "bench"])
     sp.add_argument("--compact", action="store_true", help="pack: rewrite the file without dead space")
