@@ -144,6 +144,74 @@ def test_the_stylesheet_is_built_from_the_pinned_tailwind_and_daisyui():
     assert (STATIC / "vendor" / "tailwindcss.LICENSE").is_file() and (STATIC / "vendor" / "daisyui.LICENSE").is_file()
 
 
+def test_utilities_win_over_the_apps_css_which_wins_over_daisyui():
+    """styles/app.css: the app's own CSS is the layer utilities.app, after daisyUI's components (utilities.daisyui)
+    and before Tailwind's utility classes (unlayered in utilities), so a utility in the markup wins over the app's
+    CSS and the app's CSS still restyles daisyUI's .btn. daisyUI builds only the parts include: names."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    assert "@layer theme, base, components, utilities;\n@layer utilities.daisyui, utilities.app;\n" in src
+    app = src.split("\n@layer utilities.app {\n", 1)[1]
+    assert src.count("@layer utilities.app {") == 1 and app.rstrip().endswith("}   /* @layer utilities.app */")
+    assert ":root { --radius: 14px; --nav-h: 64px }" in app and ".btn { --btn-color:var(--surface)" in app
+    include = re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", ")
+    assert {"properties", "rootcolor", "scrollbar", "svg", "radius", "button"} <= set(include)   # the themes' base
+    clash = {"card", "loading", "stack", "status", "steps", "toast", "tab", "modal"}      # the app's own class names
+    assert not clash & set(include) and "exclude:" not in src
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    daisy, app_layer = css.index("@layer daisyui"), css.index("@layer utilities.app{")
+    assert css.index("@layer utilities{") < daisy < app_layer                      # daisyUI first, then the app
+    assert ".btn{" in css and ".tile{" in css[app_layer:]
+    for unused in (".menu{", ".dropdown{", ".tooltip{", ".timeline{", ".select{", ".textarea{", ".toggle{"):
+        assert unused not in css, unused
+
+
+def test_the_apps_css_has_no_rule_for_a_tailwind_utility_name():
+    """A utility in the markup (grid, grow, hidden ...) means only what Tailwind says: the app's CSS has no rule of its
+    own for those names (its .grid had a 12 px gap, which every "grid" picked up; the gap is on .g2 / .g3 now)."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    app = re.sub(r"/\*.*?\*/", "", src.split("\n@layer utilities.app {\n", 1)[1], flags=re.S)
+    names = set(re.findall(r"\.([a-zA-Z][\w-]*)", app))
+    utilities = {"grid", "flex", "hidden", "block", "inline", "table", "contents", "relative", "absolute", "fixed", "sticky",
+                 "static", "grow", "shrink", "truncate", "border", "rounded", "shadow", "ring", "container", "sr-only",
+                 "visible", "invisible", "collapse", "italic", "underline", "uppercase", "transform", "transition",
+                 "filter", "outline", "isolate", "inline-block", "inline-flex", "inline-grid", "flow-root", "resize"}
+    assert not names & utilities, names & utilities
+
+
+def test_the_theme_holds_the_apps_tokens_only():
+    """@theme: 3 breakpoints (md where the phone's bottom bar ends: the CSS's max-width:760px), 8 text sizes, the
+    theme colours by their own names (no Tailwind palette), 2 shadows; every colour token names a theme variable."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    theme = src.split("@theme {", 1)[1].split("}", 1)[0]
+    assert re.findall(r"--breakpoint-(\w+): (\d+)px", theme) == [("sm", "441"), ("md", "761"), ("lg", "1001")]
+    assert "@media (max-width:760px)" in src and "@media (min-width:761px)" in src
+    sizes = [float(v) for v in re.findall(r"--text-[\w]+: ([\d.]+)px", theme)]
+    assert len(sizes) == 8 and sizes == sorted(sizes)
+    assert re.findall(r"--shadow-(\w+):", theme) == ["pop", "modal"]
+    for reset in ("--breakpoint-*: initial;", "--text-*: initial;", "--shadow-*: initial;"):
+        assert reset in theme
+    colours = src.split("@theme inline {", 1)[1].split("}", 1)[0]
+    assert "--color-*: initial;" in colours
+    named = re.findall(r"--color-([\w-]+): var\(--([\w-]+)\);", colours)
+    defined = set(re.findall(r"^\s*--([\w-]+):", src.split('name: "light"', 1)[1].split("}", 1)[0], re.M)) | \
+        set(re.findall(r"--([\w-]+): #", src.split('name: "light"', 1)[1].split("}", 1)[0]))
+    assert named and all(a == b and b in defined for a, b in named), named
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert "--color-red-500" not in css and "--color-gray-" not in css
+
+
+# spacing written as inline styles in index.html and js/ (style="margin..." / "padding..."): moved to Tailwind
+# utilities one page at a time, so this number only goes down (lower it when a page moves; never raise it)
+INLINE_SPACING = 157
+
+
+def test_inline_spacing_styles_only_go_down():
+    found = 0
+    for p in [STATIC / "index.html", *modules()]:
+        found += sum(1 for s in re.findall(r'style="([^"]*)"', p.read_text(encoding="utf-8")) if re.search(r"margin|padding", s))
+    assert found <= INLINE_SPACING, f"{found} inline margin / padding styles (at most {INLINE_SPACING}): use utilities"
+
+
 def test_questions_use_the_apps_dialog_not_the_browsers():
     """confirm() / prompt() / alert() stop the page and look like the browser, not the app: every question goes
     through Ask (controls.js), a <dialog> with a title and buttons that say what they do."""
