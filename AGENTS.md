@@ -120,8 +120,16 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
 * Themes are the daisyUI themes `light` and `dark` (`data-theme` on `<html>`; none follows the system). Colours the
   app and the charts use (`--ink`, `--muted`, `--s1`...) are defined in those theme blocks, in hex (ECharts reads
   them and can't parse `oklch`). Keep text colours at WCAG AA (4.5:1) in both themes.
-* Tailwind's preflight is off, and daisyUI's `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and
-  `modal` are excluded because the app uses those class names itself. `.btn` is daisyUI's button.
+* Tailwind's preflight is off. daisyUI builds only what the `include:` list in `styles/app.css` names; add a
+  component there when a page takes it up. `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and `modal`
+  stay out while the app uses those class names itself. `.btn` is daisyUI's button.
+* The cascade: daisyUI, then the app's CSS (`@layer utilities.app`), then Tailwind's utilities, so a utility in the
+  markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
+  bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),
+  daisyUI's corners and 2 shadows. Tailwind's own colour palette is off.
+* Moving to utilities and daisyUI goes one page at a time. In markup you touch, spacing and layout are utilities,
+  not `style="margin..."` (a test counts those and the count may only go down); inline styles stay for values the
+  code works out. Delete a page's CSS once nothing uses it.
 * Keep the global `:focus-visible` ring; don't add `outline:none`.
 * Check a style change in light and dark mode at laptop and phone widths (the phone bottom bar has Today, Calendar,
   Fitness, Plan and More).
