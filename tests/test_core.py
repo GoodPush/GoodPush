@@ -2384,7 +2384,7 @@ def test_full_model_run_samples_then_backtests(tmp_path: Path, monkeypatch):
 
 
 def test_app_fit_from_scratch_is_refused_during_a_sampling_run(tmp_path: Path):
-    """Settings → Data → Fit the model from scratch (action physio_fresh) drops the NUTS checkpoint and the draws:
+    """Settings → Data → Reset the model (action physio_fresh) drops the NUTS checkpoint and the draws:
     never while a sampling run holds the lock - refused with the reason, the checkpoint left as it was."""
     import json
     import threading
@@ -2557,3 +2557,29 @@ def test_ride_stamina_w_balance_durability_and_day(tmp_path):
     assert st["stamina"][-1] == pytest.approx(cur[-1] * 100, abs=0.06)
     assert st["potential"][-1] == pytest.approx(pot[-1] * 100, abs=0.06)
     assert "stamina" not in ride_streams(z, 0, q.size)
+
+
+def test_the_model_page_is_told_when_the_next_ranges_refresh_is_due(tmp_path: Path):
+    """GoodPush issue 11: /api/model's ranges_refresh says how often the ranges are refreshed, the data day the next
+    one is due by (the draws' day + ranges_every_days; sooner when a best-fit number leaves its range) and the data day
+    the last one was tried for."""
+    from types import SimpleNamespace
+    from goodpush.app import server
+    from goodpush.models.physio import PhysioRun
+    proj = SimpleNamespace(processed=tmp_path, root=tmp_path, cfg={}, logs=tmp_path / "logs")
+    proj.logs.mkdir()
+    r = server.DailyRanges(server.Jobs(), lambda: True, lambda: proj)
+    assert r.schedule(proj) == {"every_days": 7, "due_on": None, "last_tried": ""}      # no fit yet
+    np.savez(tmp_path / PhysioRun.FIT, day="2026-11-10", draws_day="2026-11-03")
+    assert r.schedule(proj) == {"every_days": 7, "due_on": "2026-11-10", "last_tried": ""}
+    (proj.logs / r.LOG).write_text("refresh for 2026-11-10\n", encoding="utf-8")
+    assert r.schedule(proj)["last_tried"] == "2026-11-10"
+    proj.cfg = {"physio": {"ranges_every_days": 3}}
+    assert r.schedule(proj)["due_on"] == "2026-11-06"
+    proj.cfg = {"physio": {"ranges_every_days": 0}}
+    assert r.schedule(proj) == {"every_days": 0, "due_on": None, "last_tried": "2026-11-10"}   # off
+    np.savez(tmp_path / PhysioRun.FIT, day="2026-11-10", draws_day="")
+    proj.cfg = {}
+    assert r.schedule(proj)["due_on"] is None                                  # no draws: a full run first
+    src = Path(server.__file__).read_text(encoding="utf-8")
+    assert 'out["ranges_refresh"] = ranges.schedule(proj)' in src

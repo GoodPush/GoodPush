@@ -366,6 +366,8 @@ class PhysioRun:
     RECENT_DAYS = 28                 # these last days may change (late syncs) without a full refit
     JAX_CACHE = "jax_cache"          # processed/: compiled model code (this machine and jax version only)
     LOCK = "physio_nuts.lock"        # held by a NUTS run (full or refresh): one at a time (peer sync skips *.lock)
+    PROGRESS = "physio_nuts_progress.log"   # while LOCK is held: its start and last progress line (the Model page
+                                            # shows a run started elsewhere; peer sync skips *.log)
     SEVERE = "severe"                # the illnesses (models.illness severity) the model allows a larger change in
     FULL_RUN = "goodpush physio --nuts --samples 2500 --ess 400 --max-minutes 540"   # what to run for new draws
     ANALYSED = "physio_analysed.txt"   # the model (structure) whose daily states the analysis tables were made from
@@ -517,6 +519,49 @@ class PhysioRun:
         lock.release()
         return False
 
+    @classmethod
+    def nuts_progress(cls, processed, running: bool | None = None) -> dict | None:
+        """the NUTS run holding LOCK (any process): {"kind" (full | refresh), "started", "t" (epoch s), "line" (its
+        last progress line)}; None when no run holds it, or it hasn't said anything yet. `running`: whether a run
+        holds LOCK, when the caller has just tried it (None: tried here)."""
+        import json
+        if not (cls.nuts_running(processed) if running is None else running):
+            return None
+        try:
+            return json.loads((Path(processed) / cls.PROGRESS).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def tracked(self, progress, kind: str):
+        """`progress` that also keeps PROGRESS up to date (call with LOCK held; untrack() when the run ends)."""
+        import functools
+        import time
+        say = functools.partial(self.said, progress, kind, time.time())
+        say("physio model: starting the sampling run ...")
+        return say
+
+    PROGRESS_EVERY = 10.0            # s: PROGRESS is rewritten at most this often (the Model page polls every 5 s)
+    progress_at = 0.0                # when this run last wrote it
+
+    def said(self, progress, kind: str, started: float, line: str) -> None:
+        """one progress line: passed on, and written to PROGRESS (tracked) at most every PROGRESS_EVERY, in one try:
+        on Windows the app reading it blocks the swap, and the sampler mustn't wait for that (the next line comes)."""
+        import json
+        import time
+        progress(line)
+        now = time.time()
+        if now - self.progress_at < self.PROGRESS_EVERY:
+            return
+        self.progress_at = now
+        body = json.dumps({"kind": kind, "started": started, "t": now, "line": str(line)}).encode("utf-8")
+        try:
+            self.write_whole(self.processed / self.PROGRESS, lambda f: f.write(body), waits=(None,))
+        except OSError:
+            pass
+
+    def untrack(self) -> None:
+        (self.processed / self.PROGRESS).unlink(missing_ok=True)
+
     @staticmethod
     def priors() -> str:
         """how the threshold readings are weighed (SOURCES): a fit made with others is redone (warm-started)."""
@@ -550,10 +595,11 @@ class PhysioRun:
                 f"{data.effort_w[e].sum():.0f}:{int(r.sum())}:{data.reading_w[r].sum():.0f}:"
                 f"{data.noise_scales[:days].sum():.0f}")
 
-    def save(self, model, data, z, draws, draws_day: str, info: dict | None = None, progress=print) -> pd.DataFrame:
+    def save(self, model, data, z, draws, draws_day: str, info: dict | None = None, progress=print,
+             made: dict | None = None) -> pd.DataFrame:
         """the fit (coefficients; draws on this machine), its daily states, what training does and the Model
-        page's diagnostics (`info`: a NUTS run's, else the last run's convergence is kept). `draws_day`: the data
-        day of the run that made the draws ("" without). Each file is replaced whole (`write_whole`): the app may
+        page's diagnostics (`info`: a NUTS run's, else the last run's convergence is kept; `made`: how the best fit
+        was made, `made_by`). `draws_day`: the data day of the run that made the draws ("" without). Each file is replaced whole (`write_whole`): the app may
         read them while a refresh in another process saves. Stored draws this fit doesn't take (another model
         version, a fresh fit) are deleted - and said so (2026-11-13: a v14 run's draws went without a word)."""
         from ..physio.model import NOISE_WEEKS
@@ -593,15 +639,30 @@ class PhysioRun:
         sampling = info and PhysioDiagnostics.sampling(model, draws, info)
         if info:
             progress("physio model: saving 5/5: the Model page ...")
-        PhysioDiagnostics(model, z, T, draws).save(self.processed, sampling, draws_day)
+        PhysioDiagnostics(model, z, T, draws).save(self.processed, sampling, draws_day, made)
         return states
+
+    KINDS = ("update", "full", "fresh", "refresh")   # how a best fit was made: a daily update (warm start), a full
+                                                     # fit, one from the priors, the mode of a ranges refresh
+
+    @classmethod
+    def made_by(cls, kind: str, res, started: float) -> dict:
+        """how a best fit was made, for the Model page: when (local time), `kind` (KINDS), its L-BFGS iterations,
+        -log posterior and optimiser message (PhysioFit.map's MapResult), and how long it took. Printed before,
+        then lost."""
+        import time
+        assert kind in cls.KINDS, kind
+        return {"made": time.strftime("%Y-%m-%d %H:%M"), "kind": kind, "iterations": int(res.iterations),
+                "neg_log_post": round(float(res.neg_log_post), 1), "message": str(res.message),
+                "seconds": round(time.time() - started, 1)}
 
     WRITE_WAITS = (0.2, 0.5, 1, 2, 4, None)    # Windows: a file another process has open can't be replaced yet
 
     @classmethod
-    def write_whole(cls, path: Path, write) -> None:
+    def write_whole(cls, path: Path, write, waits: tuple | None = None) -> None:
         """`write(file)` into a temporary file next to `path`, then put it in `path`'s place: a reader sees the old
-        file or the new one, never half of one."""
+        file or the new one, never half of one. `waits`: the pauses between tries while the swap is blocked
+        (WRITE_WAITS; None ends them: (None,) is one try)."""
         import time
         import os
         tmp = path.with_name(path.name + ".tmp")
@@ -610,7 +671,7 @@ class PhysioRun:
             if not f.closed:                       # (a writer may close it itself)
                 f.flush()
                 os.fsync(f.fileno())               # on the disk before the swap (2026-11-13: a reset after a swap
-        for wait in cls.WRITE_WAITS:               # left a checkpoint of zeros)
+        for wait in cls.WRITE_WAITS if waits is None else waits:   # left a checkpoint of zeros)
             try:
                 tmp.replace(path)
                 return
@@ -669,9 +730,10 @@ class PhysioRun:
         from ..physio import PhysioFit
         t = time.time()
         seen = int(st["days"])
-        z = PhysioFit(model).map(model.spec.align(st["names"], st["z"])[0], maxiter=self.MAXITER).z
+        res = PhysioFit(model).map(model.spec.align(st["names"], st["z"])[0], maxiter=self.MAXITER)
+        z = res.z
         draws, draws_day = self.kept(model, st, data)
-        self.save(model, data, z, draws, draws_day, progress=progress)
+        self.save(model, data, z, draws, draws_day, progress=progress, made=self.made_by("update", res, t))
         progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: updated with {len(data.days) - seen} new day(s) "
                  f"in {time.time() - t:.0f}s" + (f"; ranges from the run of {draws_day}" if len(draws) else f"; no ranges yet: {self.FULL_RUN}"))
         return z
@@ -689,8 +751,11 @@ class PhysioRun:
             from filelock import FileLock, Timeout
             try:
                 with FileLock(str(self.processed / self.LOCK), timeout=0):
-                    return self.fitted(samples, maxiter, progress, data, model, nuts, fresh, target_ess,
-                                       max_minutes, warmup)
+                    try:
+                        return self.fitted(samples, maxiter, self.tracked(progress, "full"), data, model, nuts,
+                                           fresh, target_ess, max_minutes, warmup)
+                    finally:
+                        self.untrack()
             except Timeout:
                 raise RuntimeError("another NUTS run of this model is going on (a refresh, or a full run): "
                                    "try again when it's done") from None
@@ -698,7 +763,9 @@ class PhysioRun:
 
     def fitted(self, samples, maxiter, progress, data, model, nuts, fresh, target_ess, max_minutes, warmup):
         """`fit` (its lock held when it runs NUTS)."""
+        import time
         from ..physio import CHAINS, PhysioFit, PhysioModel
+        started = time.time()
         if data is None:
             data = self.inputs()
             if not (self.processed / self.STATES).exists():
@@ -726,6 +793,7 @@ class PhysioRun:
                  f"{len(data.effort_w)} best powers, {len(data.reading_w)} threshold readings, "
                  f"{model.spec.size} parameters ...")
         res = fitter.map(None if fresh else self.warm_start(model), maxiter=maxiter)
+        made = self.made_by("fresh" if fresh else "full", res, started)
         progress(f"physio model: posterior mode after {res.iterations} iterations, -log posterior {res.neg_log_post:.1f} ({res.message})")
         draws, info, draws_day = np.zeros((0, model.spec.size)), None, str(data.days[-1])
         if samples and nuts:
@@ -737,7 +805,7 @@ class PhysioRun:
                                       max_minutes=max_minutes, seed_draws=seed_draws,
                                       whitening_to=self.processed / self.WHITENING,   # its own stages only (never read)
                                       structure=self.structure())
-            info = nuts
+            info = {**nuts, "kind": "full"}              # (PhysioDiagnostics.sampling: which run made the ranges)
             progress(f"physio model: NUTS {nuts['chains']} chains, {nuts['mean_steps']:.0f} steps a draw, "
                      f"step {nuts['step_size']:.2g}, {nuts['divergences']} divergences, worst R-hat "
                      f"{nuts['r_hat']:.3f}, smallest ESS {nuts['min_ess']:.0f}")
@@ -747,7 +815,7 @@ class PhysioRun:
             draws, draws_day = self.kept(model, self.stored(), data)
             progress(f"physio model: ranges from the run of {draws_day}" if len(draws) else
                      f"physio model: no ranges (no draws of this model): {self.FULL_RUN}")
-        states = self.save(model, data, res.z, draws, draws_day, info, progress)
+        states = self.save(model, data, res.z, draws, draws_day, info, progress, made)
         return model, res, draws, states
 
     def split_made(self, data, model, maxiter, progress):
@@ -775,14 +843,19 @@ class PhysioRun:
         from filelock import FileLock, Timeout
         try:
             with FileLock(str(self.processed / self.LOCK), timeout=0):
-                return self.refreshed(progress)
+                try:
+                    return self.refreshed(self.tracked(progress, "refresh"))
+                finally:
+                    self.untrack()
         except Timeout:
             progress("physio model: another NUTS run is going on: no refresh now")
             return None
 
     def refreshed(self, progress):
         """`refresh` (its lock held)."""
+        import time
         from ..physio import CHAINS, PhysioFit, PhysioModel
+        started = time.time()
         data = self.inputs()
         model = PhysioModel(data)
         st = self.stored()
@@ -799,6 +872,7 @@ class PhysioRun:
         progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: {len(data.days)} days "
                  f"({len(data.days) - seen} new), {model.spec.size} parameters ...")
         res = fitter.map(model.spec.align(st["names"], st["z"])[0], maxiter=self.MAXITER)
+        made = self.made_by("refresh", res, started)
         progress(f"physio model: posterior mode after {res.iterations} iterations, -log posterior {res.neg_log_post:.1f}")
         last = np.asarray(st["samples"]).reshape(CHAINS, -1, len(st["names"]))[:, -1]
         start = model.spec.align(st["names"], last)
@@ -821,7 +895,7 @@ class PhysioRun:
                      f"nothing saved, the ranges stay those of the run of {st['draws_day']}. The same command goes on "
                      f"from its checkpoint.")
             return None
-        states = self.save(model, data, res.z, draws, str(data.days[-1]), info, progress)
+        states = self.save(model, data, res.z, draws, str(data.days[-1]), {**info, "kind": "refresh"}, progress, made)
         return model, res, draws, states
 
     def check(self, coverage: bool = False, folds: int | None = None, every: int | None = None,
@@ -952,7 +1026,8 @@ class PhysioDiagnostics:
     @staticmethod
     def sampling(model, draws, info: dict) -> dict:
         """a NUTS run's convergence: tiles, the slowest parameters, and per chain a trace of the log posterior and
-        of today's CP (draws in chain order, as PhysioFit.nuts returns them)"""
+        of today's CP (draws in chain order, as PhysioFit.nuts returns them); which run it was (info's "kind": full /
+        refresh) and the data it sampled (`inputs`)"""
         import time
         chains = int(info["chains"])
         G = np.asarray(draws).reshape(chains, -1, model.spec.size)
@@ -962,7 +1037,9 @@ class PhysioDiagnostics:
         cp = model.trajectories(Z)["cp"][:, model.T - 1].reshape(chains, -1)
         names, ess, r = model.spec.names(), np.asarray(info["ess_each"]), np.asarray(info["r_hat_each"])
         slow = np.argsort(ess)[:PhysioDiagnostics.SLOWEST]
-        return {"date": time.strftime("%Y-%m-%d %H:%M"), "chains": chains, "draws": int(G.shape[1]),
+        return {"date": time.strftime("%Y-%m-%d %H:%M"), "kind": str(info.get("kind", "full")),   # full / refresh
+                "inputs": PhysioDiagnostics.inputs(model.data),   # the data it sampled (a full run: up to its checkpoint)
+                "chains": chains, "draws": int(G.shape[1]),
                 "warmup": int(info.get("warmup", 0)), "step_size": float(info.get("step_size", "nan")),
                 "divergences": [int(d) for d in info.get("divergences_chain") or []],   # [] when not kept
                 "steps": [round(float(v)) for v in info.get("steps_chain") or []],
@@ -1071,23 +1148,93 @@ class PhysioDiagnostics:
         var = float(f.var())
         return round(1.0 - float(((f - f.mean()) - (t - t.mean())).var()) / var, 3) if var > 0 else None
 
-    def save(self, processed, sampling: dict | None, draws_day: str = "") -> None:
+    @staticmethod
+    def inputs(d) -> dict:
+        """what a fit on PhysioData `d` was given: its days (from the first, which [physio] start can move), the days
+        with riding and their hours, and how many best powers and threshold readings"""
+        ridden = np.asarray(d.hist_h).sum(axis=1)
+        return {"first_day": str(d.days[0]), "days": int(len(d.days)), "ride_days": int((ridden > 0).sum()),
+                "hours": round(float(ridden.sum()), 1), "efforts": int(len(d.effort_w)),
+                "readings": int(len(d.reading_w))}
+
+    def best(self) -> dict:
+        """today's thresholds from the best fit (W; W' in kJ): what `previous` compares the next fit with"""
+        path = self.model.trajectory(self.z)
+        return {c: round(float(np.asarray(path[c])[-1]) / (1000.0 if c == "w_prime" else 1.0), 1)
+                for c in self.TODAY if c in path}
+
+    # the fit parameters table (`parameters`): each block under a plain heading; eta / eta_drift (one per noise
+    # period: hundreds) are left out
+    GROUPS = {"x0": "Starting point", "floor": "Training effects and fade times",
+              "log_tau": "Training effects and fade times", "log_effect": "Training effects and fade times",
+              "log_rate": "Training effects and fade times", "log_gamma": "Fatigue", "log_tau_f": "Fatigue",
+              "log_s_f": "Fatigue", "log_shape_m2": "How rides fall short of all-out",
+              "log_deficit": "How rides fall short of all-out", "log_scale_kind": "How rides fall short of all-out",
+              "logit_pi": "How rides fall short of all-out", "bias": "Reading biases and spreads",
+              "log_sd": "Reading biases and spreads", "hr_curve": "Heart rate and power", "hr_rep": "Heart rate and power",
+              "hr_fatigue": "Heart rate and power", "hr_log_sd": "Heart rate and power",
+              "hr_log_week_sd": "Heart rate and power"}
+    LEFT_OUT = ("eta", "eta_drift")
+
+    def parameters(self) -> list[dict]:
+        """the fit's parameters bar the noise (LEFT_OUT), on the model's own scale (log / logit, as in the sampler
+        details): group (GROUPS; "Other" for a block not named there), name, a reading source's name for its bias /
+        spread (`of`), the best fit, the prior's mean and sd, and the 5-95 % over the draws (None without)."""
+        spec, names = self.model.spec, self.model.spec.names()
+        kept = [b for b in spec.blocks if b.name not in self.LEFT_OUT]
+        idx = np.concatenate([spec.offsets[b.name] + np.arange(b.mean.size) for b in kept]).astype(int)
+        group = np.concatenate([np.full(b.mean.size, self.GROUPS.get(b.name, "Other"), dtype=object) for b in kept])
+        src = [s.name for s in self.model.data.sources]
+        of = np.concatenate([np.array(src if b.name in ("bias", "log_sd") and len(src) == b.mean.size
+                                      else [""] * b.mean.size, dtype=object) for b in kept])
+        q = np.percentile(self.draws[:, idx], [5, 95], axis=0) if len(self.draws) else None
+        return [{"group": str(group[j]), "name": names[i], "of": str(of[j]), "value": round(float(self.z[i]), 3),
+                 "prior": round(float(spec.mean[i]), 3), "prior_sd": round(float(spec.sd[i]), 3),
+                 "p05": None if q is None else round(float(q[0, j]), 3),
+                 "p95": None if q is None else round(float(q[1, j]), 3)} for j, i in enumerate(idx)]
+
+    @staticmethod
+    def set_aside(acts, first_day: str) -> dict:
+        """rides from `first_day` on whose power the power check set aside (metrics.power_check: activities'
+        `power_ignored`), by reason: {"marked": n, "heart rate": n}, zeros where none"""
+        out = {"marked": 0, "heart rate": 0}
+        if acts is None or "power_ignored" not in acts or not first_day:
+            return out
+        why = acts.loc[pd.to_datetime(acts["date"]) >= pd.Timestamp(first_day), "power_ignored"].fillna("")
+        return {k: int((why == k).sum()) for k in out}
+
+    @staticmethod
+    def previous(old: dict, day: str, version: int) -> dict | None:
+        """the best fit's numbers before the newest data day (`old`: the file this save replaces), so the app can say
+        what the latest rides moved. Kept through refits of the same day; None across model versions."""
+        if old.get("version") != version or not old.get("best"):
+            return None
+        if old.get("day") != day:
+            return {"day": old.get("day"), "best": old["best"]}
+        return old.get("previous")
+
+    def save(self, processed, sampling: dict | None, draws_day: str = "", made: dict | None = None) -> None:
         """`draws_day`: the data day of the run that made the draws ("" without draws): ranges older than the data
-        say so in the app."""
+        say so in the app. `made`: how the best fit was made (PhysioRun.made_by; None when not said)."""
         import json
+        from ..physio.model import VERSION
         f = processed / self.FILE
+        try:
+            old = json.loads(f.read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError):
+            old = {}
         if sampling is None:                       # a daily update: the run that made the draws stays shown
-            try:
-                sampling = json.loads(f.read_text(encoding="utf-8")).get("sampling")
-            except (OSError, ValueError):
-                sampling = None
+            sampling = old.get("sampling")
             if sampling is not None and self.T is None:
                 sampling = None                    # its draws are gone (another model layout)
-        from ..physio.model import VERSION
-        out = {"day": str(self.model.data.days[-1]), "draws_day": draws_day, "sampling": sampling, "version": VERSION,
+        day = str(self.model.data.days[-1])
+        out = {"day": day, "draws_day": draws_day, "sampling": sampling, "version": VERSION,
                "posterior": self.posterior(), "efforts": self.efforts(), "readings": self.readings(),
-               "training": self.training(), "assumed": self.assumed()}
-        f.write_text(json.dumps(out, ensure_ascii=True), encoding="utf-8")
+               "training": self.training(), "assumed": self.assumed(), "inputs": self.inputs(self.model.data),
+               "best": self.best(), "previous": self.previous(old, day, VERSION), "fit": made,
+               "parameters": self.parameters()}
+        body = json.dumps(out, ensure_ascii=True).encode("utf-8")
+        PhysioRun.write_whole(f, lambda g: g.write(body))
 
 
 class TrainingResponse:

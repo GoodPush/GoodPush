@@ -40,6 +40,16 @@ Download the installer for your computer from the
 | Windows 10 / 11 | `goodpush-windows-setup.exe` |
 | Linux (64-bit) | `goodpush-linux.tar.gz` |
 
+**GoodPush Desktop** is the same app in a window of its own instead of a browser tab. It is newer; it installs next
+to GoodPush and uses the same data ([tauri/README.md](tauri/README.md)):
+
+| Your computer | File |
+|---|---|
+| Mac with Apple Silicon | `goodpush-desktop-VERSION-mac-arm64-unsigned.dmg` |
+| Mac with an Intel processor | `goodpush-desktop-VERSION-mac-x86_64-unsigned.dmg` |
+| Windows 10 / 11 | `goodpush-desktop-VERSION-windows-x64-unsigned.zip`: unpack it anywhere, run `GoodPush Desktop.exe` |
+| Linux (64-bit) | `goodpush-desktop-VERSION-linux-x86_64.tar.gz`: unpack it, run `goodpush-desktop/goodpush-desktop` |
+
 **Your computer will warn you the first time.** GoodPush isn't *code-signed* yet (signing costs money every year;
 see [what it would cost](COSTS.md)), so your computer can't check who made it. The warning is about the missing
 signature, not anything GoodPush does. To open it anyway:
