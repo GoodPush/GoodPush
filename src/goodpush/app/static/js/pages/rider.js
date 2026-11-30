@@ -84,12 +84,11 @@ class RiderPage extends Page {
 
   powerName(s) { return POWER_S.find(([t]) => t === s)[1]; }
 
-  // cividis, fixed per duration (1 h darkest .. 1 min, the highest power, yellow), leaving out the end that would
-  // vanish into the page
+  // cividis, fixed per duration and the same in both themes: 1 h darkest .. 1 min, the highest power, yellow
+  // (starting past the darkest navy, which would vanish on a dark page)
   powerColour(s) {
-    const t = document.documentElement.dataset.theme, dark = t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches);
-    const [a, b] = dark ? [0.3, 1] : [0, 0.8], j = POWER_S.findIndex(([q]) => q === s);
-    return heatColour(a + (b - a) * j / (POWER_S.length - 1));
+    const a = 0.2, j = POWER_S.findIndex(([q]) => q === s);
+    return heatColour(a + (1 - a) * j / (POWER_S.length - 1));
   }
 
   predictedToday(s) {        // the model's predicted power for s seconds today (null before /api/power is back)

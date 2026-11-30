@@ -1369,7 +1369,9 @@ class PeerHub:
     """Settings > Other computers: pair with another computer's app and keep the athlete folder in step with it.
     The one that shows the code serves the folder (PeerServer) only while a code is shown, or while computers are
     paired with it and [sync] serve is on (per computer); one that joined syncs with it when you press Sync, after
-    a ride, and every [sync] every_hours while both apps run (per computer; 0 = not by itself)."""
+    a ride, and every [sync] every_hours while both apps run (per computer; 0 = not by itself). Each sync also hands
+    over the Garmin / intervals.icu keys where a computer shares them ([sync] share_sign_ins, per computer;
+    sync.peer.SignIns), so another one can use them itself while home is away."""
 
     def __init__(self, data: Data, jobs: Jobs, port: int, folder: Path | None = None):
         from ..sync.peer import PeerServer
@@ -1386,7 +1388,7 @@ class PeerHub:
         from ..planning import PlanState
         from ..sync.peer import PeerServer
         return PeerServer(self.data.proj.root, self.port, self.folder, on_done=self.taken_in, busy=self.busy,
-                          lock=PlanState.LOCK, on_garmin=self.garmin_asked)
+                          lock=PlanState.LOCK, on_garmin=self.garmin_asked, shares=self.shares)
 
     def moved(self) -> None:
         """the app now serves another athlete (AthleteSwitch): their folder, their paired computers"""
@@ -1419,6 +1421,34 @@ class PeerHub:
         tomledit.set_values(self.data.proj.root / CONFIG_NAME, "sync", {"serve": bool(on)})
         self.reload()
         self.listen_if_needed()
+
+    def shares(self) -> bool:
+        """this computer gives the paired ones its Garmin / intervals.icu keys"""
+        return bool((self.data.proj.cfg.get("sync") or {}).get("share_sign_ins", False))
+
+    def set_share(self, on: bool) -> None:
+        from ..config import CONFIG_NAME
+        from . import tomledit
+        tomledit.set_values(self.data.proj.root / CONFIG_NAME, "sync", {"share_sign_ins": bool(on)})
+        self.reload()
+
+    def sign_ins(self, name: str, there, log) -> None:
+        """hand over the Garmin / intervals.icu keys with a paired app: this one's if it shares them, theirs if they
+        share theirs (the one saved later wins); quietly past a computer on goodpush from before"""
+        from ..sync.peer import HttpSide, SignIns
+        if not isinstance(there, HttpSide):
+            return
+        try:
+            r = there.swap_sign_ins(SignIns(self.folder), self.shares())
+        except FileNotFoundError:
+            return log(f"{self.label(name)} runs an older goodpush: no sign-ins handed over.")
+        except ValueError as e:
+            return log(f"Sign-ins from {self.label(name)} not taken ({e}).")
+        if r["got"]:
+            log(f"Got the {SignIns.named(r['got'])} key{'s' * (len(r['got']) > 1)} from {self.label(name)}: this "
+                "computer can use it itself now.")
+        if r["gave"]:
+            log(f"Gave {self.label(name)} the {SignIns.named(r['gave'])} key{'s' * (len(r['gave']) > 1)}.")
 
     def busy(self) -> bool:
         s = self.jobs.status()
@@ -1547,6 +1577,7 @@ class PeerHub:
                 "devices": [{"name": k, "label": v.get("label") or k, "paired": v.get("paired")}
                             for k, v in sorted(devices.items())],
                 "serve": bool((self.data.proj.cfg.get("sync") or {}).get("serve", True)),
+                "share_sign_ins": self.shares(),
                 "every_hours": self.every_hours(),
                 "listening": bool(self.server.httpd), "waiting": self.server.pairing.waiting(),
                 "code": code, "addresses": self.server.addresses() if self.server.httpd else [],
@@ -1608,6 +1639,7 @@ class PeerHub:
             if again:
                 got |= s.changed["here"]
                 out["clashes"] += again["clashes"]
+            self.sign_ins(name, there, log)
         finally:
             there.close()
         for c in out["clashes"]:
@@ -1721,7 +1753,7 @@ class AthleteSwitch:
     def switch(self, name: str) -> None:
         """the app shows athlete `name` from now on (ValueError: why not now)."""
         from .. import athletes
-        from ..config import CONFIG_NAME, load_project
+        from ..config import CONFIG_NAME
         reason = self.why_not()
         if reason:
             raise ValueError(reason)
@@ -1731,9 +1763,66 @@ class AthleteSwitch:
             raise ValueError(f"There is no athlete '{name}' on this computer.") from None
         if not (folder / CONFIG_NAME).exists():
             raise ValueError(f"{name}'s folder isn't there any more: {folder}")
+        self.show(name)
+
+    def show(self, name: str) -> None:
+        from ..config import load_project
         self.data.proj = load_project(athlete=name)
         self.data._cache = {}
         self.hub.moved()
+
+    def backup(self, passphrase: str):
+        """this athlete's folder and sign-ins (sealed with `passphrase`; none: left out) in one .zip in Downloads
+        (backup.Backup), as a job"""
+        from ..backup import Backup
+        from ..cli import _downloads_dir
+        proj = self.data.proj
+        b = Backup.of(proj.root)
+        out = _downloads_dir(proj) / b.file_name()
+        return self.ranges.jobs.start("Backing up", lambda log: self.backing_up(b, out, passphrase, log))
+
+    @staticmethod
+    def backing_up(b, out: Path, passphrase: str, log) -> None:
+        b.progress = log
+        m = b.write(out, passphrase)
+        log(f"Saved {out} ({out.stat().st_size / 1e6:.0f} MB, {len(m['files'])} files"
+            + (f", {len(m['sealed'])} sign-in files sealed)." if m["sealed"] else ", no sign-ins)."))
+        log("Take it to the other computer and restore it there: Settings > Backup > Restore.")
+
+    def restore(self, path: str, passphrase: str, name: str, folder: str, replace):
+        """a backup onto this computer (backup.Restore) as a job, then the app shows them. ValueError before
+        anything is written: why not. {"ask": ...} when this computer has other sign-ins for them: replace them?"""
+        from ..backup import Restore
+        p = Path(path.strip().strip('"')).expanduser()
+        if not p.is_file():
+            raise ValueError(f"There is no file {p}.")
+        r = Restore(p, name, folder)
+        clash = r.clashes(r.sign_ins(passphrase))       # a wrong passphrase: ValueError here
+        if clash and replace is None:
+            return {"ask": f"This computer has other sign-ins for {r.name} already ({', '.join(clash)}). Use the "
+                           f"backup's instead?", "title": "Replace sign-ins?", "yes": "Use the backup's",
+                    "no": "Keep this computer's", "answer": "replace"}
+        switch = not self.why_not()
+        started = self.ranges.jobs.start(f"Restoring {r.name}",
+                                         lambda log: self.restoring(r, passphrase, bool(replace), switch, log))
+        return {"started": bool(started), "busy": not started}
+
+    def restoring(self, r, passphrase: str, replace: bool, switch: bool, log) -> None:
+        r.progress = log
+        done = r.run(passphrase, replace=replace)
+        log(f"{r.name}: {done['files']} files in {done['folder']}.")
+        if done["sign_ins"]:
+            log(f"Sign-ins: {len(done['sign_ins'])} files.")
+        elif r.box is None or not passphrase:
+            log("No sign-ins: connect Garmin, Strava and intervals.icu again here.")
+        if done["kept"]:
+            log(f"Kept this computer's own: {', '.join(done['kept'])}.")
+        log("Pair your other computers again (Settings > Other computers).")
+        if switch:
+            self.show(r.name)
+            log(f"The app shows {r.name} now.")
+        else:
+            log(f"Switch to {r.name} in the menu under the app's name.")
 
     def add(self, name: str, folder: str) -> None:
         """register athlete `name` with `folder` (default: next to the default athlete's; a new folder gets a
@@ -2135,10 +2224,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         if a == "settings":                   # any section of SETTINGS (config.py); the Plan page sends plan
             section = body.get("section") or "plan"
             vals = clean_settings(section, body.get("values") or {})
+            was = proj.cfg.get(section) or {}
+            then = next((f["then"] for f in SETTINGS[section]["fields"]   # a changed field's own (e.g. [physio]
+                         if "then" in f and f["key"] in vals and vals[f["key"]] != was.get(f["key"])),   # start)
+                        SETTINGS[section]["then"])                         # ... else its section's
             _save_settings(proj, section, vals)
             proj = load_project(proj.root)
             data.proj = proj
-            then = SETTINGS[section]["then"]
             if then == "reanalyse":
                 return jobs.start("Re-analysing with your new settings", lambda log: _reanalyse(proj, log))
             if then == "replan":
@@ -2487,6 +2579,18 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if a == "peer_serve":
                         hub.set_serve(bool(body.get("on")))
                         return self._json({"ok": True})
+                    if a == "peer_share":
+                        hub.set_share(bool(body.get("on")))
+                        return self._json({"ok": True})
+                if body.get("action") in ("athlete_backup", "athlete_restore"):    # Settings > Backup
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Back up and restore on the computer running goodpush."}, 400)
+                    if body["action"] == "athlete_backup":
+                        started = switcher.backup(str(body.get("passphrase") or ""))
+                        return self._json({"started": bool(started), "busy": not started})
+                    return self._json(switcher.restore(str(body.get("file") or ""), str(body.get("passphrase") or ""),
+                                                       str(body.get("name") or ""), str(body.get("folder") or ""),
+                                                       body.get("replace")))
                 if body.get("action") in ("athlete_switch", "athlete_add", "athlete_remove", "athlete_move"):
                     if self.client_address[0] not in ("127.0.0.1", "::1"):     # the app name's menu
                         return self._json({"error": "Switch athletes on the computer running goodpush."}, 400)

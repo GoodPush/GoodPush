@@ -327,15 +327,19 @@ class ModelPage extends Page {
     const T = this.model.data.training || {};
     const tiles = Object.entries(MODEL_Q).filter(([k]) => T[k] && T[k].share != null).map(([k, [name]]) => {
       const t = T[k], flat = t.training_change_pct < 0.6 * t.change_pct;
+      const share = t.share_besides_level ?? t.share;        // the slow change over the years apart (model v18)
       const say = t.corr != null && t.corr >= 0.5 && flat ? "gains and losses at the right times, but too small"
-        : t.share >= 0.5 ? "training accounts for most of the change" : t.share < 0.2 ? "training explains little of the change" : "training explains part of the change";
+        : share >= 0.5 ? "training accounts for most of the change" : share < 0.2 ? "training explains little of the change" : "training explains part of the change";
       const together = t.corr == null ? "" : ` The two rise and fall together ${fmt(t.corr, 2)} (1 = always).`;
-      return tile(name, fmt(100 * Math.max(t.share, 0)), "% from training", say, flat ? "down" : "up",
+      const level = t.level_pct >= 0.5 ? ` Apart from that, it changed slowly over the years by about ${fmt(t.level_pct, 1)} % `
+        + "(typical size) in ways your training doesn't explain - age, health, life." : "";
+      return tile(name, fmt(100 * Math.max(share, 0)), "% from training", say, flat ? "down" : "up",
         `Over ${T.days / 7}-week stretches your ${name} typically moved ${fmt(t.change_pct, 1)} % (from your rides `
-        + `and tests). Predicted from your training alone it moves ${fmt(t.training_change_pct, 1)} %.${together}`);
+        + `and tests). Predicted from your training alone it moves ${fmt(t.training_change_pct, 1)} %.${together}${level}`);
     }).join("");
     const tip = "How well your training alone predicts your thresholds.\n"
       + "• % from training: share of each threshold's ups and downs it predicts\n"
+      + "• Slow change over the years: kept apart (age, health, life)\n"
       + "• The rest: changes seen in your rides and tests that training doesn't account for\n"
       + "• \"Right times, but too small\": it predicts when you gain or lose, but less than really happened\n"
       + "• Then the plan's forecast likely understates your change too\n"

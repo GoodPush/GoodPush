@@ -58,25 +58,28 @@ class PhysioInputs:
     ILLNESS_AFTER_DAYS = 7
 
     @staticmethod
-    def start(acts: pd.DataFrame, daily: pd.DataFrame) -> pd.Timestamp:
-        """the model's first day: your first ride with power (else the first day). Months of rides without power
-        before it left the starting state to its prior: an FTP setting from those months read as a career best."""
-        if "has_power" not in acts:
-            return daily.index[0]
-        r = acts[acts["sport"].eq("ride") & acts["has_power"].fillna(False).astype(bool)]
-        first = pd.to_datetime(r["date"]).min().normalize() if len(r) else None
-        return first if first is not None and first >= daily.index[0] else daily.index[0]
+    def start(acts: pd.DataFrame, daily: pd.DataFrame, since=None) -> pd.Timestamp:
+        """the model's first day: your first ride with power (else the first day), or `since` ([physio] start) if
+        that is later. Months of rides without power before it left the starting state to its prior: an FTP
+        setting from those months read as a career best. A `since` that isn't a date is ignored."""
+        first = daily.index[0]
+        if "has_power" in acts:
+            r = acts[acts["sport"].eq("ride") & acts["has_power"].fillna(False).astype(bool)]
+            p = pd.to_datetime(r["date"]).min().normalize() if len(r) else None
+            first = p if p is not None and p >= first else first
+        since = pd.to_datetime(since or None, errors="coerce")
+        return first if pd.isna(since) else min(max(first, since.normalize()), daily.index[-1])
 
     @classmethod
     def build(cls, acts: pd.DataFrame, daily: pd.DataFrame, ftp_history: dict | None, lthr: float,
               intervals: pd.DataFrame | None = None, max_hr: float | None = None,
-              illnesses: list | None = None, severe=None) -> PhysioData:
+              illnesses: list | None = None, severe=None, since=None) -> PhysioData:
         """intervals: models.intervals.IntervalLog (steady reps for the heart-rate curve), if there is one; max_hr: your
         maximum heart rate (efforts that reached it are all-out: metrics.effort_hr); illnesses: severe illnesses as
         (onset, comeback) dates (`noise_scale`). Starts at the first ride with power (`start`).
         severe: metrics.severe_hr.SevereSplit - the rides' seconds with heart rate by their evidence of being severe
-        (hr_hist_h); None: none (evidence 0, the power edges alone)."""
-        daily = daily.loc[cls.start(acts, daily):]
+        (hr_hist_h); None: none (evidence 0, the power edges alone). since: [physio] start (`start`)."""
+        daily = daily.loc[cls.start(acts, daily, since):]
         days = pd.DatetimeIndex(daily.index)
         rides = acts[acts["sport"].eq("ride")]
         dates = pd.to_datetime(rides["date"])
@@ -456,7 +459,14 @@ class PhysioRun:
         from ..metrics.severe_hr import SevereSplit
         from .intervals import IntervalLog
         return PhysioInputs.build(acts, daily, (self.proj.cfg.get("ftp") or {}).get("history") or {}, lthr,
-                                  IntervalLog.load(self.processed), max_hr, ill, SevereSplit(self.processed))
+                                  IntervalLog.load(self.processed), max_hr, ill, SevereSplit(self.processed),
+                                  (self.proj.cfg.get("physio") or {}).get("start"))
+
+    @staticmethod
+    def same_start(st: dict | None, data: PhysioData) -> bool:
+        """the stored fit began on the data's first day ([physio] start moved: its days, noise weeks and draws mean
+        other dates). A fit saved before the start was stored counts as the same."""
+        return st is not None and str(st.get("start", data.days[0])) == str(data.days[0])
 
     def stored(self) -> dict | None:
         """the saved fit, if it was made with this noise period (else its noise terms mean other weeks) and these
@@ -489,8 +499,8 @@ class PhysioRun:
 
     def kept(self, model, st: dict | None, data) -> tuple[np.ndarray, str]:
         """the stored draws on this model's parameters (new weeks' noise from the prior) and the data day of the run
-        that made them; none (and "") when there are none or they belong to another model."""
-        if not self.same_model(model, st) or not len(st["samples"]):
+        that made them; none (and "") when there are none or they belong to another model or start day."""
+        if not self.same_model(model, st) or not self.same_start(st, data) or not len(st["samples"]):
             return np.zeros((0, model.spec.size)), ""
         return (model.spec.align(st["names"], st["samples"], rng=np.random.default_rng(len(data.days))),
                 st["draws_day"])
@@ -562,12 +572,14 @@ class PhysioRun:
             except (OSError, KeyError, ValueError):
                 was = "an unknown model version"
             progress(f"physio model: the stored posterior draws (model {was}) don't belong to this fit (model "
-                     f"{self.structure().rsplit('|', 1)[-1]}): deleted - ranges need a full run: {self.FULL_RUN}")
+                     f"{self.structure().rsplit('|', 1)[-1]}, from {data.days[0]}): deleted - ranges need a full "
+                     f"run: {self.FULL_RUN}")
             (self.processed / self.DRAWS).unlink()
         self.write_whole(self.processed / self.FIT, lambda f: np.savez_compressed(
             f, z=z, names=np.array(model.spec.names()), fit_id=fit_id, key=self.key(data), days=n,
             day=str(data.days[-1]), draws_day=draws_day, noise_weeks=NOISE_WEEKS, states=self.structure(),
-            priors=self.priors(), hist_key=self.history_key(data, max(n - self.RECENT_DAYS, 0))))
+            priors=self.priors(), hist_key=self.history_key(data, max(n - self.RECENT_DAYS, 0)),
+            start=str(data.days[0])))
         if info:
             progress(f"physio model: saving 2/5: daily states of {min(len(draws), self.MAX_TRAJECTORIES)} draws ...")
         T = self.picked(model, draws)
@@ -634,7 +646,8 @@ class PhysioRun:
         data = self.inputs()
         model = PhysioModel(data)
         st = self.stored()
-        weights = st is not None and str(st.get("priors", "")) == self.priors()   # the readings weighed as now
+        weights = (st is not None and str(st.get("priors", "")) == self.priors()   # the readings weighed as now
+                   and self.same_start(st, data))                                  # ... from the same first day
         if st is not None and str(st["key"]) == self.key(data) and st["names"] == model.spec.names() and weights:
             return model, st["z"]
         seen = int(st["days"]) if st is not None and "days" in st else 0
@@ -642,9 +655,10 @@ class PhysioRun:
         if (self.same_model(model, st) and weights and cut > 0 and len(data.days) >= seen
                 and str(st.get("hist_key")) == self.history_key(data, cut)):
             return model, self.update(model, data, st, progress)
-        progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: no fit yet, the model or the weight of its "
-                 "readings changed, or older data changed: full fit")
-        _, res, _, _ = self.fit(progress=progress, data=data, model=model)
+        progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: no fit yet, the model, its start day or the "
+                 "weight of its readings changed, or older data changed: full fit")
+        first = not (self.processed / self.STATES).exists()               # (its inputs then built again: split_made)
+        model, res, _, _ = self.fit(progress=progress, data=None if first else data, model=None if first else model)
         return model, res.z
 
     def update(self, model, data, st, progress=print) -> np.ndarray:
@@ -685,7 +699,10 @@ class PhysioRun:
     def fitted(self, samples, maxiter, progress, data, model, nuts, fresh, target_ess, max_minutes, warmup):
         """`fit` (its lock held when it runs NUTS)."""
         from ..physio import CHAINS, PhysioFit, PhysioModel
-        data = data if data is not None else self.inputs()
+        if data is None:
+            data = self.inputs()
+            if not (self.processed / self.STATES).exists():
+                data, model = self.split_made(data, model, maxiter, progress)
         checkpoint = self.processed / self.CHECKPOINT
         seed_draws = None
         if fresh:
@@ -699,6 +716,7 @@ class PhysioRun:
                 st = self.stored()
                 end = int(st["days"]) if st is not None else 0
                 if (st is not None and len(st["samples"]) == CHAINS * samples and 0 < end <= len(data.days)
+                        and self.same_start(st, data)
                         and str(st["hist_key"]) == self.history_key(data, max(end - self.RECENT_DAYS, 0))):
                     data, model = data.until(end), None
                     seed_draws = np.asarray(st["samples"]).reshape(CHAINS, samples, -1)
@@ -732,6 +750,20 @@ class PhysioRun:
         states = self.save(model, data, res.z, draws, draws_day, info, progress)
         return model, res, draws, states
 
+    def split_made(self, data, model, maxiter, progress):
+        """(data, model) with the rides' heart-rate split: without daily states of this model (its first fit) the
+        inputs (`inputs`) have none (SevereSplit reads the states), so a posterior mode is fitted and saved on power
+        alone first, then the inputs are built again from its states. Else the first fit, its tiles and a first NUTS
+        run would be power-only until older data changed (2026-11-28)."""
+        from ..physio import PhysioFit, PhysioModel
+        model = model if model is not None else PhysioModel(data)
+        progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: {len(data.days)} days, a first fit on power "
+                 "alone, to split the rides' heart rate by its evidence ...")
+        z = PhysioFit(model).map(None, maxiter=maxiter).z
+        self.save(model, data, z, np.zeros((0, model.spec.size)), "", progress=progress)
+        data = self.inputs()
+        return data, PhysioModel(data)
+
     def refresh(self, progress=print):
         """today's ranges by a short NUTS run: the mode (warm-started, as `update`), then REFRESH_DRAWS draws a chain
         started from the stored run's last draw of each chain (aligned by name; new weeks' noise at the new mode),
@@ -755,8 +787,10 @@ class PhysioRun:
         model = PhysioModel(data)
         st = self.stored()
         names = model.spec.names()
-        if not self.same_model(model, st) or not len(st["samples"]) or len(st["samples"]) % CHAINS:
-            progress(f"physio model: no stored posterior draws of this model - a full run is needed: {self.FULL_RUN}")
+        if (not self.same_model(model, st) or not self.same_start(st, data) or not len(st["samples"])
+                or len(st["samples"]) % CHAINS):
+            progress("physio model: no stored posterior draws of this model and start day - a full run is needed: "
+                     f"{self.FULL_RUN}")
             return None
         seen = int(st["days"])
         older_same = (len(data.days) >= seen
@@ -1000,30 +1034,42 @@ class PhysioDiagnostics:
     EXPLAINED = ("lt1", "cp", "map")
 
     def training(self) -> dict:
-        """how much of the fitted path training alone gives: the model run again without its weekly unexplained
-        changes (eta = 0). Per threshold (log watts): `share` of the fitted path's variance over time the
-        training-only path reproduces (1 = all of it), the typical change over CHANGE_DAYS of the fitted path and
-        of the training-only one (%), and how the two changes go together (`corr`). Changes that follow the fitted
-        ones but are smaller: a forecast from planned training has the direction right and is too flat. {} with
-        fewer than two blocks of days."""
+        """how much of the fitted path training alone gives: the model run again without its unexplained changes
+        (weekly noise and the floors' slow drift: eta = eta_drift = 0). Per threshold (log watts): `share` of the
+        fitted path's variance over time the training-only path reproduces (1 = all of it), the typical change over
+        CHANGE_DAYS of the fitted path and of the training-only one (%), and how the two changes go together
+        (`corr`). Changes that follow the fitted ones but are smaller: a forecast from planned training has the
+        direction right and is too flat. The slow drift apart (v18): `level_pct` its sd (% of watts) - what changed
+        over the years without training explaining it - and `share_besides_level`, the share of the rest (the
+        fitted path less the drift's part) training gives. {} with fewer than two blocks of days."""
         m = self.model
         h = self.CHANGE_DAYS
         if m.T < 2 * h:
             return {}
-        o = m.spec.offsets["eta"]
-        z0 = self.z.copy()
-        z0[o:o + next(b.mean.size for b in m.spec.blocks if b.name == "eta")] = 0.0
-        full, only = m.trajectory(self.z), m.trajectory(z0)
+        z0, zs = self.z.copy(), self.z.copy()
+        for b in m.spec.blocks:
+            if b.name in ("eta", "eta_drift"):
+                o = m.spec.offsets[b.name]
+                z0[o:o + b.mean.size] = 0.0
+                if b.name == "eta":
+                    zs[o:o + b.mean.size] = 0.0                 # training and the drift: no weekly noise
+        full, only, slow = m.trajectory(self.z), m.trajectory(z0), m.trajectory(zs)
         out = {"days": h}
         for k in self.EXPLAINED:
-            f, t = np.log(full[k]), np.log(only[k])
+            f, t, s = np.log(full[k]), np.log(only[k]), np.log(slow[k])
             df, dt = f[h:] - f[:-h], t[h:] - t[:-h]
-            var = float(f.var())
-            share = 1.0 - float(((f - f.mean()) - (t - t.mean())).var()) / var if var > 0 else None
-            corr = float(np.corrcoef(df, dt)[0, 1]) if df.std() > 0 and dt.std() > 0 else None
-            out[k] = {"share": None if share is None else round(share, 3), "corr": None if corr is None else round(corr, 3),
+            rest = f - (s - t)                                 # the fitted path less the drift's part
+            out[k] = {"share": self.explained(f, t), "share_besides_level": self.explained(rest, t),
+                      "level_pct": round(100 * float((s - t).std()), 2),
+                      "corr": round(float(np.corrcoef(df, dt)[0, 1]), 3) if df.std() > 0 and dt.std() > 0 else None,
                       "change_pct": round(100 * float(df.std()), 2), "training_change_pct": round(100 * float(dt.std()), 2)}
         return out
+
+    @staticmethod
+    def explained(f: np.ndarray, t: np.ndarray) -> float | None:
+        """the share of f's variance over time that t reproduces (1 - var(f - t) / var(f), means apart)."""
+        var = float(f.var())
+        return round(1.0 - float(((f - f.mean()) - (t - t.mean())).var()) / var, 3) if var > 0 else None
 
     def save(self, processed, sampling: dict | None, draws_day: str = "") -> None:
         """`draws_day`: the data day of the run that made the draws ("" without draws): ranges older than the data

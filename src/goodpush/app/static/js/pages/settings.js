@@ -27,7 +27,12 @@ const SECTION_NOTE = {
 const PEERS_TIP = "Pair your computers once; goodpush keeps rides, health data, plan and settings the same.\n" +
   "• Changes on both survive; the same thing changed on both: home wins\n" +
   "• Your own network only, encrypted, paired with a code\n" +
-  "• Your Garmin key and other sign-ins never travel";
+  "• Sign-ins stay on each computer, unless you share the Garmin / intervals.icu keys (encrypted)";
+
+const BACKUP_TIP = "Everything of this athlete in one file, to keep or to take to a new computer.\n" +
+  "• Rides, health data, plan, model fits and settings\n" +
+  "• Sign-ins too when you give a passphrase (sealed with it)\n" +
+  "• Restoring adds the athlete on that computer; pair your computers again afterwards";
 
 class SettingsPage extends Page {
   html() {
@@ -78,6 +83,7 @@ class SettingsPage extends Page {
 
   <h2 class="setgroup">App and data</h2>
   ${toml(["ride", "ingest", "paths"])}
+  ${LOCAL ? this.section("backup", `Backup ${hint(BACKUP_TIP)}`, "Everything in one file, for another computer", this.backupCard(st)) : ""}
   ${this.section("data", "Data and model", lastRun ? `last analysis ${esc(lastRun)}` : "Not analysed yet", `<div class="card">
     <div class="maint">
       <div><button class="btn" data-act="rebuild">Rebuild everything</button></div>
@@ -114,6 +120,44 @@ class SettingsPage extends Page {
 
   rememberOpen() {
     SettingsPage.opened.set([...document.querySelectorAll("details.setsec[open]")].map((d) => d.dataset.secId).join(","));
+  }
+
+  // back up this athlete into one .zip in Downloads, or restore one made elsewhere (backup.Backup / Restore)
+  backupCard(st) {
+    return `<div class="card">
+    <h3 style="margin:0 0 4px">Back up</h3>
+    <p class="small muted" style="margin:0 0 8px">Rides, health data, plan, model fits and settings in one .zip in
+      ${esc(st.downloads || "your Downloads folder")}. A passphrase seals your sign-ins in it as well; without one, you
+      connect Garmin and the others again on the new computer.</p>
+    <div class="row">
+      <label class="f">Passphrase (optional) <input type="password" id="bkpass" autocomplete="new-password"></label>
+      <label class="f">Again <input type="password" id="bkpass2" autocomplete="new-password"></label>
+      <button class="btn sm" id="bkgo" type="button" style="align-self:flex-end">Back up</button></div>
+    <h3 style="margin:18px 0 4px">Restore</h3>
+    <p class="small muted" style="margin:0 0 8px">A backup made on another computer: its athlete is added here, with
+      their sign-ins, and the app switches to them.</p>
+    <div class="row">
+      <label class="f" style="flex:2">Backup file (its whole path) <input type="text" id="rsfile" spellcheck="false"></label>
+      <label class="f">Its passphrase <input type="password" id="rspass" autocomplete="off"></label></div>
+    <div class="row">
+      <label class="f">Name here (optional) <input type="text" id="rsname" spellcheck="false"></label>
+      <label class="f" style="flex:2">Folder (optional: a new or empty one) <input type="text" id="rsfolder" spellcheck="false"></label>
+      <button class="btn sm" id="rsgo" type="button" style="align-self:flex-end">Restore</button></div>
+    <p class="small muted" style="margin:8px 0 0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
+  </div>`;
+  }
+
+  async backup() {
+    const a = $("#bkpass").value;
+    if (a !== $("#bkpass2").value) { toast.show("The two passphrases differ"); return; }
+    if (await api.action({action: "athlete_backup", passphrase: a}, "Backing up…")) $("#bkpass").value = $("#bkpass2").value = "";
+  }
+
+  async restore() {
+    const file = $("#rsfile").value.trim();
+    if (!file) { toast.show("Give the backup file's path"); return; }
+    if (await api.action({action: "athlete_restore", file, passphrase: $("#rspass").value, name: $("#rsname").value.trim(),
+      folder: $("#rsfolder").value.trim()}, "Restoring…")) $("#rspass").value = "";
   }
 
   peersCard() {
@@ -157,6 +201,10 @@ class SettingsPage extends Page {
       Let the computers paired with this one sync with it</label>
       <p class="small muted" style="margin:4px 0 0">${P.listening ? `Listening on ${esc((P.addresses || [])[0] || "")} – your home network and Tailscale only, never the open internet.`
           : "Not listening: the paired computers can't reach this one."}</p>` : ""}
+    ${rows && LOCAL ? `<label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="peershare" ${P.share_sign_ins ? "checked" : ""}>
+      Give the paired computers this computer's Garmin and intervals.icu keys</label>
+      <p class="small muted" style="margin:4px 0 0">Then they can download from Garmin and send the plan to intervals.icu themselves while the home computer is off.
+        Handed over encrypted at each sync, kept with their other sign-ins, never in your synced folder. This computer only.</p>` : ""}
     ${LOCAL ? `<div class="grid g2" style="margin-top:14px">
       <div><h3>Pair a computer with this one</h3>
         <p class="small muted" style="margin:0 0 8px">Best on the computer that's on most: the others sync with it.</p>
@@ -350,8 +398,10 @@ class SettingsPage extends Page {
       secs.forEach((d) => { d.open = open; });
     });
     label();
-    // an edit not saved yet shows on the section's title, so closing it doesn't hide it
-    secs.filter((d) => d.dataset.secId !== "diagnostics").forEach((d) => {     // Diagnostics saves nothing
+    // an edit not saved yet shows on the section's title, so closing it doesn't hide it (Backup and Diagnostics
+    // have nothing to save)
+    secs.forEach((d) => {
+      if (d.id === "set-backup" || d.id === "set-diagnostics") return;
       const mark = () => { d.querySelector(".setdirty").hidden = false; };
       d.querySelector(".setbody").addEventListener("input", mark);
       d.querySelectorAll(".days button").forEach((b) => b.addEventListener("click", mark));
@@ -447,6 +497,8 @@ class SettingsPage extends Page {
     });
     $("#peerserve")?.addEventListener("change", (e) => api.saveOnly({action: "peer_serve", on: e.target.checked},
       e.target.checked ? "Paired computers can sync with this one" : "Not listening for other computers any more"));
+    $("#peershare")?.addEventListener("change", (e) => api.saveOnly({action: "peer_share", on: e.target.checked},
+      e.target.checked ? "The paired computers get the keys at the next sync" : "The keys aren't given to other computers any more"));
     $("#peerpair")?.addEventListener("click", () => api.saveOnly({action: "peer_pair"}, "Enter the code on the other computer"));
     $("#peerjoin")?.addEventListener("click", async () => {
       const b = $("#peerjoin"); b.disabled = true; b.textContent = "Allow it on the other computer…";
@@ -476,6 +528,8 @@ class SettingsPage extends Page {
       const j = await r.json().catch(() => ({}));
       toast.show(j.error || j.message || "Checked");
     });
+    $("#bkgo")?.addEventListener("click", () => this.backup());
+    $("#rsgo")?.addEventListener("click", () => this.restore());
     $("#saveauto").addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",
       values: {auto_sync_hours: Number($("#autoh").value || 0)}}, "Saved"));
     document.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", () => {

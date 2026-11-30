@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Dynamics - GoodPush 0.4.1</title>
+        <title>Dynamics - GoodPush 0.5.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.4.1</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.5.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -366,7 +366,7 @@ planned or simulated session - have <span class="math notranslate nohighlight">\
 <span class="math notranslate nohighlight">\(e = 0\)</span> the split differs from cutting the band at the CP edge (<span class="math notranslate nohighlight">\(a_1 - a_2\)</span>, <span class="math notranslate nohighlight">\(a_2 - a_3\)</span>) only where
 two soft edges overlap.
 <span class="math notranslate nohighlight">\(d_t = (d_{t,1}, \dots, d_{t,6})\)</span> is the day’s dose vector, in the order of the table.</p>
-<p><strong>Compared with the usual zone models.</strong> The domains are the classic exercise-intensity domains <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id28" title="Andrew M. Jones, Anni Vanhatalo, Mark Burnley, R. Hugh Morton, and David C. Poole. Critical power: implications for determination of VO2max and exercise tolerance. Medicine and Science in Sports and Exercise, 42(10):1876–1890, 2010. doi:10.1249/MSS.0b013e3181d9cf7f.">Jones <em>et al.</em>, 2010</a>, <a class="reference internal" href="../references.html#id30" title="David C. Poole and Andrew M. Jones. Oxygen uptake kinetics. Comprehensive Physiology, 2(2):933–996, 2012. doi:10.1002/cphy.c100072.">Poole and Jones, 2012</a>]</span> (moderate below
+<p><strong>Compared with the usual zone models.</strong> The domains are the classic exercise-intensity domains <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id29" title="Andrew M. Jones, Anni Vanhatalo, Mark Burnley, R. Hugh Morton, and David C. Poole. Critical power: implications for determination of VO2max and exercise tolerance. Medicine and Science in Sports and Exercise, 42(10):1876–1890, 2010. doi:10.1249/MSS.0b013e3181d9cf7f.">Jones <em>et al.</em>, 2010</a>, <a class="reference internal" href="../references.html#id31" title="David C. Poole and Andrew M. Jones. Oxygen uptake kinetics. Comprehensive Physiology, 2(2):933–996, 2012. doi:10.1002/cphy.c100072.">Poole and Jones, 2012</a>]</span> (moderate below
 LT1, heavy LT1 - CP, severe CP - MAP), with the extreme domain split at the sprint line. Standard models fix their
 zones as % FTP (or lactate / heart rate); these edges are the athlete’s own thresholds, so in % FTP they move with
 the athlete. The % FTP columns use typical ratios: LT1 about 75-85 % FTP, CP 100-105 %, MAP (5-min power)
@@ -426,10 +426,10 @@ Olympiatoppen’s <span class="bibtex-citation" id="id3">[<a class="reference in
 <p>So a Coggan “VO2max” interval (106-120 % FTP) is z3, which may raise both MAP and CP’s share of MAP (the fit
 says how much of each); reps above 5-min power (Coggan 6) are z4, which may raise MAP only. “long” has no counterpart: it counts duration, not intensity.</p>
 <p><strong>CP is not LT2.</strong> The 3- and 5-zone models put their upper edge at a lactate or ventilatory threshold (LT2,
-~4 mmol/l, the maximal lactate steady state, the respiratory compensation point; <span class="bibtex-citation" id="id5">Jones <em>et al.</em> [<a class="reference internal" href="../references.html#id29" title="Andrew M. Jones, Mark Burnley, Matthew I. Black, David C. Poole, and Anni Vanhatalo. The maximal metabolic steady state: redefining the `gold standard'. Physiological Reports, 7(10):e14098, 2019. doi:10.14814/phy2.14098.">2019</a>]</span>); the model’s z2 / z3 edge is CP, the
+~4 mmol/l, the maximal lactate steady state, the respiratory compensation point; <span class="bibtex-citation" id="id5">Jones <em>et al.</em> [<a class="reference internal" href="../references.html#id30" title="Andrew M. Jones, Mark Burnley, Matthew I. Black, David C. Poole, and Anni Vanhatalo. The maximal metabolic steady state: redefining the `gold standard'. Physiological Reports, 7(10):e14098, 2019. doi:10.14814/phy2.14098.">2019</a>]</span>); the model’s z2 / z3 edge is CP, the
 power-duration asymptote. They are measured differently (blood or breath vs the best-power curve) and usually lie
 within a few percent of each other, CP more often a little above MLSS, but the gap depends on the athlete’s
-glycolytic profile (VLamax, <span class="bibtex-citation" id="id6">Mader and Heck [<a class="reference internal" href="../references.html#id32" title="Alois Mader and Hermann Heck. A theory of the metabolic origin of “anaerobic threshold”. International Journal of Sports Medicine, 7(Suppl 1):45–65, 1986. doi:10.1055/s-2008-1025802.">1986</a>]</span>): a high glycolytic rate pulls lactate thresholds below CP. So “Seiler Z2 = z2” holds
+glycolytic profile (VLamax, <span class="bibtex-citation" id="id6">Mader and Heck [<a class="reference internal" href="../references.html#id33" title="Alois Mader and Hermann Heck. A theory of the metabolic origin of “anaerobic threshold”. International Journal of Sports Medicine, 7(Suppl 1):45–65, 1986. doi:10.1055/s-2008-1025802.">1986</a>]</span>): a high glycolytic rate pulls lactate thresholds below CP. So “Seiler Z2 = z2” holds
 only roughly near the top; goodpush’s alpha1 LT2 (<code class="xref py py-mod docutils literal notranslate"><span class="pre">goodpush.alpha</span></code>) is a separate estimate, not an input here.</p>
 </section>
 <section id="adaptation-pool-rate-detraining">
@@ -437,7 +437,7 @@ only roughly near the top; goodpush’s alpha1 LT2 (<code class="xref py py-mod 
 <div class="math-wrapper docutils container">
 <div class="math notranslate nohighlight">
 \[\begin{split}r_t &amp;= 1 - \exp\!\left(-\rho \odot e^{-\gamma F_t}\right) \\
-x_{t+1} &amp;= x_t + r_t\,\pi_t - m \odot \frac{x_t - \phi}{\tau} + \varepsilon_t \\
+x_{t+1} &amp;= x_t + r_t\,\pi_t - m \odot \frac{x_t - \phi - \delta_t}{\tau} + \varepsilon_t \\
 \pi_{t+1} &amp;= (1 - r_t)\,\pi_t + G\,d_t\end{split}\]</div>
 </div>
 <p>Symbols, from the top:</p>
@@ -449,7 +449,7 @@ in 2-3, LT1 / 1-h power (mitochondria, fat use) in 4-6. One rate shared by all s
 following the old heart-rate readings’ day-to-day swings; <span class="math notranslate nohighlight">\(\gamma\)</span> (fitted) - how much fatigue slows it;</p></li>
 <li><p><span class="math notranslate nohighlight">\(\odot\)</span> - element-wise product; <span class="math notranslate nohighlight">\(m\)</span> - 1 for the states that detrain, 0 for the others;</p></li>
 <li><p><span class="math notranslate nohighlight">\(\phi\)</span> - each state’s detrained floor; <span class="math notranslate nohighlight">\(\tau\)</span> (days) - each state’s detraining time constant (both
-fitted; the division is element-wise);</p></li>
+fitted; the division is element-wise); <span class="math notranslate nohighlight">\(\delta_t\)</span> - the floor’s slow drift (below);</p></li>
 <li><p><span class="math notranslate nohighlight">\(\varepsilon_t\)</span> - process noise (below);</p></li>
 <li><p><span class="math notranslate nohighlight">\(G\)</span> - the <strong>gain matrix</strong> (states × doses), non-zero only where training is allowed to act:</p>
 <div class="table-wrapper colwidths-given docutils container">
@@ -526,7 +526,7 @@ Hours past 2 h no longer train LT1 on their own: they are endurance hours too, a
 split between “endurance hours” and “long rides” (either alone fit as well).</p>
 </li>
 <li><p><span class="math notranslate nohighlight">\(\pi_t\)</span> - the <strong>adaptation pool</strong>: training adds to it at once, it turns into capacity at rate
-<span class="math notranslate nohighlight">\(r_t\)</span>: a delay between load and performance like PerPot’s <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id21" title="Jürgen Perl. PerPot: a metamodel for simulation of load performance interaction. European Journal of Sport Science, 1(2):1–13, 2001. doi:10.1080/17461390100071202.">Perl, 2001</a>]</span> and the delayed fitness
+<span class="math notranslate nohighlight">\(r_t\)</span>: a delay between load and performance like PerPot’s <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id22" title="Jürgen Perl. PerPot: a metamodel for simulation of load performance interaction. European Journal of Sport Science, 1(2):1–13, 2001. doi:10.1080/17461390100071202.">Perl, 2001</a>]</span> and the delayed fitness
 term of <span class="bibtex-citation" id="id8">Calvert <em>et al.</em> [<a class="reference internal" href="../references.html#id18" title="Thomas W. Calvert, Eric W. Banister, Margaret V. Savage, and Tim Bach. A systems model of the effects of training on physical performance. IEEE Transactions on Systems, Man, and Cybernetics, SMC-6(2):94–102, 1976. doi:10.1109/TSMC.1976.5409179.">1976</a>]</span>. The rate falls with fatigue (<span class="math notranslate nohighlight">\(e^{-\gamma F}\)</span>): you adapt while recovering, slower while
 tired. How much fatigue costs (<span class="math notranslate nohighlight">\(\gamma\)</span>) is learned, not a set limit.</p></li>
 <li><p><span class="math notranslate nohighlight">\(\phi, \tau\)</span> - each trained state decays toward a <strong>detrained floor</strong> with its own time constant
@@ -573,6 +573,32 @@ log Pmax, log durability). With a fitted size the posterior mode runs off to lar
 reading exactly. The size was chosen by backtest: at twice this the noise took over changes that training explains
 (forecasts from planned training too flat, held-out LT1 readings predicted worse); at a fifth of it or none the
 model could no longer follow real changes, and LT1’s level went into its readings’ bias.</p>
+</section>
+<section id="slow-drift-of-the-floor">
+<h2>Slow drift of the floor<a class="headerlink" href="#slow-drift-of-the-floor" title="Link to this heading">¶</a></h2>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\delta_t = \omega_{q(t)} - \overline{\omega}, \qquad \omega_q = \sum_{j=1}^{q} \sigma \odot \zeta_j, \qquad
+\zeta_j \sim \mathcal N(0, I)\]</div>
+</div>
+<p>The detrained floors of the trained states (MAP, LT1 / 1-h power, CP / MAP) follow a random walk with one step a
+quarter (<span class="math notranslate nohighlight">\(q(t)\)</span>: the 13-week period of day <span class="math notranslate nohighlight">\(t\)</span>), step size <span class="math notranslate nohighlight">\(\sigma = (0.02, 0.03, 0.03)\)</span> (about
+2 % of MAP a quarter), centred on the data’s days (<span class="math notranslate nohighlight">\(\overline{\omega}\)</span>: its mean over them, so <span class="math notranslate nohighlight">\(\phi\)</span> is
+the average floor; without the centring floor and drift slid along a ridge). What you keep without training changes
+over the years for reasons training doesn’t explain: age - endurance performance holds to the mid-thirties, then
+falls by about 0.5-1 % a year, faster after 60 <span class="bibtex-citation" id="id11">[<a class="reference internal" href="../references.html#id20" title="Hirofumi Tanaka and Douglas R. Seals. Endurance exercise performance in Masters athletes: age-associated changes and underlying physiological mechanisms. The Journal of Physiology, 586(1):55–63, 2008. doi:10.1113/jphysiol.2007.141879.">Tanaka and Seals, 2008</a>]</span> - health, work, life. The weekly noise can’t
+carry such a change: what it adds decays back to <span class="math notranslate nohighlight">\(\phi\)</span> within <span class="math notranslate nohighlight">\(\tau\)</span>. On a long real history with a
+slow rise and a five-year decline the fit then ran the detraining time constants of MAP and CP / MAP to about two and
+a half years (six times their prior, 4 prior sds) and the training effects toward nothing: training “explained”
+nothing of CP and MAP, although their 12-week changes followed training (r 0.9) once the floor could drift. Its
+held-out near-max power was forecast as well with the drift, and its 12-week changes from training alone matched the
+later fit’s (r 0.8 instead of 0). A synthetic rider without any drift kept 97 % of its changes from training with it.
+The step size was chosen the same way as the noise’s: at 1 % a quarter the time constants stayed long, at 3 % the
+drift began to take over the 12-week changes. A time-varying level like this is the state-space view of the
+fitness-fatigue model <span class="bibtex-citation" id="id12">[<a class="reference internal" href="../references.html#id23" title="Dorothea Kolossa, Muhammad Asad Bin Azhar, Christian Rasche, and others. Performance estimation using the fitness-fatigue model with Kalman filter feedback. International Journal of Computer Science in Sport, 16(2):117–129, 2017. doi:10.1515/ijcss-2017-0010.">Kolossa <em>et al.</em>, 2017</a>]</span>; a training response that weakens with a high load is another way to
+read such data <span class="bibtex-citation" id="id13">[<a class="reference internal" href="../references.html#id19" title="Thierry Busso. Variable dose-response relationship between exercise training and performance. Medicine and Science in Sports and Exercise, 35(7):1188–1195, 2003.">Busso, 2003</a>]</span>.</p>
+<p>Forecasts keep the floor where the drift left it on the last data day (the random walk’s expectation): a plan’s
+forecast doesn’t drift back to the average floor.</p>
 </section>
 <section id="implementation">
 <h2>Implementation<a class="headerlink" href="#implementation" title="Link to this heading">¶</a></h2>
@@ -642,6 +668,7 @@ on disk between runs.</p>
 <li><a class="reference internal" href="#adaptation-pool-rate-detraining">Adaptation: pool, rate, detraining</a></li>
 <li><a class="reference internal" href="#fatigue">Fatigue</a></li>
 <li><a class="reference internal" href="#process-noise">Process noise</a></li>
+<li><a class="reference internal" href="#slow-drift-of-the-floor">Slow drift of the floor</a></li>
 <li><a class="reference internal" href="#implementation">Implementation</a></li>
 </ul>
 </li>
@@ -654,7 +681,7 @@ on disk between runs.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=11bb8181"></script>
+</div><script src="../_static/documentation_options.js?v=67b26ddf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

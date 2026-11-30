@@ -14,7 +14,7 @@ The folder holds three kinds of files, each synced its own way:
 
 Never synced: machine caches (jax_cache, the NUTS checkpoint, *.pkl), credentials (key.txt, tokens: those stay in
 the machine folder on each machine, folders.Folders) and settings that belong to one machine ([paths] downloads, [incyclist], where the ride
-overlay sits on screen).
+overlay sits on screen). Paired apps may hand each other the Garmin and intervals.icu keys, never as a file in the folder (`SignIns`).
 
 The home machine ([sync] home in goodpush.toml; `goodpush peer add` makes it the machine you run it on) downloads from
 Garmin and Strava; the other machines' apps don't sync on their own. This machine always starts the sync. What the
@@ -84,11 +84,12 @@ class PeerRules:
     HISTORY = ("data/processed/plan_state.json",)      # days before today are history: a merge never drops one
     ROWS = {"activities_goodpush.csv": "id",            # file name -> the column that identifies a row
             "activities_garmin.csv": "id"}             # (Garmin downloaded on both computers: every activity kept)
-    INDEX = ("data/raw/garmin/activities/export_activity_files.json",)   # JSON indexes: both sides' entries kept
+    INDEX = ("data/raw/garmin/activities/export_activity_files.json",     # JSON indexes: both sides' entries kept
+             "data/raw/garmin/activities/export_activity_files_2.json")
     DERIVED = ("data/processed/", "reports/")
     REBUILT = "data/raw/garmin/api/"                   # Garmin's combined files: rebuilt from the per-day ones (raw/)
     MACHINE = {"paths": ("downloads",), "incyclist": None, "ride": ("x", "y", "scale", "opacity", "click_through"),
-               "sync": ("serve", "every_hours")}
+               "sync": ("serve", "every_hours", "share_sign_ins")}
 
     @classmethod
     def kind(cls, rel: str) -> str:
@@ -526,6 +527,8 @@ class PeerHandler(BaseHTTPRequestHandler):
                 return self.reply(200, {"job": bool(peer.on_done(who, b.get("kinds") or [], b.get("wait", True)))})
             if (method, u.path) == ("POST", "/peer/garmin"):     # a computer that isn't home: download from Garmin
                 return self.reply(200, {"job": bool(peer.on_garmin(who))})
+            if (method, u.path) == ("POST", "/peer/sign-ins"):
+                return self.sign_ins(peer)
             if (method, u.path) == ("POST", "/peer/link"):
                 peer.link(who, self.client_address[0], self.body())
                 return self.reply(200, {"ok": True})
@@ -574,6 +577,12 @@ class PeerHandler(BaseHTTPRequestHandler):
         me = socket.gethostname()
         self.reply(200, {"name": me, "token": token, "proof": Pairing.proof(key, "home", me, token), **PeerSync.identity()})
 
+    def sign_ins(self, peer: "PeerServer") -> None:
+        """take the paired computer's newer sign-ins; give it this one's if it shares them"""
+        token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        took = peer.sign_ins.take(self.body().get("sealed") or {}, token, SignIns.UP)
+        self.reply(200, {"took": took, "sealed": peer.sign_ins.sealed(token, SignIns.DOWN) if peer.shares() else {}})
+
     def send_file(self, p: Path) -> None:
         with open(p, "rb") as f:
             self.send_response(200)
@@ -588,15 +597,18 @@ class PeerServer:
     on_done(name, kinds, wait) = a machine finished a sync that changed these kinds of files here, and waits for the
     result or not (start taking them in; true if a job started); busy() = this machine is working on something (the
     other waits for it); ask = a machine that knew the code waits until you allow it here; on_garmin(name) = a machine
-    asks this one (home) to download from Garmin (true if it started)."""
+    asks this one (home) to download from Garmin (true if it started); shares() = this computer gives the paired ones its
+    sign-ins (SignIns)."""
     PORT_OFFSET = 100
 
     def __init__(self, root: Path, port: int, folder: Path | None = None, on_done=None, busy=None, lock=None,
-                 host: str = "0.0.0.0", ask: bool = True, on_garmin=None):
+                 host: str = "0.0.0.0", ask: bool = True, on_garmin=None, shares=None):
         self.side, self.port, self.host, self.folder, self.ask = FolderSide(root), port, host, folder, ask
         self.cert, self.pairing = PeerCert(folder), Pairing()
         self.on_done = on_done or (lambda name, kinds, wait: False)
         self.on_garmin = on_garmin or (lambda name: False)
+        self.shares = shares or (lambda: False)
+        self.sign_ins = SignIns(folder)
         self.busy = busy or (lambda: False)
         self.lock = lock or threading.RLock()
         self.httpd: ThreadingHTTPServer | None = None
@@ -787,6 +799,12 @@ class HttpSide(FolderSide):
         """ask it (home) to download from Garmin; it sends the result to its computers. True if it started."""
         return bool(self.json("POST", "/peer/garmin").get("job"))
 
+    def swap_sign_ins(self, mine: "SignIns", share: bool) -> dict:
+        """give it this computer's sign-ins (if `share`) and take its newer ones (if it shares them): the files
+        {"got": [...], "gave": [...]}. FileNotFoundError: it runs goodpush from before sign-ins were shared."""
+        r = self.json("POST", "/peer/sign-ins", {"sealed": mine.sealed(self.token, SignIns.UP) if share else {}})
+        return {"got": mine.take(r.get("sealed") or {}, self.token, SignIns.DOWN), "gave": list(r.get("took") or [])}
+
     def link(self, fingerprint: str, port: int, token: str) -> None:
         """after pairing: let it start syncs too - this machine's certificate, port and a token of its own"""
         self.json("POST", "/peer/link", {"fingerprint": fingerprint, "port": int(port), "token": token})
@@ -818,6 +836,88 @@ class HttpSide(FolderSide):
             raise ValueError(f"Both computers are called {name}: rename one (its computer name in the system "
                              "settings), then pair again.")
         return {"name": r["name"], "kind": "app", "address": address, "fingerprint": seen, "token": r["token"]}
+
+
+class SignIns:
+    """Sign-ins a paired computer may have too, so it can download from Garmin or send the plan to intervals.icu
+    itself while home is away. Given only by a computer that shares them ([sync] share_sign_ins, per computer); only
+    keys you paste in, which stay as they are (Strava's and Google's sign-ins renew themselves, and a renewal on one
+    computer voids the other's copy). They go inside the
+    pinned HTTPS connection, sealed once more (AES-GCM) with a key derived from the pair's token: only the two
+    computers know it (the one answering keeps just its hash), and each box is bound to its way (UP / DOWN) and file.
+    They land in the credentials folder, never in the athlete folder; the one saved later wins."""
+    NAMES = {"garmin_personal_api.json": "Garmin",              # garmin_api.KEY_FILE
+             "intervals_icu.json": "intervals.icu"}             # intervals_icu.IntervalsIcu.KEY_FILE
+    FILES = tuple(NAMES)
+    STALE = {"garmin_personal_api.json": ("garmin_personal_token.json",)}   # the access token of the key replaced
+    UP, DOWN = "up", "down"                                     # to the computer answering / from it
+
+    def __init__(self, folder: Path | None = None):
+        self.folder = folder
+
+    @classmethod
+    def named(cls, files) -> str:
+        """'Garmin and intervals.icu'"""
+        names = [cls.NAMES.get(f, f) for f in files]
+        return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+    def dir(self) -> Path:
+        """the credentials folder (the athlete's, when none was given: AthleteSwitch may change it)"""
+        return Path(self.folder or secrets_dir())
+
+    @staticmethod
+    def aead(token: str):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        if len(token) < 32:
+            raise ValueError("not a paired computer's token")
+        key = HKDF(hashes.SHA256(), 32, salt=b"goodpush-sign-ins", info=b"v1").derive(token.encode())
+        return AESGCM(key)
+
+    def sealed(self, token: str, way: str) -> dict:
+        """this computer's sign-ins, each in its own box: file -> {"nonce", "data"} (hex)"""
+        aead, out = self.aead(token), {}
+        for name in self.FILES:
+            p = self.dir() / name
+            if p.is_file():
+                nonce = os.urandom(12)
+                out[name] = {"nonce": nonce.hex(),
+                             "data": aead.encrypt(nonce, p.read_bytes(), f"{way}|{name}".encode()).hex()}
+        return out
+
+    def take(self, sealed: dict, token: str, way: str) -> list[str]:
+        """keep the ones saved later than this computer's (or that it lacks): the files taken. A box that doesn't
+        open (another token, the other way, changed on the way): ValueError, nothing of it kept."""
+        from cryptography.exceptions import InvalidTag
+        aead, taken = self.aead(token), []
+        for name, box in (sealed or {}).items():
+            if name not in self.FILES:
+                continue
+            try:
+                new = json.loads(aead.decrypt(bytes.fromhex(box["nonce"]), bytes.fromhex(box["data"]),
+                                              f"{way}|{name}".encode()))
+            except (InvalidTag, KeyError, TypeError, ValueError) as e:
+                raise ValueError(f"a sign-in that doesn't open ({name}): not taken") from e
+            p = self.dir() / name
+            old = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+            if not new.get("key") or new.get("key") == old.get("key") or                     (old.get("key") and str(new.get("saved") or "") <= str(old.get("saved") or "")):
+                continue
+            self.write(p, json.dumps(new, indent=1))
+            for stale in self.STALE.get(name, ()):
+                (self.dir() / stale).unlink(missing_ok=True)
+            taken.append(name)
+        return taken
+
+    @staticmethod
+    def write(p: Path, text: str) -> None:
+        """only this user may read it (like write_secret); whole or not at all"""
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".peer-tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, p)
 
 
 @dataclass
