@@ -97,7 +97,7 @@ class DosePlan:
         p = model.spec.unpack(jnp.asarray(z))
         none = np.zeros(max(self.W - 1, 0))
         self.problem = dict(
-            power_w=model.power_w, dynamics=model.dynamics(p), s_f=jnp.exp(p["log_s_f"][0]),
+            power_w=model.power_w, dynamics=model.ahead_dynamics(p, model.arrays), s_f=jnp.exp(p["log_s_f"][0]),
             carry=model.simulate(jnp.asarray(z))[2],       # today's state: once, not per evaluation
             fixed=jnp.asarray(fixed), key=jnp.asarray(key), share=jnp.asarray(pad(easy_share, D)),
             week=jnp.asarray(week), easy=jnp.asarray(easy_hist_per_h, float),
@@ -252,7 +252,7 @@ class MixPlan:
     def draw_inputs(z, layout, a) -> dict:
         """what a forecast with parameters z needs: its dynamics, the cost of fatigue on the day, today's state."""
         p = ParamSpec.split(layout, z)
-        return dict(dyn=PhysioModel.dynamics(p), s_f=jnp.exp(p["log_s_f"][0]),
+        return dict(dyn=PhysioModel.ahead_dynamics(p, a), s_f=jnp.exp(p["log_s_f"][0]),
                     carry=PhysioModel.simulate_of(z, layout, a)[2])
 
     @staticmethod

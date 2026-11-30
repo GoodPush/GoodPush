@@ -36,9 +36,26 @@ and check every page in light and dark at laptop and phone widths.
   page and on cards in both themes. Check a new one before adding it.
 * **No preflight**: Tailwind's reset isn't loaded, so the browser's base styles (paragraph margins, list bullets)
   stay as the pages expect.
-* **daisyUI components the app doesn't take**: `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab`,
-  `modal` are excluded because the app has its own classes with those names. `.btn` is daisyUI's button; the app's
-  `.btn.primary`, `.btn.sm`, `.btn.danger`, `.btn.ghost`, `.btn.circle` set its variables.
+* **The cascade**, lowest first: daisyUI's components, then the app's own CSS (`@layer utilities.app`, everything
+  after the theme blocks), then Tailwind's utility classes. So a utility in the markup (`mt-0`, `text-muted`,
+  `md:grid-cols-2`) wins over the app's CSS, and the app's CSS still restyles daisyUI's (`.btn`).
+* **daisyUI: only what `include:` names**: the base the themes need (`properties`, `rootcolor`, `scrollbar`, `svg`),
+  the `radius` utilities and the components the app uses (`button`). A page that takes up another component adds it
+  to the list. `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and `modal` can't be added while the app
+  has its own classes with those names. `.btn` is daisyUI's button; the app's `.btn.primary`, `.btn.sm`,
+  `.btn.danger`, `.btn.ghost`, `.btn.circle` set its variables.
+* **Tokens** (`@theme`): the utilities have the app's values and no others.
+  * Breakpoints `sm` 441 px, `md` 761 px (the top bar's tabs; narrower is the phone's bottom bar), `lg` 1001 px.
+  * Text `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-md` 14, `text-base` 15, `text-lg` 17, `text-xl` 20,
+    `text-2xl` 24 px.
+  * Colours: the theme blocks' names (`text-ink`, `text-ink2`, `text-muted`, `bg-surface`, `bg-surface2`,
+    `border-line`, `border-grid`, `text-good`, `bg-warn-bg` ...), so utilities follow light and dark. Tailwind's own
+    palette (`red-500` ...) is switched off.
+  * Corners: daisyUI's `rounded-box` (cards), `rounded-field` (inputs, buttons), `rounded-selector`, and
+    `rounded-full`. Shadows: `shadow-pop` (menus, popups), `shadow-modal` (dialogs).
 * **Focus**: one `:focus-visible` ring (2 px, `--accent`) for everything keyboard-reachable. Don't remove outlines.
 * The rest of `app.css` is the app's own component CSS (cards, tiles, calendar, charts...), written with the theme
-  variables. New UI can use Tailwind utilities and daisyUI classes directly in the markup.
+  variables. It is being moved to Tailwind utilities and daisyUI components one page at a time: spacing and layout
+  go in the markup as utilities, not as `style="margin..."` (`tests/test_app_static.py` counts those, and the count
+  only goes down), and a page's own CSS goes once its markup no longer uses it. Inline styles stay for values the
+  code works out (a bar's width, a series colour).

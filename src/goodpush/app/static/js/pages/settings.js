@@ -26,7 +26,7 @@ const SECTION_NOTE = {
 const PEERS_TIP = "Pair your computers once; goodpush keeps rides, health data, plan and settings the same.\n" +
   "• Changes on both survive; the same thing changed on both: home wins\n" +
   "• Your own network only, encrypted, paired with a code\n" +
-  "• Your Garmin key and other sign-ins never travel";
+  "• Sign-ins stay on each computer, unless you share the Garmin / intervals.icu keys (encrypted)";
 
 class SettingsPage extends Page {
   html() {
@@ -155,6 +155,10 @@ class SettingsPage extends Page {
       Let the computers paired with this one sync with it</label>
       <p class="small muted" style="margin:4px 0 0">${P.listening ? `Listening on ${esc((P.addresses || [])[0] || "")} – your home network and Tailscale only, never the open internet.`
           : "Not listening: the paired computers can't reach this one."}</p>` : ""}
+    ${rows && LOCAL ? `<label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="peershare" ${P.share_sign_ins ? "checked" : ""}>
+      Give the paired computers this computer's Garmin and intervals.icu keys</label>
+      <p class="small muted" style="margin:4px 0 0">Then they can download from Garmin and send the plan to intervals.icu themselves while the home computer is off.
+        Handed over encrypted at each sync, kept with their other sign-ins, never in your synced folder. This computer only.</p>` : ""}
     ${LOCAL ? `<div class="grid g2" style="margin-top:14px">
       <div><h3>Pair a computer with this one</h3>
         <p class="small muted" style="margin:0 0 8px">Best on the computer that's on most: the others sync with it.</p>
@@ -444,6 +448,8 @@ class SettingsPage extends Page {
     });
     $("#peerserve")?.addEventListener("change", (e) => api.saveOnly({action: "peer_serve", on: e.target.checked},
       e.target.checked ? "Paired computers can sync with this one" : "Not listening for other computers any more"));
+    $("#peershare")?.addEventListener("change", (e) => api.saveOnly({action: "peer_share", on: e.target.checked},
+      e.target.checked ? "The paired computers get the keys at the next sync" : "The keys aren't given to other computers any more"));
     $("#peerpair")?.addEventListener("click", () => api.saveOnly({action: "peer_pair"}, "Enter the code on the other computer"));
     $("#peerjoin")?.addEventListener("click", async () => {
       const b = $("#peerjoin"); b.disabled = true; b.textContent = "Allow it on the other computer…";

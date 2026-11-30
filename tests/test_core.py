@@ -1460,12 +1460,13 @@ def test_toml_date_keys(tmp_path: Path):
 
 
 
-def post_settings(url: str, values: dict) -> dict:
-    """POST a Settings > Plan save to a running app; its JSON answer (or error)."""
+def post_settings(url: str, values: dict, section: str = "plan") -> dict:
+    """POST a Settings save (Settings > Plan unless `section`) to a running app; its JSON answer (or error)."""
     import json
     import urllib.error
     import urllib.request
-    req = urllib.request.Request(url, json.dumps({"action": "settings", "values": values}).encode(),
+    req = urllib.request.Request(url, json.dumps({"action": "settings", "section": section,
+                                                 "values": values}).encode(),
                                  {"Content-Type": "application/json", "X-GoodPush": "1"})
     try:
         with urllib.request.urlopen(req) as r:
@@ -1490,6 +1491,36 @@ def test_app_plan_settings_intensity_and_load(tmp_path: Path):
         post_settings(url, {"intensity": "polarized", "load_model": "physio"})
         plan = tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["plan"]
         assert (plan["intensity"], plan["load_model"]) == ("polarized", "physio")
+    finally:
+        srv.shutdown()
+
+
+def test_app_physio_start_change_reanalyses(tmp_path: Path, monkeypatch):
+    """[physio] start: a changed model start re-analyses (refits the model); the rest of the section saves only."""
+    import threading
+    import time
+    import tomllib
+    from http.server import ThreadingHTTPServer
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    ran = []
+    monkeypatch.setattr(server, "_reanalyse", lambda proj, log: ran.append(proj.cfg["physio"]["start"]))
+    init_project(tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(load_project(tmp_path), "k" * 20, lan=False))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/action"
+    try:
+        assert "error" in post_settings(url, {"start": "someday"}, "physio")
+        post_settings(url, {"ranges_every_days": 5, "start": ""}, "physio")        # start as it was: saved only
+        time.sleep(0.3)
+        assert ran == []
+        post_settings(url, {"ranges_every_days": 5, "start": "2020-01-01"}, "physio")
+        for _ in range(50):
+            if ran:
+                break
+            time.sleep(0.05)
+        assert ran == ["2020-01-01"]
+        assert tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["physio"]["start"] == "2020-01-01"
     finally:
         srv.shutdown()
 
@@ -1799,11 +1830,14 @@ def test_interval_recovery_share():
     assert "hrr_share" not in r.summary()["intervals"][0]
 
 
-def fit_with_file_id(kind: int, created_unix: int) -> bytes:
-    """a minimal FIT file: just its file_id (type, time_created)."""
+def fit_with_file_id(kind: int, created_unix: int, first_record_unix: int | None = None) -> bytes:
+    """a minimal FIT file: its file_id (type, time_created) and, if given, one record (its timestamp)."""
     from goodpush.io import fit
     recs = bytes([0x40, 0, 0]) + struct.pack("<HB", 0, 2) + bytes([0, 1, 0x00, 4, 4, 0x86])
     recs += bytes([0x00, kind]) + struct.pack("<I", created_unix - fit.FIT_EPOCH_OFFSET)
+    if first_record_unix is not None:
+        recs += bytes([0x41, 0, 0]) + struct.pack("<HB", 20, 1) + bytes([253, 4, 0x86])
+        recs += bytes([0x01]) + struct.pack("<I", first_record_unix - fit.FIT_EPOCH_OFFSET)
     return struct.pack("<BBHI4sH", 14, 0x20, 2100, len(recs), b".FIT", 0) + recs + b"\x00\x00"
 
 
@@ -1821,14 +1855,19 @@ def test_garmin_export_activities_matched_to_their_files(tmp_path):
     acts = [{"activityId": 11, "name": "Hill repeats", "activityType": "cycling", "startTimeGmt": t0 * 1000.0,
              "duration": 3_600_000.0, "elapsedDuration": 3_700_000.0, "distance": 3_000_000.0, "avgPower": 210.0},
             {"activityId": 12, "name": "Zwift", "activityType": "virtual_ride", "startTimeGmt": (t0 + 86400) * 1000.0,
-             "duration": 1_800_000.0}]
+             "duration": 1_800_000.0},
+            {"activityId": 13, "name": "Zwift - Race", "activityType": "virtual_ride",
+             "startTimeGmt": (t0 + 2 * 86400) * 1000.0, "duration": 2_400_000.0}]
     (fit_dir / "me_0_summarizedActivities.json").write_text(_json.dumps([{"summarizedActivitiesExport": acts}]))
     with zipfile.ZipFile(up / "UploadedFiles_0-_Part1.zip", "w") as z:
         z.writestr("me_1.fit", fit_with_file_id(4, t0 + 2))                  # the ride's file, created 2 s in
         z.writestr("me_2.fit", fit_with_file_id(32, t0 + 3))                 # a monitoring file: not an activity
-    assert G.import_export_activities(g, progress=lambda *a: None) == 2
+        # a Zwift event: the file is created on joining, 20 min before the start; its records begin at the start
+        z.writestr("me_3.fit", fit_with_file_id(4, t0 + 2 * 86400 - 1200, t0 + 2 * 86400 + 1))
+    assert G.import_export_activities(g, progress=lambda *a: None) == 3
     t = pd.read_csv(g / "activities" / "activities_garmin.csv", dtype=str, keep_default_na=False).set_index("id")
     assert t.loc["garmin_11", "filename"] == "garmin_11.fit" and t.loc["garmin_12", "filename"] == ""
+    assert t.loc["garmin_13", "filename"] == "garmin_13.fit"
     assert float(t.loc["garmin_11", "elapsed_s"]) == 3700 and float(t.loc["garmin_11", "distance_m"]) == 30000   # ms, cm
     assert t.loc["garmin_11", "type"] == "Ride" and t.loc["garmin_11", "start_utc"].startswith("2025-10-09")
     assert G.import_export_activities(g, progress=lambda *a: None) == 0      # again: nothing to do
@@ -1890,6 +1929,14 @@ def test_settings_checks_and_tables(tmp_path: Path):
         clean_settings("athlete", {"weight_kg": 12})
     assert clean_settings("athlete", {"weight_kg": 0, "max_hr": "185"}) == {"weight_kg": 0, "max_hr": 185}
     assert clean_settings("plan", {"availability": []}) == {"availability": []}
+    with pytest.raises(ValueError, match="a date like"):
+        clean_settings("physio", {"start": "2020-13-01"})
+    assert clean_settings("physio", {"start": " 2020-01-01 "}) == {"start": "2020-01-01"}
+    assert clean_settings("physio", {"start": ""}) == {"start": ""}
+    # a valid swapped date (2015-09-06 meant as 9 June) can't be caught: the hint and the template say the order
+    from goodpush.config import SETTINGS, template_text
+    start = next(f for f in SETTINGS["physio"]["fields"] if f["key"] == "start")
+    assert "year-month-day" in start["help"] and "year-month-day" in template_text()
     _save_settings(proj, "ftp", clean_settings("ftp", {"mode": "manual", "history": "2026-10-22 250\n2026-01-05=240"}))
     _save_settings(proj, "ftp", clean_settings("ftp", {"history": "2026-10-22 238"}))        # 2026-01-05 removed
     _save_settings(proj, "load", clean_settings("load", {"default_tss_per_hour": {"ride": 50, "run": 55}}))

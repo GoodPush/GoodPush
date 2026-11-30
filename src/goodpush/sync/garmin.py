@@ -572,8 +572,12 @@ def rebuild(garmin_dir: str | Path) -> None:
 
 
 # --- Garmin account export (`goodpush import`): the activities ------------------------------
-EXPORT_INDEX = "export_activity_files.json"   # activities/: the activity FIT files found in the export's zips
-EXPORT_MATCH_S = 600                          # a FIT file's creation time vs its activity's start
+# activities/: the activity FIT files found in the export's zips. "_2": each file's first record too - a new name, so
+# an older install (on a paired computer: peer sync keeps both sides' entries) never reads entries of the other shape
+EXPORT_INDEX = "export_activity_files_2.json"
+EXPORT_MATCH_S = 600                          # a FIT file's start vs its activity's start: its first record, else its
+#                                               creation time (a Zwift event's file is created on joining, up to half an
+#                                               hour before the start - 2026-11-27: every race lost its file)
 # summarizedActivities field -> the API's activity-list field and the unit change (ms -> s, cm -> m)
 EXPORT_FIELDS = {"duration": ("duration", 1e-3), "elapsedDuration": ("elapsedDuration", 1e-3),
                  "movingDuration": ("movingDuration", 1e-3), "distance": ("distance", 1e-2),
@@ -605,8 +609,9 @@ def export_summaries(garmin_dir: str | Path) -> list[dict]:
 
 
 def export_activity_files(garmin_dir: str | Path) -> pd.DataFrame:
-    """the activity FIT files (file_id type 4) in the export's UploadedFiles*.zip: zip, member, created
-    (unix s). Each zip is read once (only each file's first message) and remembered in EXPORT_INDEX."""
+    """the activity FIT files (file_id type 4) in the export's UploadedFiles*.zip: zip, member, created and
+    first (its first record; 0 without one), unix s. Each zip is read once (each file up to its first record) and
+    remembered in EXPORT_INDEX."""
     import zipfile
     from ..io.fit import FIT_EPOCH_OFFSET, iter_messages
     garmin_dir = Path(garmin_dir)
@@ -625,23 +630,26 @@ def export_activity_files(garmin_dir: str | Path) -> pd.DataFrame:
                     if not n.lower().endswith(".fit"):
                         continue
                     try:
-                        fid = next((m for _, m in iter_messages(z.read(n), (0,))), {})
+                        msgs = iter_messages(z.read(n), (0, 20))
+                        fid = next((m for g, m in msgs if g == 0), {})
+                        if not (fid.get(0) == 4 and fid.get(4)):
+                            continue
+                        first = next((m[253] for g, m in msgs if g == 20 and m.get(253)), None)
                     except Exception:  # noqa: BLE001 - a broken file is skipped
                         continue
-                    if fid.get(0) == 4 and fid.get(4):
-                        files.append([n, int(fid[4]) + FIT_EPOCH_OFFSET])
+                    files.append([n, int(fid[4]) + FIT_EPOCH_OFFSET, int(first) + FIT_EPOCH_OFFSET if first else 0])
             cache[zp.name] = {"key": key, "files": files}
             changed = True
-        rows += [(str(zp), n, t) for n, t in cache[zp.name]["files"]]
+        rows += [(str(zp), n, t, f) for n, t, f in cache[zp.name]["files"]]
     if changed:
         idx.parent.mkdir(parents=True, exist_ok=True)
         idx.write_text(json.dumps(cache))
-    return pd.DataFrame(rows, columns=["zip", "member", "created"])
+    return pd.DataFrame(rows, columns=["zip", "member", "created", "first"])
 
 
 def import_export_activities(garmin_dir: str | Path, progress=print) -> int:
     """the activities of a Garmin account export, stored like the API's (import_activities): each summary
-    with its FIT file (the one created within EXPORT_MATCH_S of its start), or without one. Activities
+    with its FIT file (the one starting within EXPORT_MATCH_S of it), or without one. Activities
     already stored with a file are skipped, so it is cheap to run on every update. Returns how many were
     added."""
     import zipfile
@@ -656,11 +664,13 @@ def import_export_activities(garmin_dir: str | Path, progress=print) -> int:
     todo = [a for a in summ if f"garmin_{a['activityId']}" not in with_file]
     if not todo:
         return 0
-    files = export_activity_files(garmin_dir).sort_values("created").reset_index(drop=True)
+    files = export_activity_files(garmin_dir)
+    files = files.assign(begins=files["first"].where(files["first"] > 0, files["created"])).sort_values("begins") \
+        .reset_index(drop=True)
     start = pd.to_datetime([a["startTimeGMT"] for a in todo]).as_unit("s").asi8
     match = np.full(len(todo), -1)
     if len(files):
-        c = files["created"].to_numpy()
+        c = files["begins"].to_numpy()
         i = np.clip(np.searchsorted(c, start), 1, max(len(c) - 1, 1))
         j = np.where(np.abs(c[i - 1] - start) <= np.abs(c[np.minimum(i, len(c) - 1)] - start), i - 1, np.minimum(i, len(c) - 1))
         d = np.abs(c[j] - start)

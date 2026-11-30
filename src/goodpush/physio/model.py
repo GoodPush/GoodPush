@@ -19,7 +19,10 @@ Each day:
 * dose -> an adaptation pool per state (gain matrix: which domain trains which state); the pool turns
   into capacity at rate rho * exp(-gamma F): you get stronger while recovering, slower while tired - the
   cost of fatigue is learned, not a set limit;
-* capacity decays toward a detrained floor with its own time constant (TRAINED states only);
+* capacity decays toward a detrained floor with its own time constant (TRAINED states only). The floor drifts
+  slowly (v18): a random walk with a step a quarter (DRIFT_WEEKS, DRIFT_SD), centred on the data's days - age, health
+  and life change what you keep over the years, which training doesn't explain and the weekly noise can't hold (its
+  changes decay back to the floor within the time constant). Forecasts keep the floor where it is now;
 * Pmax and durability are slowly drifting levels (process noise only, no gains, no detraining): the
   data (no all-out sprints or long all-out efforts) can't say how they respond to training - with
   gains, those chains didn't mix (R-hat 2, 2026-10-25). Their floor / tau entries are then prior only;
@@ -73,7 +76,7 @@ from jax.scipy.stats import gamma, norm
 from .curve import PowerCurve
 
 STATES = ("map", "f_e", "f_t", "pmax", "durability")
-VERSION = 17        # bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared
+VERSION = 18        # bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared
 #                      noise, one deficit shape, f_E's z1 / z2 effect shared; 4: noise per state again; 5: the
 #                      heart-rate curve instead of HR readings scaled to threshold; 6: a reservoir rate per trained
 #                      state; 7: LT1 trained by endurance hours alone, the deficit by its mean, HR fatigue centred;
@@ -86,7 +89,7 @@ VERSION = 17        # bumped when a state's meaning or the parameters change (2:
 #                      unexplained change spread over its days; 14: LT1 share's detraining time constant prior narrower;
 #                      15: z3 = severe by heart rate where there is heart rate; 16: the LT1-MAP band split by power and
 #                      heart-rate evidence together, metrics.severe_hr; 17: a ride best may be a bad reading,
-#                      BAD_READING_SHARE): a stored fit is refitted
+#                      BAD_READING_SHARE; 18: the detrained floors drift slowly, DRIFT_SD): a stored fit is refitted
 # without a level of the rider's own (PhysioData.level_w): the start of MAP and Pmax (W) a trained rider's; and the
 # detrained floors as shares of the start, whoever the rider
 GENERIC_LEVEL_W = (290.0, 900.0)
@@ -138,6 +141,17 @@ NOISE_SD = np.array([0.005, 0.015, 0.015, 0.01, 0.015])   # weekly unexplained c
 # against 12.2 %, LT1's level partly in its readings' bias. A quarter forecast a little better still, but a tenth
 # (or none) broke: LT1's level went into the bias (2.5-2.7 prior sds), near-max days 4.5 % against 4.0 %
 NOISE_WEEKS = 1                                       # weekly (4 weekly: Pmax drifts to its limit, 2026-10-25)
+# the trained states' detrained floors drift slowly (v18): a random walk with one step every DRIFT_WEEKS weeks, step sd
+# DRIFT_SD (log MAP: 2 % a quarter, ~4 % a year; the shares' logits 0.03), centred on the data's days (the floor is the
+# average level: without that, floor and drift slid along a ridge). What training doesn't change over the years - age
+# (Tanaka & Seals 2008: ~0.5-1 % a year from the mid-30s, faster after 60), health, life - has a place of its own:
+# with only the weekly noise, whose changes decay back to a fixed floor within tau, a rider's 5-year decline or
+# hump made the fit run the detraining time constants to ~2.5 years (6 x the prior, +4 sd) and the training effects
+# to nearly nothing - CP and MAP "0 % from training" with their 12-week changes following training r 0.9 once the
+# floor could drift (2026-11-28). 1 % a quarter was too tight for that rider (time constants still ~2 years); 3 %
+# began to take the 12-week changes too. A synthetic rider without drift keeps 97 % from training with it
+DRIFT_WEEKS = 13
+DRIFT_SD = np.array([0.02, 0.03, 0.03])                   # MAP, LT1 share, CP share (the TRAINED states, in order)
 MIN_READING_SD = 0.01
 HR_KNOTS = np.array([0.70, 0.80, 0.90, 1.00])     # heart rate / LTHR where the heart-rate curve g has its values
 HR_LOG_2PI = float(np.log(2.0 * np.pi))
@@ -246,6 +260,11 @@ class PhysioData:
     def n_periods(self) -> int:
         """process-noise periods (NOISE_WEEKS weeks each) these days span."""
         return int(self.week.max()) // NOISE_WEEKS - int(self.week.min()) // NOISE_WEEKS + 1 if len(self.week) else 0
+
+    @property
+    def n_drifts(self) -> int:
+        """floor-drift steps (DRIFT_WEEKS weeks each) these days span: one per period of noise periods."""
+        return (self.n_periods - 1) // (DRIFT_WEEKS // NOISE_WEEKS) + 1 if len(self.week) else 1
 
     @property
     def first_period(self) -> int:
@@ -402,6 +421,8 @@ class PhysioModel:
                  hist_h=pad(f(data.hist_h, float), nd), long_h=pad(f(data.long_h, float), nd),
                  live=pad(np.ones(T, bool), nd),
                  noise_size=pad(noise_size, nd)[:, None], period=pad(period, nd, period[-1] if T else 0),
+                 drift_step=pad(period // (DRIFT_WEEKS // NOISE_WEEKS), nd,
+                                period[-1] // (DRIFT_WEEKS // NOISE_WEEKS) if T else 0),
                  effort_day=pad(f(data.effort_day, int), ne), effort_s=pad(f(data.effort_s, float), ne, MAP_S),
                  effort_w=pad(f(data.effort_w, float), ne, 1.0), effort_kind=pad(f(data.effort_kind, int), ne),
                  effort_t=pad(f(effort_t, int), ne), effort_x=pad(f(duration_x, float)[f(effort_t, int)], ne),
@@ -445,6 +466,9 @@ class PhysioModel:
             # time constant slid along a ridge (R-hat 1.17, 27 divergences, 2026-10-25)
             Block("log_effect", lg(g0) + lg(a([60.0, 60, 60, 90, 90]))[EFFECT_STATE], EFFECT_SD),
             Block("eta", np.zeros((data.n_periods, 5)), np.ones((data.n_periods, 5))),
+            # the floors' slow drift: standardised steps of the random walk (DRIFT_SD; the first one unused, the walk
+            # starts at 0 and is centred)
+            Block("eta_drift", np.zeros((data.n_drifts, 3)), np.ones((data.n_drifts, 3))),
             # reservoir turnover per trained state (MAP, LT1 / 1-h share, CP / MAP share), from physiology: central /
             # VO2 adaptations show in about 1-2 weeks, threshold in 2-3, the oxidative (mitochondria, fat use) in 4-6;
             # median 10 / 35 / 17 days, 90 % about half to twice that. One shared rate fitted to ~1 day: the HR
@@ -542,9 +566,29 @@ class PhysioModel:
         return {k: p[k] for k in DYNAMICS}
 
     @staticmethod
+    def drift(p, a) -> jnp.ndarray:
+        """the floors' slow drift s (days, 5) on each padded day: the random walk of eta_drift (DRIFT_SD a step, 0 at
+        the start), centred on the data's days (`live`); 0 for the untrained states."""
+        walk = jnp.cumsum((jnp.asarray(p["eta_drift"]) * DRIFT_SD).at[0].set(0.0), axis=0)
+        s = walk[a["drift_step"]]
+        live = a["live"][:, None]
+        s = s - jnp.sum(jnp.where(live, s, 0.0), axis=0) / jnp.maximum(jnp.sum(live), 1)
+        return jnp.concatenate([s, jnp.zeros((s.shape[0], len(STATES) - s.shape[1]))], axis=1)
+
+    @staticmethod
     def noise(p, a) -> jnp.ndarray:
-        """each day's process noise: its share of the period's change, x the day's scale (PhysioData.noise_scale)."""
-        return a["noise_size"] * NOISE_SD * np.sqrt(NOISE_WEEKS) * p["eta"][a["period"]]
+        """each day's process noise: its share of the period's change, x the day's scale (PhysioData.noise_scale);
+        plus the floors' drift s as the daily input k s (k = 1 / tau): x' = ... - k (x - floor - s)."""
+        weekly = a["noise_size"] * NOISE_SD * np.sqrt(NOISE_WEEKS) * p["eta"][a["period"]]
+        return weekly + TRAINED * jnp.exp(-p["log_tau"]) * PhysioModel.drift(p, a)
+
+    @staticmethod
+    def ahead_dynamics(p, a) -> dict:
+        """`dynamics` for days after the data: the floors where the drift left them on the last data day (a random
+        walk's expectation), so a forecast doesn't return to the average floor. Without weekly noise, as before."""
+        last = jnp.maximum(jnp.sum(a["live"]) - 1, 0)
+        d = PhysioModel.dynamics(p)
+        return d | {"floor": d["floor"] + PhysioModel.drift(p, a)[last]}
 
     @staticmethod
     def simulate_of(z, layout, a, carry0=None, live=None):
@@ -574,8 +618,8 @@ class PhysioModel:
         end = self.simulate(z)[2] if carry is None else carry
         n = len(long_h)
         hr = None if hr_hist_h is None else jnp.asarray(hr_hist_h, float)
-        _, (X, F) = self.run(self.power_w, self.dynamics(p), jnp.asarray(hist_h, float), jnp.asarray(long_h, float),
-                             jnp.zeros((n, len(STATES))), end, None, hr)
+        _, (X, F) = self.run(self.power_w, self.ahead_dynamics(p, self.arrays), jnp.asarray(hist_h, float),
+                             jnp.asarray(long_h, float), jnp.zeros((n, len(STATES))), end, None, hr)
         return X, F
 
     def all_out(self, z, x, fat, t):

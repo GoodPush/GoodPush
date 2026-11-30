@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Overview - GoodPush 0.4.1</title>
+        <title>Overview - GoodPush 0.5.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.4.1</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.5.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -287,7 +287,7 @@ noisy, partial observations of it. Everything unknown (starting state, how train
 fatigue costs, how noisy each kind of observation is, and what the model can’t explain week to week) is one
 parameter vector with a prior, so fitting is a Bayesian inversion: the posterior over all of it given the data.
 The structure is an impulse-response model of training <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id17" title="E. W. Banister, T. W. Calvert, M. V. Savage, and T. Bach. A systems model of training for athletic performance. Australian Journal of Sports Medicine, 7:57–61, 1975.">Banister <em>et al.</em>, 1975</a>, <a class="reference internal" href="../references.html#id19" title="Thierry Busso. Variable dose-response relationship between exercise training and performance. Medicine and Science in Sports and Exercise, 35(7):1188–1195, 2003.">Busso, 2003</a>, <a class="reference internal" href="../references.html#id18" title="Thomas W. Calvert, Eric W. Banister, Margaret V. Savage, and Tim Bach. A systems model of the effects of training on physical performance. IEEE Transactions on Systems, Man, and Cybernetics, SMC-6(2):94–102, 1976. doi:10.1109/TSMC.1976.5409179.">Calvert <em>et al.</em>, 1976</a>]</span> written as a
-state-space model, as in fitness-fatigue models with Kalman-filter feedback <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id22" title="Dorothea Kolossa, Muhammad Asad Bin Azhar, Christian Rasche, and others. Performance estimation using the fitness-fatigue model with Kalman filter feedback. International Journal of Computer Science in Sport, 16(2):117–129, 2017. doi:10.1515/ijcss-2017-0010.">Kolossa <em>et al.</em>, 2017</a>]</span>; fusing several
+state-space model, as in fitness-fatigue models with Kalman-filter feedback <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id23" title="Dorothea Kolossa, Muhammad Asad Bin Azhar, Christian Rasche, and others. Performance estimation using the fitness-fatigue model with Kalman filter feedback. International Journal of Computer Science in Sport, 16(2):117–129, 2017. doi:10.1515/ijcss-2017-0010.">Kolossa <em>et al.</em>, 2017</a>]</span>; fusing several
 kinds of observation, each with its own bias, into one latent state is GoodPush’s own combination of these parts.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>training (daily power histograms)
      |  doses per intensity domain (domain edges from today's thresholds)
@@ -326,7 +326,7 @@ fatigue F  &lt;-- daily load (P / CP)^2 hours     |                  ride best p
 </tr>
 <tr class="row-even"><td><p><span class="math notranslate nohighlight">\(x_3\)</span></p></td>
 <td><p><span class="math notranslate nohighlight">\(\operatorname{logit} f_T\)</span>, <span class="math notranslate nohighlight">\(f_T = \mathrm{CP}/\mathrm{MAP}\)</span></p></td>
-<td><p>critical power <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../references.html#id28" title="Andrew M. Jones, Anni Vanhatalo, Mark Burnley, R. Hugh Morton, and David C. Poole. Critical power: implications for determination of VO2max and exercise tolerance. Medicine and Science in Sports and Exercise, 42(10):1876–1890, 2010. doi:10.1249/MSS.0b013e3181d9cf7f.">Jones <em>et al.</em>, 2010</a>, <a class="reference internal" href="../references.html#id27" title="H. Monod and J. Scherrer. The work capacity of a synergic muscular group. Ergonomics, 8(3):329–338, 1965. doi:10.1080/00140136508930810.">Monod and Scherrer, 1965</a>]</span> (the boundary between heavy and severe exercise; close to, but not the same as, LT2 / “FTP”) as a share of MAP</p></td>
+<td><p>critical power <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../references.html#id29" title="Andrew M. Jones, Anni Vanhatalo, Mark Burnley, R. Hugh Morton, and David C. Poole. Critical power: implications for determination of VO2max and exercise tolerance. Medicine and Science in Sports and Exercise, 42(10):1876–1890, 2010. doi:10.1249/MSS.0b013e3181d9cf7f.">Jones <em>et al.</em>, 2010</a>, <a class="reference internal" href="../references.html#id28" title="H. Monod and J. Scherrer. The work capacity of a synergic muscular group. Ergonomics, 8(3):329–338, 1965. doi:10.1080/00140136508930810.">Monod and Scherrer, 1965</a>]</span> (the boundary between heavy and severe exercise; close to, but not the same as, LT2 / “FTP”) as a share of MAP</p></td>
 </tr>
 <tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(x_4\)</span></p></td>
 <td><p><span class="math notranslate nohighlight">\(\log P_{max}\)</span></p></td>
@@ -360,7 +360,7 @@ long efforts, and LT1 can’t be above it. See <a class="reference internal" hre
 <section id="the-power-duration-curve">
 <h2>The power-duration curve<a class="headerlink" href="#the-power-duration-curve" title="Link to this heading">¶</a></h2>
 <p>The whole curve, from a few seconds to several hours, follows from the states through the omni-domain
-power-duration model (OmPD, <span class="bibtex-citation" id="id4">Puchowicz <em>et al.</em> [<a class="reference internal" href="../references.html#id31" title="Michael J. Puchowicz, Jonathan Baker, and David C. Clarke. Development and field validation of an omni-domain power-duration model. Journal of Sports Sciences, 38(7):801–813, 2020. doi:10.1080/02640414.2020.1735609.">2020</a>]</span>):</p>
+power-duration model (OmPD, <span class="bibtex-citation" id="id4">Puchowicz <em>et al.</em> [<a class="reference internal" href="../references.html#id32" title="Michael J. Puchowicz, Jonathan Baker, and David C. Clarke. Development and field validation of an omni-domain power-duration model. Journal of Sports Sciences, 38(7):801–813, 2020. doi:10.1080/02640414.2020.1735609.">2020</a>]</span>):</p>
 <div class="math-wrapper docutils container">
 <div class="math notranslate nohighlight">
 \[P(\Delta) = \frac{W'}{\Delta}\left(1 - e^{-\Delta\,(P_{max} - \mathrm{CP})/W'}\right) + \mathrm{CP}
@@ -463,7 +463,7 @@ or let the app keep it current (<code class="docutils literal notranslate"><span
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=11bb8181"></script>
+</div><script src="../_static/documentation_options.js?v=67b26ddf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

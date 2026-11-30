@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Fitting - GoodPush 0.4.1</title>
+        <title>Fitting - GoodPush 0.5.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.4.1</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.5.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -287,7 +287,7 @@ standard deviations (<a class="reference internal" href="priors.html"><span clas
 (<code class="xref py py-class docutils literal notranslate"><span class="pre">goodpush.physio.PhysioFit</span></code>).</p>
 <section id="posterior-mode">
 <h2>Posterior mode<a class="headerlink" href="#posterior-mode" title="Link to this heading">¶</a></h2>
-<p>L-BFGS-B <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id58" title="Richard H. Byrd, Peihuang Lu, Jorge Nocedal, and Ciyou Zhu. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing, 16(5):1190–1208, 1995. doi:10.1137/0916069.">Byrd <em>et al.</em>, 1995</a>]</span> on the negative log posterior with JAX gradients <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id56" title="James Bradbury, Roy Frostig, Peter Hawkins, Matthew James Johnson, Chris Leary, Dougal Maclaurin, George Necula, Adam Paszke, Jake VanderPlas, Skye Wanderman-Milne, and Qiao Zhang. JAX: composable transformations of Python+NumPy programs. https://github.com/jax-ml/jax, 2018.">Bradbury <em>et al.</em>, 2018</a>]</span>, from the last fit (warm start, new weeks at their
+<p>L-BFGS-B <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id59" title="Richard H. Byrd, Peihuang Lu, Jorge Nocedal, and Ciyou Zhu. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing, 16(5):1190–1208, 1995. doi:10.1137/0916069.">Byrd <em>et al.</em>, 1995</a>]</span> on the negative log posterior with JAX gradients <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id57" title="James Bradbury, Roy Frostig, Peter Hawkins, Matthew James Johnson, Chris Leary, Dougal Maclaurin, George Necula, Adam Paszke, Jake VanderPlas, Skye Wanderman-Milne, and Qiao Zhang. JAX: composable transformations of Python+NumPy programs. https://github.com/jax-ml/jax, 2018.">Bradbury <em>et al.</em>, 2018</a>]</span>, from the last fit (warm start, new weeks at their
 prior mean) or from the priors (<code class="docutils literal notranslate"><span class="pre">--fresh</span></code>). After a bad line search L-BFGS’s memory can mislead it, so it
 restarts (up to 5 times) while that still improves the posterior by more than 0.1. This is <code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">physio</span></code>,
 and what the plan uses.</p>
@@ -295,7 +295,7 @@ and what the plan uses.</p>
 <section id="uncertainty">
 <h2>Uncertainty<a class="headerlink" href="#uncertainty" title="Link to this heading">¶</a></h2>
 <ul class="simple">
-<li><p><strong>NUTS</strong> (<code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">physio</span> <span class="pre">--samples</span> <span class="pre">N</span> <span class="pre">--nuts</span></code>): NumPyro’s <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../references.html#id55" title="Du Phan, Neeraj Pradhan, and Martin Jankowiak. Composable effects for flexible and accelerated probabilistic programming in NumPyro. 2019. arXiv:1912.11554.">Phan <em>et al.</em>, 2019</a>]</span> No-U-Turn sampler <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../references.html#id54" title="Matthew D. Hoffman and Andrew Gelman. The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research, 15:1593–1623, 2014.">Hoffman and Gelman, 2014</a>]</span>, 4 chains in parallel (one CPU
+<li><p><strong>NUTS</strong> (<code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">physio</span> <span class="pre">--samples</span> <span class="pre">N</span> <span class="pre">--nuts</span></code>): NumPyro’s <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../references.html#id56" title="Du Phan, Neeraj Pradhan, and Martin Jankowiak. Composable effects for flexible and accelerated probabilistic programming in NumPyro. 2019. arXiv:1912.11554.">Phan <em>et al.</em>, 2019</a>]</span> No-U-Turn sampler <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../references.html#id55" title="Matthew D. Hoffman and Andrew Gelman. The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research, 15:1593–1623, 2014.">Hoffman and Gelman, 2014</a>]</span>, 4 chains in parallel (one CPU
 device each). Two changes of coordinates come first, each leaving the posterior the same (Jacobian-corrected). The
 training effects of a state are sampled as their log total at the rider’s average dose mix and the shares of its
 domains: the data fix what the usual mix does, not each domain alone. For MAP and CP / MAP that total is taken
@@ -320,10 +320,10 @@ from the draws alone is off by about <span class="math notranslate nohighlight">
 a variance more than 2x off are corrected, then each coordinate’s scale. A last block (100 steps) tunes only the
 step size; the draws use the chains’ median for every chain (a chain’s own tuned step only says where it was
 while tuning). Every block reports steps a draw, the share at the tree limit and the step size per chain, with a
-warning for a chain that sees another shape. Split R-hat <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../references.html#id60" title="Andrew Gelman and Donald B. Rubin. Inference from iterative simulation using multiple sequences. Statistical Science, 7(4):457–472, 1992. doi:10.1214/ss/1177011136.">Gelman and Rubin, 1992</a>]</span> and the smallest effective sample size are reported; the R-hat target of 1.01 is
-the one <span class="bibtex-citation" id="id6">Vehtari <em>et al.</em> [<a class="reference internal" href="../references.html#id61" title="Aki Vehtari, Andrew Gelman, Daniel Simpson, Bob Carpenter, and Paul-Christian Bürkner. Rank-normalization, folding, and localization: an improved R-hat for assessing convergence of MCMC. Bayesian Analysis, 16(2):667–718, 2021. doi:10.1214/20-BA1221.">2021</a>]</span> recommend. <code class="docutils literal notranslate"><span class="pre">N</span></code>
+warning for a chain that sees another shape. Split R-hat <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../references.html#id61" title="Andrew Gelman and Donald B. Rubin. Inference from iterative simulation using multiple sequences. Statistical Science, 7(4):457–472, 1992. doi:10.1214/ss/1177011136.">Gelman and Rubin, 1992</a>]</span> and the smallest effective sample size are reported; the R-hat target of 1.01 is
+the one <span class="bibtex-citation" id="id6">Vehtari <em>et al.</em> [<a class="reference internal" href="../references.html#id62" title="Aki Vehtari, Andrew Gelman, Daniel Simpson, Bob Carpenter, and Paul-Christian Bürkner. Rank-normalization, folding, and localization: an improved R-hat for assessing convergence of MCMC. Bayesian Analysis, 16(2):667–718, 2021. doi:10.1214/20-BA1221.">2021</a>]</span> recommend. <code class="docutils literal notranslate"><span class="pre">N</span></code>
 draws per chain, after <code class="docutils literal notranslate"><span class="pre">--warmup</span></code> steps (default 400).</p></li>
-<li><p><strong>Speed</strong> (<code class="xref py py-mod docutils literal notranslate"><span class="pre">goodpush.physio.numba_posterior</span></code>): the potential and its gradient are computed in numba <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id57" title="Siu Kwan Lam, Antoine Pitrou, and Stanley Seibert. Numba: a LLVM-based Python JIT compiler. In Proceedings of the Second Workshop on the LLVM Compiler Infrastructure in HPC, 1–6. 2015. doi:10.1145/2833157.2833162.">Lam <em>et al.</em>, 2015</a>]</span>, with a
+<li><p><strong>Speed</strong> (<code class="xref py py-mod docutils literal notranslate"><span class="pre">goodpush.physio.numba_posterior</span></code>): the potential and its gradient are computed in numba <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id58" title="Siu Kwan Lam, Antoine Pitrou, and Stanley Seibert. Numba: a LLVM-based Python JIT compiler. In Proceedings of the Second Workshop on the LLVM Compiler Infrastructure in HPC, 1–6. 2015. doi:10.1145/2833157.2833162.">Lam <em>et al.</em>, 2015</a>]</span>, with a
 hand-written backward (adjoint) pass over the days (W’ differentiated implicitly at its Newton solution). They
 equal the JAX model’s to ~1e-10 (tested); one evaluation takes ~7 ms instead of ~37 ms on one core for years of
 data, and the preconditioner’s Hessian (central differences of the exact gradient) ~35 s instead of ~4 min.
@@ -456,7 +456,7 @@ history before the last 28 days), so nothing is recomputed while the data are th
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=11bb8181"></script>
+</div><script src="../_static/documentation_options.js?v=67b26ddf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

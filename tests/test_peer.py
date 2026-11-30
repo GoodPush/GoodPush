@@ -698,3 +698,64 @@ def test_the_app_lets_a_page_that_went_away_go_quietly(tmp_path):
     h.client_address, h.close_connection = ("127.0.0.1", 1), False
     h._send(200, b"{}")                                   # no exception
     assert h.close_connection
+
+
+def test_a_sign_in_opens_only_for_its_pair_and_its_way(tmp_path):
+    from goodpush.sync.peer import SignIns
+    pc, mac = SignIns(tmp_path / "s_pc"), SignIns(tmp_path / "s_mac")
+    token, other = "t" * 43, "u" * 43
+    SignIns.write(tmp_path / "s_pc/garmin_personal_api.json", json.dumps({"key": "k" * 20, "saved": "2026-11-20T10:00"}))
+    box = pc.sealed(token, SignIns.UP)
+    assert "k" * 20 not in json.dumps(box)                                   # sealed
+    for bad in ((box, other, SignIns.UP), (box, token, SignIns.DOWN),       # another pair / the way back
+                ({n: {**b, "data": "00" + b["data"][2:]} for n, b in box.items()}, token, SignIns.UP)):   # changed
+        with pytest.raises(ValueError):
+            mac.take(*bad)
+    assert not (tmp_path / "s_mac/garmin_personal_api.json").exists()
+    (tmp_path / "s_mac").mkdir(exist_ok=True)
+    (tmp_path / "s_mac/garmin_personal_token.json").write_text("{}")
+    assert mac.take(box, token, SignIns.UP) == ["garmin_personal_api.json"]
+    assert json.loads((tmp_path / "s_mac/garmin_personal_api.json").read_text())["key"] == "k" * 20
+    assert not (tmp_path / "s_mac/garmin_personal_token.json").exists()     # the old key's access token
+    assert mac.take(box, token, SignIns.UP) == []                            # the same key: nothing to do
+    SignIns.write(tmp_path / "s_mac/garmin_personal_api.json", json.dumps({"key": "n" * 20, "saved": "2026-11-25T10:00"}))
+    assert mac.take(box, token, SignIns.UP) == []                            # its own is newer: kept
+    assert pc.take(mac.sealed(token, SignIns.DOWN), token, SignIns.DOWN) == ["garmin_personal_api.json"]
+    assert json.loads((tmp_path / "s_pc/garmin_personal_api.json").read_text())["key"] == "n" * 20
+
+
+def test_paired_apps_hand_over_the_garmin_sign_in_only_when_shared(tmp_path):
+    from goodpush.app.server import Data, PeerHub
+    from goodpush.config import init_project
+    from goodpush.sync.peer import SignIns
+    pc, mac = init_project(tmp_path / "pc"), init_project(tmp_path / "mac")
+    hub_pc = PeerHub(Data(pc), QuietJobs(), 0, tmp_path / "s_pc")
+    hub_mac = PeerHub(Data(mac), QuietJobs(), 0, tmp_path / "s_mac")
+    hub_mac.me = "dl-mac"                                # (both run on this test machine)
+    for h in (hub_pc, hub_mac):
+        h.server.host, h.server.port = "127.0.0.1", 0
+    hub_mac.server.start()
+    key, icu = {"key": "k" * 24, "saved": "2026-11-20T10:00"}, {"key": "i" * 24, "saved": "2026-11-21T10:00"}
+    SignIns.write(tmp_path / "s_pc/garmin_personal_api.json", json.dumps(key))
+    SignIns.write(tmp_path / "s_pc/intervals_icu.json", json.dumps(icu))
+    try:
+        st = hub_pc.pair()
+        answer_when_asked(hub_pc.server.pairing, True)
+        name = hub_mac.join(f"127.0.0.1:{hub_pc.server.port}", st["code"])
+        log = []
+        hub_mac.sync(name, log.append)
+        assert not list((tmp_path / "s_mac").glob("garmin_personal_api.json")) +             list((tmp_path / "s_mac").glob("intervals_icu.json"))            # not shared: stay at home
+        hub_pc.set_share(True)
+        assert hub_pc.status()["share_sign_ins"] and not hub_mac.shares()
+        hub_mac.sync(name, log.append)
+        assert json.loads((tmp_path / "s_mac/garmin_personal_api.json").read_text()) == key
+        assert json.loads((tmp_path / "s_mac/intervals_icu.json").read_text()) == icu
+        assert any("Got the Garmin and intervals.icu keys" in x for x in log)
+        assert not any(n in str(p) for p in (*pc.root.rglob("*"), *mac.root.rglob("*"))
+                       for n in ("garmin_personal", "intervals_icu"))
+        from goodpush.sync import garmin_api
+        from goodpush.sync.intervals_icu import IntervalsIcu
+        assert set(SignIns.FILES) == {garmin_api.KEY_FILE, IntervalsIcu.KEY_FILE}    # the files they're kept in
+    finally:
+        hub_pc.server.stop()
+        hub_mac.server.stop()
