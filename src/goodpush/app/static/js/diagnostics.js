@@ -22,25 +22,25 @@ class DiagnosticsCard {
 
   inner() {
     const D = this.data;
-    if (!D) return `<p class="small muted" style="margin:0">${this.loading ? "Loading…" : "Open this section to see the details."}</p>`;
+    if (!D) return `<p class="small muted m-0">${this.loading ? "Loading…" : "Open this section to see the details."}</p>`;
     return `
-    <div class="row" style="margin-bottom:12px">
+    <div class="row mb-3">
       <button class="btn sm" id="diagcopy" type="button">Copy for a bug report</button>
       <button class="btn sm" id="diagreload" type="button">Refresh</button>
       <span class="small muted">As of ${esc(D.made || "")}</span></div>
-    <p class="small muted" style="margin:0 0 14px">The copy leaves out your folders, names and sign-ins, so it can go in a
+    <p class="small muted mt-0 mb-3.5">The copy leaves out your folders, names and sign-ins, so it can go in a
       public bug report. Folders and logs below stay on this computer.</p>
     <div class="diaggrid">${D.groups.map((g) => this.group(g)).join("")}</div>
-    <h3 style="margin:20px 0 6px">Logs</h3>
+    <h3 class="mt-5 mb-1.5">Logs</h3>
     ${this.logPicker()}
     <pre class="log tall" id="diaglogtext" tabindex="0" aria-label="Log text">${esc(this.logText())}</pre>
-    <p class="small muted" style="margin:6px 0 0">Logs can hold your folders and the names of your rides: check one before you
+    <p class="small muted mt-1.5 mb-0">Logs can hold your folders and the names of your rides: check one before you
       post it anywhere public.</p>`;
   }
 
   group(g) {
     if (g.id === "packages")                    // versions only: one line
-      return `<div class="wide"><h3>${esc(g.title)}</h3><p class="small" style="margin:0">${g.facts.map((f) =>
+      return `<div class="wide"><h3>${esc(g.title)}</h3><p class="small m-0">${g.facts.map((f) =>
         `${esc(f.label)} <span class="muted">${esc(f.value)}</span>`).join(" · ")}</p></div>`;
     const rows = g.facts.map((f) => `<tr><td>${esc(f.label)}</td><td>${f.folder ? this.folder(f) : esc(f.value)}</td></tr>`).join("");
     return `<div${g.id === "folders" ? ' class="wide"' : ""}><h3>${esc(g.title)}</h3><div class="tw"><table><tbody>${rows}</tbody></table></div></div>`;
@@ -52,7 +52,7 @@ class DiagnosticsCard {
 
   logPicker() {
     const logs = this.data?.logs || [];
-    if (!logs.length) return `<p class="small muted" style="margin:0">No logs yet.</p>`;
+    if (!logs.length) return `<p class="small muted m-0">No logs yet.</p>`;
     const kb = (n) => n < 1024 ? `${n} bytes` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
     const opt = (l) => {
       const v = `${l.where}|${l.name}`;

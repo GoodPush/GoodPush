@@ -34,8 +34,10 @@ class AppLog:
     """the app's own output (a job's start and end, what failed and its traceback) also into app.log in this
     computer's folder, not the athlete's: it covers every athlete the app showed. The installed app has no terminal,
     so without it that output was lost. Each line gets its time; the log of the run before is kept
-    (app.previous.log), and a log past MAX_BYTES starts again. Only the entry points start it (launcher.main,
-    `goodpush app`), never a test or a library import."""
+    (app.previous.log), and a log past MAX_BYTES starts again from the top, in place (no rename: on Windows a file
+    another program has open can't be renamed, and the run before stays kept). Writing it never fails a print: when
+    the file can't be written, the output goes on to the terminal only. Only the entry points start it
+    (launcher.main, `goodpush app`), never a test or a library import."""
     NAME = "app.log"
     PREVIOUS = "app.previous.log"
     MAX_BYTES = 5_000_000
@@ -84,10 +86,24 @@ class AppLog:
                     part = stamp + part
                 out.append(part)
                 cls.at_line_start = i < len(parts) - 1 or (not part and cls.at_line_start)
-            cls.file.write("\n".join(out))
-            if cls.file.tell() > cls.MAX_BYTES:
-                cls.file.close()
-                cls.file = cls.open_new()
+            try:
+                cls.file.write("\n".join(out))
+                if cls.file.tell() > cls.MAX_BYTES:
+                    cls.file.seek(0)
+                    cls.file.truncate()
+                    cls.file.write(f"{stamp}(app.log was full: this run's earlier lines are gone)\n")
+                    cls.at_line_start = True
+            except (OSError, ValueError):            # the disk full, the file gone: the terminal still has it
+                cls.drop()
+
+    @classmethod
+    def drop(cls) -> None:
+        """no more app.log for this run (called with the lock held)."""
+        try:
+            cls.file.close()
+        except (OSError, ValueError):
+            pass
+        cls.file = None
 
     @staticmethod
     def version() -> str:
@@ -311,8 +327,24 @@ class Diagnostics:
         except OSError:
             return "never"
 
+    SIZE_KEEP_S = 600              # a folder's size is added up at most every 10 minutes (years of exports: slow)
+    sizes: dict[str, tuple[float, int]] = {}    # folder -> (when added up, bytes)
+
+    @classmethod
+    def size(cls, root: Path) -> str:
+        key, now = str(root), time.time()
+        when, total = cls.sizes.get(key, (0.0, 0))
+        if now - when > cls.SIZE_KEEP_S:
+            total = cls.added_up(root)
+            cls.sizes[key] = (now, total)
+        for unit in ("bytes", "KB", "MB", "GB"):
+            if total < 1024 or unit == "GB":
+                return f"{total:.0f} {unit}" if unit == "bytes" else f"{total:.1f} {unit}"
+            total /= 1024
+        return ""
+
     @staticmethod
-    def size(root: Path) -> str:
+    def added_up(root: Path) -> int:
         total = 0
         for dirpath, _, files in os.walk(root):
             for n in files:
@@ -320,8 +352,4 @@ class Diagnostics:
                     total += os.stat(os.path.join(dirpath, n)).st_size
                 except OSError:
                     pass
-        for unit in ("bytes", "KB", "MB", "GB"):
-            if total < 1024 or unit == "GB":
-                return f"{total:.0f} {unit}" if unit == "bytes" else f"{total:.1f} {unit}"
-            total /= 1024
-        return ""
+        return total

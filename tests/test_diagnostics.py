@@ -103,10 +103,45 @@ def test_the_app_log_stamps_lines_keeps_the_run_before_and_starts_again_when_ful
         assert AppLogStream(None).write("installed app: no terminal\n")    # stdout is None there
         monkeypatch.setattr(AppLog, "MAX_BYTES", 10)
         out.write("this line is longer than ten bytes\n")
-        assert (tmp_path / AppLog.NAME).read_text(encoding="utf-8") == ""   # started again; the full one kept
-        assert "longer than ten" in (tmp_path / AppLog.PREVIOUS).read_text(encoding="utf-8")
+        AppLog.file.flush()
+        now = (tmp_path / AppLog.NAME).read_text(encoding="utf-8")       # started again from the top, in place
+        assert "was full" in now and "longer than ten" not in now
+        assert (tmp_path / AppLog.PREVIOUS).read_text(encoding="utf-8") == "the run before\n"   # still kept
     finally:
-        AppLog.file.close()
+        if AppLog.file is not None:
+            AppLog.file.close()
+
+
+class BrokenFile:
+    """a log file that can't be written (the disk full, the file gone)"""
+    closed = False
+
+    def write(self, text):
+        raise OSError("no space left on device")
+
+    def close(self):
+        self.closed = True
+
+
+def test_an_app_log_that_cant_be_written_never_fails_a_print(monkeypatch):
+    """an error writing app.log must not reach print() (a job printing would fail): the log stops for this run,
+    and the terminal keeps the output."""
+    monkeypatch.setattr(AppLog, "file", BrokenFile())
+    out = AppLogStream(io.StringIO())
+    out.write("job started: x\n")
+    assert out.stream.getvalue() == "job started: x\n" and AppLog.file is None
+    out.write("job finished: x\n")                                   # and later prints go on as before
+    assert out.stream.getvalue().endswith("job finished: x\n")
+
+
+def test_the_folder_size_is_added_up_at_most_every_ten_minutes(tmp_path: Path, monkeypatch):
+    (tmp_path / "a.bin").write_bytes(b"x" * 2048)
+    monkeypatch.setattr(Diagnostics, "sizes", {})
+    assert Diagnostics.size(tmp_path) == "2.0 KB"
+    (tmp_path / "b.bin").write_bytes(b"x" * 2048)
+    assert Diagnostics.size(tmp_path) == "2.0 KB"                    # within SIZE_KEEP_S: the size from before
+    monkeypatch.setattr(Diagnostics, "SIZE_KEEP_S", -1)
+    assert Diagnostics.size(tmp_path) == "4.0 KB"
 
 
 def post(base: str, body: dict) -> dict:
