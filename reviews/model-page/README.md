@@ -25,27 +25,27 @@ ranges) and the second said "not yet" (they can't be trusted). Before a run they
 "Run sampling + backtest" button sat alone in a full-width strip between them, and "Today, with its uncertainty"
 showed its 5–95 % ranges with no warning.
 
-![Before: two Ranges tiles](img/before-status.jpg)
+*Screenshot (on pull request #14): Before: two Ranges tiles.*
 
 **After:** a single verdict card opens the page: **Ranges: none yet / rough / trustworthy / from an earlier run**,
 with one sentence on why and the run button underneath it. The button is the primary action only when the ranges
 need a run. Status keeps Version, Fitted to and Backtest, plus the forecast-check tiles when there are any. Dates are
 short ("Nov 26"), so the tiles no longer wrap. When the checks failed, the uncertainty table says its ranges are rough.
 
-![After: one verdict](img/after-status.jpg)
+*Screenshot (on pull request #14): After: one verdict.*
 
 ### 2. Predicted vs observed reads as predicted vs observed
 
 **Before:** neither axis had a title, and the two axes used different ranges (x 220–264 W, y 100–300 W). The
 "observed = predicted" line came out almost flat, so "on the line" and "well above it" were hard to judge.
 
-![Before: flat identity line](img/before-predicted.jpg)
+*Screenshot (on pull request #14): Before: flat identity line.*
 
 **After:** both axes are titled (*Predicted: the model's all-out power that day*, *Observed: your best*) and share one
 range and tick step, so the identity line runs corner to corner. This uses three new `EChart.draw` options in
 `charts.js` (`xName` / `yName`, `yDomain`, `tick`), which other charts can use too.
 
-![After: titled, equal axes](img/after-predicted.jpg)
+*Screenshot (on pull request #14): After: titled, equal axes.*
 
 ### 3. Intensity colours keep their order in dark mode
 
@@ -53,13 +53,13 @@ range and tick step, so the identity line runs corner to corner. This uses three
 bright yellow (hard) in dark mode. The scale flipped, so in dark mode the hardest riding got the colour that meant
 easiest in light mode. This shows on the Model, Rider, Calendar and Ride pages.
 
-![Before: reversed scale in dark mode](img/before-riding-themes.jpg)
+*Screenshot (on pull request #14): Before: reversed scale in dark mode.*
 
 **After:** dark mode keeps the yellow → blue order, with lighter blues that stay visible on the dark background
 (each at least 4.2:1 against the card). Text drawn on those colours uses new `--on-z1/3/5/7` tokens, so it stays
 readable in both themes.
 
-![After: same order in both themes](img/after-riding-themes.jpg)
+*Screenshot (on pull request #14): After: same order in both themes.*
 
 ### 4. Threshold readings on the same footing as the model
 
@@ -67,13 +67,13 @@ readable in both themes.
 that explains the gap was only in the table underneath, so at a glance the model looked about 20 W off. Sources had
 code names (`alpha1 lt1`, `ramp lt2`).
 
-![Before: readings 20 W above the line](img/before-threshold.jpg)
+*Screenshot (on pull request #14): Before: readings 20 W above the line.*
 
 **After:** a **Bias removed / As read** switch (bias removed by default, remembered per browser) divides each reading
 by its source's learned offset, so readings can be compared with the model's line. Sources have plain names
 ("alpha1 on rides (LT1)", "Ramp test, alpha1 (LT2)", "FTP you entered"…) in the legend, the tooltip and the table.
 
-![After: bias removed](img/after-threshold.jpg)
+*Screenshot (on pull request #14): After: bias removed.*
 
 ### 5. Progress for a sampling run started elsewhere
 
@@ -86,7 +86,7 @@ holds the NUTS lock (`PhysioRun.tracked`). Peer sync already skips `*.log`. `/ap
 `other`, and the page shows "A sampling run started outside the app is going on · 4 min so far", with that line. It
 keeps polling and reloads the model when the run ends.
 
-![After: a run started from a terminal](img/after-run-elsewhere.jpg)
+*Screenshot (on pull request #14): After: a run started from a terminal.*
 
 ## Second pass (after upstream 0.4.1)
 
@@ -105,7 +105,7 @@ Most of the other findings were fixed in a second pass:
 | Segmented buttons were 40 px tall | Minor (a11y) | 44 px on phones |
 | Range bars used a different hue per row | Minor | Upstream's zone colour map (0.4.1) now colours them by intensity |
 
-![Phone: the readings table, one card per row](img/after-phone-readings.jpg)
+*Screenshot (on pull request #14): Phone: the readings table, one card per row.*
 
 Still open: the 💡 hints (25 after a sampling run) could become one-line captions where they hold a section's main
 idea. That's a copy change best made with the guide's author.
@@ -120,7 +120,7 @@ A fresh look at the page as a new model version leaves it: best fit only, no ran
 | The fatigue legend named a dashed "Planned" line that isn't drawn when there's no plan | Minor | "Planned" shows only when the plan's forecast reaches past today |
 | The riding table's 💡 sat alone on a row at the top of its card | Minor | It sits in the heading, like every other section |
 
-![After: today's numbers from the best fit](img/after-best-fit.jpg)
+*Screenshot (on pull request #14): After: today's numbers from the best fit.*
 
 ## Additions (2026-11-28)
 
@@ -134,9 +134,9 @@ Five things the page didn't say, added after the third pass:
 | **Predicted vs observed in one sentence**: how many efforts beat the prediction, and how close the five closest to all-out sit | under the chart, follows the duration buttons | the efforts already on the page |
 | **How fresh the readings are**: the latest LT1 and CP reading, and a ramp test named when one is older than 6 weeks | under the readings table | the readings already on the page |
 
-![Today's numbers with their 6-week change and what the latest rides moved](img/after-trend-moved.jpg)
+*Screenshot (on pull request #14): Today's numbers with their 6-week change and what the latest rides moved.*
 
-![What the fit used](img/after-fit-used.jpg)
+*Screenshot (on pull request #14): What the fit used.*
 
 ## What works well
 

@@ -92,7 +92,7 @@ class ModelRunCard {
       return `<div class="row"><span class="spin"></span><b>${what} is going on</b>
         <span class="small muted">${this.span(O.elapsed)} so far${O.quiet > 600 ? ` · nothing new for ${this.span(O.quiet)}` : ""}</span></div>
         ${O.line ? `<div class="log">${esc(O.line)}</div>` : ""}
-        <p class="small muted" style="margin:6px 0 0">This page updates when it ends. Stop it where it was started.</p>`;
+        <p class="small muted mt-1.5 mb-0">This page updates when it ends. Stop it where it was started.</p>`;
     }
     const primary = this.state !== "ok";        // the ranges need a run: coloured; else a quiet one. Small either way
     return `<div class="row">
@@ -306,11 +306,11 @@ class ModelPage extends Page {
         <td style="min-width:120px"><div class="rbar"><i style="left:${at(q.p05)}%;width:${(at(q.p95) - at(q.p05)).toFixed(1)}%;background:var(${MODEL_Q[k][2]})"></i><b style="left:${at(q.p50)}%"></b></div></td></tr>`;
     }).join("");
     const other = A.filter((x) => !MODEL_Q[x.name]), ck = this.samplerChecks();
-    const rough = ck && !ck[0] ? `<p class="small" style="margin:0 0 8px;color:var(--warn)">Rough: the sampling run behind these ranges didn't pass its checks (see Sampler details).</p>` : "";
+    const rough = ck && !ck[0] ? `<p class="small mt-0 mb-2 text-warn">Rough: the sampling run behind these ranges didn't pass its checks (see Sampler details).</p>` : "";
     if (!rows) return this.bestFitSection();
     return `<h2>Today, with its uncertainty${hint("Where the model puts you today: median and 5-95 % range over its draws.\n• Weeks: the best fit's change over that time\n• Bar: the range around the median (track ±15 %, wider if needed)\n• Narrow: the data pin it down · wide: anywhere in there")}</h2>
   <div class="card">${rough}<div class="tw"><table><thead><tr><th>Today</th><th class="n">Median</th><th class="n">5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}
-    ${other.length ? `<p class="small muted" style="margin:8px 0 0">Assumed, not learned: ${other.map((x) => `<b>${esc(x.what)}</b> (${esc(x.short)})${hint(x.why)}`).join(" · ")}</p>` : ""}</div>`;
+    ${other.length ? `<p class="small muted mt-2 mb-0">Assumed, not learned: ${other.map((x) => `<b>${esc(x.what)}</b> (${esc(x.short)})${hint(x.why)}`).join(" · ")}</p>` : ""}</div>`;
   }
 
   // before a sampling run: today's numbers from the best fit (S.physio's last day), so the verdict's "best fit only" has
@@ -342,8 +342,8 @@ class ModelPage extends Page {
     const big = ks.filter((k) => Math.abs(B[k] / prev.best[k] - 1) > MOVED_BIG);
     const one = (k) => { const d = B[k] - prev.best[k], kj = k === "w_prime";
       return `${esc(MODEL_Q[k][0].split(" (")[0])} ${Math.abs(d) < (kj ? 0.05 : 0.5) ? "±0" : (d > 0 ? "+" : "−") + fmt(Math.abs(d), kj ? 1 : 0)} ${MODEL_Q[k][1]}`; };
-    return `<p class="small muted" style="margin:8px 0 0">Since the fit of ${esc(niceDate(prev.day, {day: "numeric", month: "short"}))}, the latest rides moved: ${ks.map(one).join(" · ")}${hint("Today's best fit against the one before your newest rides.\n• A few watts: normal, each ride adds a little\n• More than " + MOVED_BIG * 100 + " % from a ride or two: worth checking that ride's power")}</p>`
-      + (big.length ? `<p class="small" style="margin:4px 0 0;color:var(--warn)">${big.map((k) => esc(MODEL_Q[k][0].split(" (")[0])).join(" and ")} moved more than ${MOVED_BIG * 100} % on the latest rides: worth a look at their power (a wrong reading can be marked on the Ride page).</p>` : "");
+    return `<p class="small muted mt-2 mb-0">Since the fit of ${esc(niceDate(prev.day, {day: "numeric", month: "short"}))}, the latest rides moved: ${ks.map(one).join(" · ")}${hint("Today's best fit against the one before your newest rides.\n• A few watts: normal, each ride adds a little\n• More than " + MOVED_BIG * 100 + " % from a ride or two: worth checking that ride's power")}</p>`
+      + (big.length ? `<p class="small mt-1 mb-0 text-warn">${big.map((k) => esc(MODEL_Q[k][0].split(" (")[0])).join(" and ")} moved more than ${MOVED_BIG * 100} % on the latest rides: worth a look at their power (a wrong reading can be marked on the Ride page).</p>` : "");
   }
 
   // what the fit was given (PhysioDiagnostics.inputs; set_aside by the server from metrics.power_check)
@@ -354,7 +354,7 @@ class ModelPage extends Page {
     const asideSay = aside ? `Power set aside on ${[A.marked ? `${A.marked} ride${A.marked > 1 ? "s" : ""} you marked` : "", A["heart rate"] ? `${A["heart rate"]} ride${A["heart rate"] > 1 ? "s" : ""} where heart rate didn't match it` : ""].filter(Boolean).join(" and ")}.`
       : "No ride's power was set aside.";
     return `<div class="mdused"><div class="row"><b class="small">What it used</b>${hint("What the model was fitted to.\n• Best powers: each ride's best at several durations\n• Threshold readings: alpha1, ramp tests, an FTP you entered\n• Set aside: power the power check found wrong (yours to mark on the Ride page, or Settings > Importing); those rides still count for time and heart rate")}</div>
-    <p class="small" style="margin:4px 0 0">${fmt(I.days)} days from ${esc(niceDate(I.first_day, {day: "numeric", month: "short", year: "numeric"}))} (${fmt(I.ride_days)} with riding, ${fmt(I.hours)} h): ${fmt(I.efforts)} best powers and ${fmt(I.readings)} threshold readings. ${asideSay}</p></div>`;
+    <p class="small mt-1 mb-0">${fmt(I.days)} days from ${esc(niceDate(I.first_day, {day: "numeric", month: "short", year: "numeric"}))} (${fmt(I.ride_days)} with riding, ${fmt(I.hours)} h): ${fmt(I.efforts)} best powers and ${fmt(I.readings)} threshold readings. ${asideSay}</p></div>`;
   }
 
   // how fresh each threshold's readings are, and what would add one (the readings of the last two years)
@@ -371,9 +371,9 @@ class ModelPage extends Page {
     });
     if (!last.length) return "";
     const stale = last.filter(([, n]) => n == null || n > FRESH_DAYS).map(([q]) => READ_LINE[q][0]);
-    return `<p class="small muted" style="margin:10px 0 0">Latest: ${last.map(([q, n, src, d]) => n == null ? `${READ_LINE[q][0]} none in two years`
+    return `<p class="small muted mt-2.5 mb-0">Latest: ${last.map(([q, n, src, d]) => n == null ? `${READ_LINE[q][0]} none in two years`
       : `${READ_LINE[q][0]} ${esc(niceDate(d, {day: "numeric", month: "short"}))} (${ago(n)}, ${esc(readName(src))})`).join(" · ")}</p>`
-      + (stale.length ? `<p class="small" style="margin:4px 0 0">No ${stale.join(" or ")} reading in the last ${FRESH_DAYS / 7} weeks: a ramp test would add a fresh one, and pins the model's ${stale.join(" and ")} more than rides do.</p>` : "");
+      + (stale.length ? `<p class="small mt-1 mb-0">No ${stale.join(" or ")} reading in the last ${FRESH_DAYS / 7} weeks: a ramp test would add a fresh one, and pins the model's ${stale.join(" and ")} more than rides do.</p>` : "");
   }
 
   // the fit's parameters bar the weekly noise (PhysioDiagnostics.parameters), folded, under plain group headings: the
@@ -479,13 +479,13 @@ class ModelPage extends Page {
   <div class="card"><div class="row"><div class="legend" id="mdKindLegend">${this.kindLegend()}</div>
     <span class="spacer"></span><div class="seg"><button id="mdEasy" class="${this.showEasy.value ? "on" : ""}" title="Show easy rides' best powers too">Easy rides</button></div>
     <div class="seg" id="mdDur">${[60, 300, 1200].map((d) => `<button data-s="${d}" class="${d === this.modelDur ? "on" : ""}">${d / 60} min</button>`).join("")}<button data-s="0" class="${this.modelDur === 0 ? "on" : ""}">All</button></div></div>
-    <div id="mdEffort" class="chart"></div><p id="mdEffortSay" class="small muted" style="margin:6px 0 0"></p></div>
+    <div id="mdEffort" class="chart"></div><p id="mdEffortSay" class="small muted mt-1.5 mb-0"></p></div>
   ${used.length ? `<h2>Threshold readings${hint("Each reading (alpha1, ramp tests, heart-rate estimates, FTP you entered) next to the model's line for what it measures.\n• Each kind has its own learned offset (bias) and spread\n• Bias removed: each reading divided by its kind's offset, so it can be compared with the line\n• As read: the raw numbers\n• Ramp-test readings are caps: the threshold can sit below, not above")}</h2>
   <div class="card"><div class="row"><div class="legend" id="mdReadLegend"></div><span class="spacer"></span>
     <div class="seg" id="mdReadFair"><button data-f="1" class="${this.readFair.value ? "on" : ""}">Bias removed</button><button data-f="0" class="${this.readFair.value ? "" : "on"}">As read</button></div>
     <div class="seg" id="mdReadQ">${used.map((k) => `<button data-q="${k}" class="${k === q ? "on" : ""}">${READ_LINE[k][0]}</button>`).join("")}</div></div>
     <div id="mdRead" class="chart"></div>
-    <div class="tw" style="margin-top:10px"><table class="small stacktable kv"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
+    <div class="tw mt-2.5"><table class="small stacktable kv"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
   }
 
   // the model version: of the stored fit, of the code this app runs, of the code on disk (models.physio.PhysioRun)

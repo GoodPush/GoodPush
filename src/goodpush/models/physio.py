@@ -520,11 +520,12 @@ class PhysioRun:
         return False
 
     @classmethod
-    def nuts_progress(cls, processed) -> dict | None:
+    def nuts_progress(cls, processed, running: bool | None = None) -> dict | None:
         """the NUTS run holding LOCK (any process): {"kind" (full | refresh), "started", "t" (epoch s), "line" (its
-        last progress line)}; None when no run holds it, or it hasn't said anything yet."""
+        last progress line)}; None when no run holds it, or it hasn't said anything yet. `running`: whether a run
+        holds LOCK, when the caller has just tried it (None: tried here)."""
         import json
-        if not cls.nuts_running(processed):
+        if not (cls.nuts_running(processed) if running is None else running):
             return None
         try:
             return json.loads((Path(processed) / cls.PROGRESS).read_text(encoding="utf-8"))
@@ -539,14 +540,22 @@ class PhysioRun:
         say("physio model: starting the sampling run ...")
         return say
 
+    PROGRESS_EVERY = 10.0            # s: PROGRESS is rewritten at most this often (the Model page polls every 5 s)
+    progress_at = 0.0                # when this run last wrote it
+
     def said(self, progress, kind: str, started: float, line: str) -> None:
-        """one progress line: passed on, and written to PROGRESS (tracked)."""
+        """one progress line: passed on, and written to PROGRESS (tracked) at most every PROGRESS_EVERY, in one try:
+        on Windows the app reading it blocks the swap, and the sampler mustn't wait for that (the next line comes)."""
         import json
         import time
         progress(line)
-        body = json.dumps({"kind": kind, "started": started, "t": time.time(), "line": str(line)}).encode("utf-8")
+        now = time.time()
+        if now - self.progress_at < self.PROGRESS_EVERY:
+            return
+        self.progress_at = now
+        body = json.dumps({"kind": kind, "started": started, "t": now, "line": str(line)}).encode("utf-8")
         try:
-            self.write_whole(self.processed / self.PROGRESS, lambda f: f.write(body))
+            self.write_whole(self.processed / self.PROGRESS, lambda f: f.write(body), waits=(None,))
         except OSError:
             pass
 
@@ -650,9 +659,10 @@ class PhysioRun:
     WRITE_WAITS = (0.2, 0.5, 1, 2, 4, None)    # Windows: a file another process has open can't be replaced yet
 
     @classmethod
-    def write_whole(cls, path: Path, write) -> None:
+    def write_whole(cls, path: Path, write, waits: tuple | None = None) -> None:
         """`write(file)` into a temporary file next to `path`, then put it in `path`'s place: a reader sees the old
-        file or the new one, never half of one."""
+        file or the new one, never half of one. `waits`: the pauses between tries while the swap is blocked
+        (WRITE_WAITS; None ends them: (None,) is one try)."""
         import time
         import os
         tmp = path.with_name(path.name + ".tmp")
@@ -661,7 +671,7 @@ class PhysioRun:
             if not f.closed:                       # (a writer may close it itself)
                 f.flush()
                 os.fsync(f.fileno())               # on the disk before the swap (2026-11-13: a reset after a swap
-        for wait in cls.WRITE_WAITS:               # left a checkpoint of zeros)
+        for wait in cls.WRITE_WAITS if waits is None else waits:   # left a checkpoint of zeros)
             try:
                 tmp.replace(path)
                 return

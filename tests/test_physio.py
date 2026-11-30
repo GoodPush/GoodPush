@@ -1750,6 +1750,7 @@ def test_a_nuts_run_says_how_far_it_is_while_it_holds_the_lock(tmp_path):
     from goodpush.models.physio import PhysioRun
     run = PhysioRun.__new__(PhysioRun)
     run.processed = tmp_path
+    run.PROGRESS_EVERY = 0.0                                          # every line written (the throttle: below)
     said = []
     with FileLock(str(tmp_path / PhysioRun.LOCK)):
         say = run.tracked(said.append, "full")
@@ -1761,6 +1762,40 @@ def test_a_nuts_run_says_how_far_it_is_while_it_holds_the_lock(tmp_path):
     say("after the run")
     assert PhysioRun.nuts_progress(tmp_path) is None                  # no run holds LOCK
     assert said[-1] == "after the run" and said[0].startswith("physio model: starting")
+
+
+class BlockedSwap:
+    """PhysioRun.write_whole while another process has the file open (Windows): every try refused, recorded."""
+
+    def __init__(self):
+        self.tries = []
+
+    def write_whole(self, path, write, waits=None):
+        self.tries.append(waits)
+        raise PermissionError(f"{path} is open in another process")
+
+
+def test_a_nuts_runs_progress_file_never_holds_the_run_up(tmp_path, monkeypatch):
+    """the progress file is rewritten at most every PROGRESS_EVERY and in one try: on Windows the app reading it
+    blocks the swap, and the sampler mustn't wait for it (WRITE_WAITS would sleep up to ~8 s). Every line still goes
+    to the run's own progress."""
+    import time
+    from filelock import FileLock
+    from goodpush.models.physio import PhysioRun
+    run = PhysioRun.__new__(PhysioRun)
+    run.processed = tmp_path
+    said, blocked = [], BlockedSwap()
+    with FileLock(str(tmp_path / PhysioRun.LOCK)):
+        say = run.tracked(said.append, "full")
+        say("NUTS: warm-up 1-40 of 400")                             # within PROGRESS_EVERY: not written
+        assert PhysioRun.nuts_progress(tmp_path)["line"].startswith("physio model: starting")
+        run.progress_at = 0.0                                         # time's up: the next line is written
+        monkeypatch.setattr(PhysioRun, "write_whole", staticmethod(blocked.write_whole))
+        t = time.time()
+        say("NUTS: warm-up 41-80 of 400")                             # the swap blocked: given up at once
+        assert time.time() - t < 0.5 and blocked.tries == [(None,)]
+    assert said == ["physio model: starting the sampling run ...", "NUTS: warm-up 1-40 of 400",
+                    "NUTS: warm-up 41-80 of 400"]
 
 
 def test_compiled_code_kept_apart_by_compression(tmp_path, monkeypatch):

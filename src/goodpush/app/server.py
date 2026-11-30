@@ -442,13 +442,15 @@ class FullModelRun:
         except OSError:
             return None
 
+    NUTS_BUSY = "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+
     def busy(self, proj) -> str:
         """why a run can't start now ("" it can)."""
         from ..models.physio import PhysioRun
         if self.running():
             return "A full model run is going on already."
         if PhysioRun.nuts_running(proj.processed):
-            return "Another sampling run is going on (a terminal's, or the weekly ranges refresh): wait for it to end."
+            return self.NUTS_BUSY
         if self.jobs.status()["running"]:
             return "Busy with another job: try again when it's done."
         if RideLauncher.proc is not None and RideLauncher.proc.poll() is None:
@@ -536,20 +538,21 @@ class FullModelRun:
         couldn't start now."""
         proj = self.project()
         now = time.time()
+        busy = "" if self.stage else self.busy(proj)
         return {"stage": self.stage, "label": dict(self.STAGES).get(self.stage, ""),
                 "step": next((i + 1 for i, (k, _) in enumerate(self.STAGES) if k == self.stage), None),
                 "steps": len(self.STAGES), "elapsed": round(now - self.started) if self.stage else None,
                 "stage_elapsed": round(now - self.stage_started) if self.stage else None,
                 "last": self.last_line(proj) if self.stage or self.result else "", "result": self.result,
-                "busy": "" if self.stage else self.busy(proj), "log": str(proj.logs / self.LOG),
-                "other": None if self.stage else self.other(proj)}
+                "busy": busy, "log": str(proj.logs / self.LOG),
+                "other": self.other(proj) if busy == self.NUTS_BUSY else None}   # (the NUTS lock tried once)
 
     @staticmethod
     def other(proj) -> dict | None:
         """a NUTS run started elsewhere (a terminal's, or the weekly ranges refresh): its kind, start and last
         progress line (PhysioRun.PROGRESS), with its age in seconds; None when there is none."""
         from ..models.physio import PhysioRun
-        p = PhysioRun.nuts_progress(proj.processed)
+        p = PhysioRun.nuts_progress(proj.processed, running=True)   # (status: busy just found the lock held)
         if not p:
             return None
         now = time.time()
