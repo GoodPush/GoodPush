@@ -163,6 +163,21 @@ def cmd_peer(args):
     print("Done.")
 
 
+def cmd_share(args):
+    """A sanitised copy of the processed data to send to someone (share.SharePackage): one .zip."""
+    from .progress import Progress
+    from .share import ShareLeak, SharePackage
+    proj = _proj(args)
+    out = Path(args.out) if args.out else _downloads_dir(proj) / f"goodpush_share_{time.strftime('%Y-%m-%d')}.zip"
+    try:
+        m = SharePackage(proj).write(out, Progress.terminal())
+    except ShareLeak as e:
+        sys.exit(f"Nothing written - {e}")
+    print(f"{out}  {out.stat().st_size / 1e6:.1f} MB: {m['rides']} rides, {len(m['files'])} files")
+    print("  taken out: " + "; ".join(m["taken_out"]))
+    print("  to open it: unzip, then `goodpush athlete add NAME FOLDER` (FOLDER: the unzipped folder)")
+
+
 def cmd_init(args):
     from .config import init_project
     proj = init_project(args.root or ".")
@@ -804,6 +819,10 @@ def main(argv=None):
     sp.add_argument("--force", action="store_true",
                     help="Garmin: try even if Garmin rate-limited a recent login")
     sp.set_defaults(fn=cmd_auth)
+    sp = sub.add_parser("share", help="your processed data, sanitised, in one .zip to send to someone (no raw files, "
+                                      "ride ids, names or notes)")
+    sp.add_argument("--out", help="the .zip to write (default: goodpush_share_DATE.zip in your Downloads folder)")
+    sp.set_defaults(fn=cmd_share)
     sp = sub.add_parser("streams", help="ride sample streams in one HDF5 file (status/pack/check/prune/bench)")
     sp.add_argument("action", nargs="?", default="status", choices=["status", "pack", "check", "prune", "bench"])
     sp.add_argument("--compact", action="store_true", help="pack: rewrite the file without dead space")
