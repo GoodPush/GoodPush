@@ -1,4 +1,5 @@
-# The installers: a .dmg for Apple Silicon and Intel Macs, a setup .exe for Windows and a .tar.gz for Linux.
+# The installers: a .dmg for Apple Silicon and Intel Macs, a setup .exe for Windows and a .tar.gz for Linux, and
+# GoodPush Desktop (tauri/: the same app in a window of its own) for Apple Silicon Macs and Windows.
 # Push a tag (git tag v0.2.0 && git push origin v0.2.0) to build them all into that version's GitHub release, or run
 # it by hand (Actions > Build installers > Run workflow) for a test build: the "build" pre-release, replaced each time.
 # The files go straight onto a release, never into Actions artifacts (whose storage quota one set already exceeds).
@@ -130,9 +131,52 @@ jobs:
           files=(goodpush-*.dmg goodpush-*-setup.exe goodpush-*.tar.gz libwdi-*-source.tar.gz)
           gh release upload "${{ needs.release.outputs.tag }}" "${files[@]}" --clobber
 
+  # GoodPush Desktop (tauri/README.md): its build scripts, unsigned (a .dmg, and a .zip for Windows)
+  desktop:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, name: mac-apple-silicon}
+          - {os: windows-latest, name: windows}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0               # the tags: hatch-vcs takes the version from them
+      - uses: astral-sh/setup-uv@v6    # the scripts build the server with uv (uv.lock, Python 3.12)
+      - uses: actions/setup-node@v4    # the Tauri command line
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen   # make_icon.py draws with Qt, no screen needed
+        run: tauri/build_mac.sh
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tauri/build_windows.ps1
+      - name: Test the server's entry point
+        shell: bash
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.venv-build
+        run: uv run --no-sync --with pytest python -m pytest -q tests/test_tauri_shell.py
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(build/tauri/goodpush-desktop-*-unsigned.dmg build/tauri/goodpush-desktop-*-unsigned.zip)
+          [ ${#files[@]} -gt 0 ] || { echo "the build made no disk image or .zip"; exit 1; }
+          gh release upload "${{ needs.release.outputs.tag }}" "${files[@]}" --clobber
+
   # Only after every installer is on it: a tag's release goes public and the older releases go (their tags stay)
   publish:
-    needs: [release, build]
+    needs: [release, build, desktop]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     env:
