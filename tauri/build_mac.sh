@@ -10,11 +10,20 @@ set -euo pipefail
 ID="${1:-}"; PROFILE="${2:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 OUT=build/tauri; ENT=tauri/src-tauri/Entitlements.plist
-PY_VERSION="${GOODPUSH_BUILD_PYTHON:-3.12}"          # the installed app's Python (Intel Macs: conda-forge's)
+PY_VERSION="${GOODPUSH_BUILD_PYTHON:-3.12}"          # the installed app's Python
 export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-build"   # its own environment: .venv (development) stays as it is
+# Intel Macs: uv.lock's jax and numba have no wheels there, so the last ones that do, e.g.
+#   GOODPUSH_BUILD_PINS="jax==0.4.38 jaxlib==0.4.38 numba==0.62.1 numpy<2.4" (build.yml's mac-intel)
+read -r -a PINS <<< "${GOODPUSH_BUILD_PINS:-}"
 
-echo "== 1/6 the server's environment (Python $PY_VERSION, uv.lock)"
-uv sync --frozen --python "$PY_VERSION" --extra build --reinstall-package goodpush   # its version from git, now
+if [ ${#PINS[@]} -eq 0 ]; then
+  echo "== 1/6 the server's environment (Python $PY_VERSION, uv.lock)"
+  uv sync --frozen --python "$PY_VERSION" --extra build --reinstall-package goodpush   # its version from git, now
+else
+  echo "== 1/6 the server's environment (Python $PY_VERSION, ${PINS[*]})"
+  uv venv --allow-existing --python "$PY_VERSION" "$UV_PROJECT_ENVIRONMENT"
+  uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --reinstall-package goodpush "${PINS[@]}" ".[build]"
+fi
 VERSION="$(uv run --no-sync python -c 'import goodpush; print(goodpush.__version__)')"
 SEMVER="$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')"
 echo "   goodpush $VERSION (app version $SEMVER)"
