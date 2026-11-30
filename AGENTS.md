@@ -25,7 +25,7 @@ load, a physiological model and an adaptive plan out. It runs as a local web app
 | `src/goodpush/templates/goodpush.toml` | the config template a new workspace starts from |
 | `tests/` | pytest suite (`testpaths = ["tests"]`) |
 | `tools/` | `privacy_check.py` and `hygiene_check.py`, run by pre-commit |
-| `tauri/` | GoodPush Desktop: a Tauri (Rust) shell showing the same server's page in its own window, its build scripts for macOS and Windows; see `tauri/README.md` |
+| `tauri/` | GoodPush Desktop: a Tauri (Rust) shell showing the same server's page in its own window, its build scripts for macOS, Windows and Linux; see `tauri/README.md` |
 | `packaging/` | PyInstaller specs (`goodpush.spec`), the icon, third-party notices, the Windows (Inno Setup) and Linux installers, `RELEASE_NOTES.md` |
 | `srcdocs/` → `docs/` | the guide's sources (Sphinx, MyST) and the built site that GitHub Pages serves. `docs/` is generated |
 

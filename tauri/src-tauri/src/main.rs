@@ -8,7 +8,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs::File;
-#[cfg(not(unix))]
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -47,6 +46,30 @@ impl Server {
         (Self::FIRST_PORT..Self::FIRST_PORT + Self::PORTS)
             .find(|p| TcpListener::bind(("127.0.0.1", *p)).is_ok())
             .ok_or_else(|| format!("ports {}-{} are all in use", Self::FIRST_PORT, Self::FIRST_PORT + Self::PORTS - 1))
+    }
+
+    /// a goodpush already serving one of the ports (the installed app, `goodpush app`): the window shows that one
+    /// instead of starting a second server on the same athlete folder (two would both sync and write the plan)
+    fn running() -> Option<u16> {
+        (Self::FIRST_PORT..Self::FIRST_PORT + Self::PORTS).find(|p| Self::is_goodpush(*p))
+    }
+
+    /// `port` answers /api/job as goodpush does (its JSON names a "build", as launcher.App.build_at reads it)
+    fn is_goodpush(port: u16) -> bool {
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else { return false };
+        let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+        let request = format!("GET /api/job HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+        if s.write_all(request.as_bytes()).is_err() {
+            return false;
+        }
+        let mut answer = String::new();
+        let _ = s.read_to_string(&mut answer);
+        answer.contains("\"build\"")
+    }
+
+    fn url_at(port: u16) -> Url {
+        Url::parse(&format!("http://127.0.0.1:{port}/")).expect("a valid url")
     }
 
     /// development (`npm run tauri dev`): the checkout's goodpush through uv
@@ -101,7 +124,7 @@ impl Server {
     }
 
     fn url(&self) -> Url {
-        Url::parse(&format!("http://127.0.0.1:{}/", self.port)).expect("a valid url")
+        Self::url_at(self.port)
     }
 
     fn listening(&self) -> bool {
@@ -317,6 +340,13 @@ fn main() {
             let handle = app.handle().clone();
             Shell::window(&handle)?;
             Shell::tray(&handle)?;
+            // another goodpush is running: show it (no server of our own, so quitting this app leaves that one be)
+            if let Some(port) = Server::running() {
+                if let Some(w) = handle.get_webview_window(MAIN) {
+                    let _ = w.navigate(Server::url_at(port));
+                }
+                return Ok(());
+            }
             match Server::start(&handle) {
                 Ok(server) => {
                     app.manage(server);

@@ -1,6 +1,6 @@
 # The desktop app for Windows: goodpush's server (PyInstaller, from tauri/spec_rewrite.py) next to the Tauri shell,
 # in a .zip to unpack anywhere and run "GoodPush Desktop.exe". Not code-signed: Windows SmartScreen asks once
-# ("More info", "Run anyway"). Runs on a Windows computer or a GitHub Actions runner (.github/workflows/desktop.yml).
+# ("More info", "Run anyway"). Runs on a Windows computer or a GitHub Actions runner (.github/workflows/build.yml).
 #   pwsh tauri/build_windows.ps1
 # Needs uv, Node and Rust. Writes build/tauri/.
 $ErrorActionPreference = "Stop"
