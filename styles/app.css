@@ -5,7 +5,7 @@
 /* The cascade, lowest first: Tailwind's theme, then inside `utilities` daisyUI's components (its own nested layers),
    the app's CSS (utilities.app: everything after the themes below), and last Tailwind's utility classes. So a
    utility in the markup (mt-0, text-muted, md:grid-cols-2) wins over the app's CSS, and the app's CSS still
-   restyles daisyUI's (.btn). */
+   sets daisyUI's components to the app's look through their variables (.btn, .input, .menu). */
 @layer theme, base, components, utilities;
 @layer utilities.daisyui, utilities.app;
 @import "tailwindcss/theme.css" layer(theme);
@@ -14,11 +14,11 @@
 @source "../src/goodpush/app/static/js";
 
 /* daisyUI: only the parts named here (the base the themes need, and the components the app uses). A page that
-   takes up another daisyUI component adds it to this list. Not card, status, steps, toast, tab, modal, loading or
-   stack: the app has classes of its own with those names. */
+   takes up another daisyUI component adds it to this list. Not card, steps, tab or stack: the app has classes of its
+   own with those names. */
 @plugin "./vendor/daisyui.mjs" {
   themes: false;
-  include: properties, rootcolor, scrollbar, svg, radius, button, join, badge, status, loading, toast, alert, modal, input, select, textarea, checkbox, range;
+  include: properties, rootcolor, scrollbar, svg, radius, button, join, badge, status, loading, toast, alert, modal, input, select, textarea, checkbox, range, menu, table;
 }
 
 /* The app's tokens as Tailwind's theme: the utilities in the markup have these and nothing else.
@@ -99,6 +99,12 @@
   --good-bg: #143029; --warn-bg: #33270c; --bad-bg: #2f151a;
   --z1: #d8c24e; --z2: #b3a76a; --z3: #918e7c; --z4: #7b7f8c; --z5: #6b7ea6; --z6: #5f84c8; --z7: #6a94f0;
   --on-z1: #121211; --on-z3: #121211; --on-z5: #121211; --on-z7: #121211;
+}
+
+/* No preflight, so plain buttons keep the browser's look: the reset daisyUI's menu needs for the buttons in it, in
+   the base layer, below daisyUI's, so its hover and active colours still apply */
+@layer base {
+  .menu li > button { border:0; background:transparent; color:inherit; font:inherit; text-align:start; cursor:pointer }
 }
 
 /* the app's own CSS, in its layer (see the top); not indented */
@@ -281,11 +287,12 @@ label.f { display:flex; flex-direction:column; gap:4px; font-size:13px; color:va
 .bar i { display:block; height:100%; background:var(--accent); border-radius:999px }
 .bar.sm { height:6px }
 
-/* tables */
+/* tables: daisyUI's table (class="table" on each), set to the app's look here by element (table is also Tailwind's
+   display utility, which the app's CSS leaves alone): compact rows, top-aligned, a hairline under every row */
 .tw { overflow-x:auto; -webkit-overflow-scrolling:touch }
-table { border-collapse:collapse; width:100%; font-size:13.5px }
-th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--grid); vertical-align:top }
-th { color:var(--ink2); font-weight:600; white-space:nowrap; font-size:12.5px }
+table { border-collapse:collapse; font-size:13.5px }
+table :where(th, td) { text-align:left; padding:7px 8px; border-bottom:1px solid var(--grid); vertical-align:top }
+table :where(th) { color:var(--ink2); font-weight:600; white-space:nowrap; font-size:12.5px }
 td.n, th.n { text-align:right; font-variant-numeric:tabular-nums }
 
 /* charts */
@@ -476,15 +483,8 @@ body.dropping::after { content:"Drop your Garmin or Strava export (.zip) to impo
   background:color-mix(in srgb, var(--c) 45%, transparent); border:1px solid var(--c); color:var(--ink) }
 .kchip.plan { background:transparent; border-style:dashed }
 
-/* a small menu by the pointer (what was this fitness drop?) */
-.popmenu { position:fixed; z-index:40; min-width:220px; padding:10px; border-radius:12px; background:var(--surface);
-  border:1px solid var(--line); box-shadow:0 8px 28px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:3px }
-.popmenu .th { font-weight:650 }
-.popmenu button { display:flex; align-items:center; gap:8px; text-align:left; padding:6px 8px; border:0; border-radius:8px;
-  background:transparent; cursor:pointer; color:var(--ink) }
-.popmenu button:hover { background:var(--surface2) }
-.popmenu button.on { background:var(--surface2); font-weight:650 }
-.popmenu button i { width:10px; height:10px; border-radius:3px; flex:none }
+/* daisyUI's menu (the menu by the pointer, dips.js menu): the item picked on the second surface */
+.menu { --menu-active-bg:var(--surface2); --menu-active-fg:var(--ink) }
 details.fold { margin-top:14px } details.fold > summary { font-weight:600; font-size:15px; padding:4px 0 }
 details.fold[open] > summary { margin-bottom:8px }
 /* the Calendar's season band on the TSS chart (calendar/season.js) */

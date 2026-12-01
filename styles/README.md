@@ -35,15 +35,34 @@ and check every page in light and dark at laptop and phone widths.
 * **Contrast**: text colours (`--muted`, `--warn`, `--good`, `--bad`, `--accent`) are at least 4.5:1 (WCAG AA) on the
   page and on cards in both themes. Check a new one before adding it.
 * **No preflight**: Tailwind's reset isn't loaded, so the browser's base styles (paragraph margins, list bullets)
-  stay as the pages expect.
+  stay as the pages expect. Where a daisyUI component holds plain buttons (`menu`), a small reset in `@layer base`
+  clears their border and background, below daisyUI's layer so its hover and active colours still apply.
 * **The cascade**, lowest first: daisyUI's components, then the app's own CSS (`@layer utilities.app`, everything
   after the theme blocks), then Tailwind's utility classes. So a utility in the markup (`mt-0`, `text-muted`,
   `md:grid-cols-2`) wins over the app's CSS, and the app's CSS still restyles daisyUI's (`.btn`).
 * **daisyUI: only what `include:` names**: the base the themes need (`properties`, `rootcolor`, `scrollbar`, `svg`),
-  the `radius` utilities and the components the app uses (`button`). A page that takes up another component adds it
-  to the list. `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and `modal` can't be added while the app
-  has its own classes with those names. `.btn` is daisyUI's button; the app's `.btn.primary`, `.btn.sm`,
-  `.btn.danger`, `.btn.ghost`, `.btn.circle` set its variables.
+  the `radius` utilities and the components the app uses. A page that takes up another component adds it to the
+  list. `card`, `stack`, `steps` and `tab` can't be added while the app has its own classes with those names.
+* **The shared components are daisyUI's**, named in the markup, with the app's look set through daisyUI's own
+  variables in `app.css` (this layer wins over daisyUI's, so a variant whose variables `.btn` sets is restated
+  after it):
+
+  | Component | Classes | Where |
+  |---|---|---|
+  | Buttons | `btn` + `btn-primary`, `btn-sm`, `btn-ghost`, `btn-circle`, `btn-error btn-outline` (a destructive one) | everywhere |
+  | Segmented row | `join` of `btn join-item`, the one on `btn-active` | `Segmented` in `controls.js` |
+  | Chips, status pills | `badge` in the verdict colours | `BADGE`, `PILL`, `tone()` in `widgets.js` |
+  | Dots | `status` | the sync lights (`led()` in `status_bar.js`) |
+  | Spinner | `loading loading-spinner loading-xs` | `SPINNER` in `util.js` |
+  | Toast | `toast` holding an `alert` | `Toast` in `api.js` |
+  | Dialogs | `modal` + `modal-box` (`modal-open` on a `<div>`; Ask's `<dialog class="modal">`) | `MODAL`, `MODAL_BOX`, `MODAL_X` in `controls.js` |
+  | Fields | `input`, `select`, `textarea`, `checkbox checkbox-xs checkbox-primary`, `range range-xs` | every field |
+  | Menu | `menu`, the picked item `menu-active` | the menu by the pointer (`dips.js`) |
+  | Tables | `table` | every table (its look set by element: `table` is a Tailwind utility too) |
+
+  Cards and tiles stay the app's own: daisyUI's `card` is a flex column, which would put each piece of inline text
+  in a card on its own line. The top bar (its tabs, the phone's bottom bar and More panel, the athlete menu, the sync
+  popover) is the app's own too, for now.
 * **Tokens** (`@theme`): the utilities have the app's values and no others.
   * Breakpoints `sm` 441 px, `md` 761 px (the top bar's tabs; narrower is the phone's bottom bar), `lg` 1001 px.
   * Text `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-md` 14, `text-base` 15, `text-lg` 17, `text-xl` 20,
@@ -58,8 +77,6 @@ and check every page in light and dark at laptop and phone widths.
   page CSS and no inline `style="margin..."` / `"padding..."` (`tests/test_app_static.py` checks both); the old
   layout helpers (`.row`, `.spacer`, `.small`, `.muted`, `.g2`, `.g3`) are gone. Inline styles stay for values the
   code works out (a bar's width, a series colour).
-* The rest of `app.css` is the app's own component CSS, written with the theme variables: the shared components
-  (cards, tiles, chips, status pills, buttons, the segmented control, inputs, tables, charts and their tooltips, the
-  dialogs, the top bar and its menus) and what follows states set from JS (the calendar's week grid and dragging,
-  the workout builder's canvas, a model table that stacks on a phone). Moving the shared components to daisyUI's is
-  the next step.
+* The rest of `app.css` is the app's own CSS, written with the theme variables: cards, tiles, charts and their
+  tooltips, the top bar and its menus, daisyUI's variables, and what follows states set from JS (the calendar's week
+  grid and dragging, the workout builder's canvas, a model table that stacks on a phone).

@@ -129,8 +129,16 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   app and the charts use (`--ink`, `--muted`, `--s1`...) are defined in those theme blocks, in hex (ECharts reads
   them and can't parse `oklch`). Keep text colours at WCAG AA (4.5:1) in both themes.
 * Tailwind's preflight is off. daisyUI builds only what the `include:` list in `styles/app.css` names; add a
-  component there when a page takes it up. `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and `modal`
-  stay out while the app uses those class names itself. `.btn` is daisyUI's button.
+  component there when a page takes it up. `card`, `stack`, `steps` and `tab` stay out while the app uses those
+  class names itself.
+* The shared components are daisyUI's, named in the markup: `btn` with `btn-primary`, `btn-sm`, `btn-ghost`,
+  `btn-circle`, `btn-error btn-outline`; a segmented row is a `join` of `btn join-item`, the one on `btn-active`
+  (`Segmented`); `badge` for chips and status pills (`widgets.js` `BADGE`, `PILL`, `tone()`); `status` dots;
+  `loading` (`util.js` `SPINNER`); `toast` + `alert`; `modal` (`controls.js` `MODAL`, `MODAL_BOX`, `MODAL_X`, and
+  Ask's `<dialog class="modal">`); `input`, `select`, `textarea`, `checkbox`, `range` on every field; `menu`;
+  `table` on every table. The app's look is set through daisyUI's variables in `styles/app.css` (`.btn`, `.input`,
+  `.menu`...); reach for a daisyUI component and its variants before writing CSS. Cards and tiles stay the app's
+  own (daisyUI's `card` is a flex column, which would stack the inline text in them), and so does the top bar.
 * The cascade: daisyUI, then the app's CSS (`@layer utilities.app`), then Tailwind's utilities, so a utility in the
   markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
   bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),
@@ -139,9 +147,9 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   gap-2.5`, `text-sm text-muted`, `grid gap-3 md:grid-cols-2`), never `style="margin..."` (a test allows none) or
   new page CSS. A long repeated class string is a named `const` in its module (`ROW`, `NOTE`). Inline styles stay
   only for values the code works out (a bar's width, a series colour). Tokens only: no `text-[13.5px]`; the accent
-  is `text-(--accent)`. CSS stays for the shared components (`.card`, `.tile`, `.chip`, `.status`, `.btn`, `.seg`,
-  inputs, tables, charts, the dialogs, the top bar) and for looks that follow states set from JS (the calendar's
-  grid, dragging): moving those to daisyUI components is the next step.
+  is `text-(--accent)`. CSS stays for the app's own components (`.card`, `.tile`, charts and their tooltips, the
+  top bar and its menus), daisyUI's variables, and looks that follow states set from JS (the calendar's grid,
+  dragging).
 * Keep the global `:focus-visible` ring; don't add `outline:none`.
 * Check a style change in light and dark mode at laptop and phone widths (the phone bottom bar has Today, Calendar,
   Fitness, Plan and More).

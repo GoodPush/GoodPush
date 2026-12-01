@@ -161,7 +161,7 @@ def test_utilities_win_over_the_apps_css_which_wins_over_daisyui():
     daisy, app_layer = css.index("@layer daisyui"), css.index("@layer utilities.app{")
     assert css.index("@layer utilities{") < daisy < app_layer                      # daisyUI first, then the app
     assert ".btn{" in css and ".tile{" in css[app_layer:]
-    for unused in (".tooltip{", ".timeline{", ".toggle{", ".tab{"):
+    for unused in (".tooltip{", ".timeline{", ".toggle{", ".tab{", ".navbar{", ".dock{"):
         assert unused not in css, unused
 
 
@@ -203,7 +203,7 @@ def test_the_theme_holds_the_apps_tokens_only():
 def test_every_page_spaces_with_utilities_not_inline_styles_or_layout_helpers():
     """Every page moved to Tailwind utilities: no inline margin / padding is left in index.html or js/ (inline styles
     stay for values the code works out, and a series' colour), and the old layout helpers .row, .spacer, .small,
-    .muted, .g2 and .g3 are gone from the stylesheet and the markup (`seg small` is the segmented control's size)."""
+    .muted, .g2 and .g3 are gone from the stylesheet and the markup."""
     found = []
     for p in [STATIC / "index.html", *modules()]:
         found += [f"{p.name}: {s}" for s in re.findall(r'style="([^"]*)"', p.read_text(encoding="utf-8")) if re.search(r"margin|padding", s)]
@@ -211,12 +211,51 @@ def test_every_page_spaces_with_utilities_not_inline_styles_or_layout_helpers():
     src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
     src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
     helpers = ("row", "spacer", "small", "muted", "g2", "g3")
-    assert not [h for h in helpers if re.search(rf"\.{h}(?![\w-])", src.replace(".seg.small", ""))]
+    assert not [h for h in helpers if re.search(rf"\.{h}(?![\w-])", src)]
     left = []
     for p in [STATIC / "index.html", *modules()]:
         for cls in re.findall(r'class="([^"]*)"', p.read_text(encoding="utf-8")):
-            left += [f"{p.name}: {h}" for h in helpers if re.search(rf"(?<![\w:\[-]){h}(?![\w-])", cls.replace("seg small", "seg"))]
+            left += [f"{p.name}: {h}" for h in helpers if re.search(rf"(?<![\w:\[-]){h}(?![\w-])", cls)]
     assert not left, left
+
+
+def test_the_shared_components_are_daisyuis():
+    """The shared components are daisyUI's, named in the markup: buttons (btn-primary, btn-sm, btn-ghost, btn-circle,
+    btn-error btn-outline), segmented rows (a join of btn join-item, btn-active), badges (chips and status pills),
+    status dots, the spinner, the toast, dialogs (modal), fields (input, select, textarea, checkbox, range), the menu by
+    the pointer and tables. The app's look stays, set through daisyUI's variables; its own CSS for them is gone.
+    Cards and tiles stay the app's (daisyUI's card is a flex column), and so does the top bar for now."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    include = set(re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", "))
+    used = {"button", "join", "badge", "status", "loading", "toast", "alert", "modal", "input", "select", "textarea",
+            "checkbox", "range", "menu", "table"}
+    assert used <= include, used - include
+    code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    gone = (r"\.seg\b", r"\.chip\b", r"\.status[ .]", r"\.led\b", r"\.spin\b", r"\.days\b", r"\.popmenu\b",
+            r"dialog\.ask", r"\.ask-", r"\.modal-x\b", r"\.btn\.(primary|sm|ghost|circle|danger)\b", r"^\.loading\b",
+            r"\.toast\.show", r"\.betachip\b", r"\.task \.tag\b", r"^input:is\(", r"^th, td")
+    assert not [g for g in gone if re.search(g, code, re.M)], [g for g in gone if re.search(g, code, re.M)]
+    old = re.compile(r"(?<![\w:\[-])(seg|chip|led|spin|popmenu|athitem-on)(?![\w-])")
+    left, fields = [], []
+    for p in [STATIC / "index.html", *modules()]:
+        text = p.read_text(encoding="utf-8")
+        for cls in re.findall(r'class="([^"]*)"', text):
+            toks = cls.split()
+            if "btn" in toks and {"primary", "sm", "ghost", "circle", "danger"} & set(toks):
+                left.append(f"{p.name}: {cls}")
+            left += [f"{p.name}: {cls}" for m in old.finditer(cls)]
+        for tag in re.findall(r"<(?:input|select|textarea|table)\b[^>]*", text):
+            if 'type="file"' not in tag and not re.search(r'class="(input|select|textarea|checkbox|range|table)\b', tag):
+                fields.append(f"{p.name}: {tag[:60]}")
+    assert not left, left
+    assert not fields, fields
+    controls, widgets = (JS / "controls.js").read_text(encoding="utf-8"), (JS / "widgets.js").read_text(encoding="utf-8")
+    assert 'x.classList.toggle("btn-active", x === b)' in controls and 'export const MODAL = "modal modal-open z-40";' in controls
+    assert 'export const BADGE = "badge badge-sm ' in widgets and "export const tone = (t) =>" in widgets
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (".join{", ".badge{", ".status{", ".loading-spinner{", ".toast{", ".alert{", ".modal-box{", ".input{",
+                  ".select{", ".textarea{", ".checkbox{", ".range{", ".menu{", ".table{"):
+        assert built in css, built
 
 def test_questions_use_the_apps_dialog_not_the_browsers():
     """confirm() / prompt() / alert() stop the page and look like the browser, not the app: every question goes

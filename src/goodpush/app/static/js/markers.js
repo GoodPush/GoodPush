@@ -70,7 +70,7 @@ class MarkersSection {
         return `<td class="${DCOL}${old(i)}"><span class="${MDOT} ${DOT[v == null ? "nodata" : f ? "fired" : "normal"]}" title="${esc(ms.dates[i] + ": " + t)}"></span></td>`; }).join("")}</tr>`).join("");
       const [cls, lab] = LEVEL[ms.level] || ["green", "Clear"];
       strip = `<div class="${ROW} mt-1"><span class="${PILL} ${tone(cls)}">${ICON[cls]}${lab}</span><span class="text-sm text-muted">as of ${niceDate(ms.as_of)}${ms.firing?.length ? " · " + esc(ms.firing.join(", ")) : ""}</span></div>
-      <div class="tw mt-2.5"><table><thead><tr><th>Last 14 days</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="tw mt-2.5"><table class="table"><thead><tr><th>Last 14 days</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <div class="legend mt-1.5">${Object.entries({fired: "fired", normal: "normal", nodata: "no data"}).map(([k, w]) => `<span><span class="${MDOT} ${DOT[k]}"></span> ${w}</span>`).join("")}</div>`;
     }
     return fb || strip ? `${title}<div class="card">${fb}${strip}</div>` : "";
@@ -91,11 +91,11 @@ class MarkersSection {
     return `<h3>${over ? "Overreaching markers" : "Illness markers"}</h3>
   ${over ? `<p class="-mt-1 text-sm text-muted">Learned from the 2 weeks before the training breaks you confirmed as overreaching. When they fire, the plan goes amber. The automatic guess for overreaching is itself based on load and body signs before the break, so confirming only the guesses partly re-finds those same signals – your own judgement (how you felt, motivation, legs) makes this more honest.</p>` : ""}
   <div class="card">
-    <div class="tw"><table><thead><tr><th>Marker</th><th class="n">Caught</th><th class="n">Alarms / yr</th><th class="n">Real alarms</th><th class="n">Warns</th></tr></thead><tbody>${chosen}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Marker</th><th class="n">Caught</th><th class="n">Alarms / yr</th><th class="n">Real alarms</th><th class="n">Warns</th></tr></thead><tbody>${chosen}</tbody></table></div>
     ${comb}
     <details class="mt-3"><summary class="text-sm">Everything that was tested</summary>
       <p class="text-sm text-muted">Best version of each signal. "Luck would catch" = how many illnesses a signal firing just as often at random would have caught; a marker is only chosen when it clearly beats that (p &lt; 0.1). With a handful of illnesses these are hints, not proof. ${M.episodes} illnesses found, ${M.confirmed_episodes} confirmed by the data.</p>
-      <div class="tw"><table><thead><tr><th>Signal</th><th>Result</th><th class="n">Caught</th><th class="n">Alarms / yr</th><th class="n">Real alarms</th><th class="n">Luck would catch</th></tr></thead><tbody>${all}</tbody></table></div></details>
+      <div class="tw"><table class="table"><thead><tr><th>Signal</th><th>Result</th><th class="n">Caught</th><th class="n">Alarms / yr</th><th class="n">Real alarms</th><th class="n">Luck would catch</th></tr></thead><tbody>${all}</tbody></table></div></details>
     <div class="${ROW} mt-3.5">${over ? "" : `<button class="btn btn-sm" data-act="learn_markers">Analyze again</button>`}<span class="text-sm text-muted">last analysed ${esc(M.analyzed || "")}${over ? "" : " · re-run every few months or after an illness"}</span></div>
   </div>`;
   }

@@ -49,7 +49,7 @@ class SyncPage extends Page {
       <div class="min-w-0 flex-[1_1_240px]"><b>${esc(syncStatus.tip(lv))}</b><div class="text-sm text-muted">${syncStatus.note()}${last ? `<br>${last}` : ""}</div></div>
       ${G.configured ? `<button class="btn btn-primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn btn-primary" href="#settings/keys">Connect Garmin</a>'}
       ${syncStatus.peers().length && LOCAL ? '<button class="btn" data-act="peer_sync_all">Sync other computer</button>' : ""}</div></div>
-    <div class="card my-3 overflow-x-auto p-0"><table class="w-full min-w-170 border-collapse text-md">
+    <div class="card my-3 overflow-x-auto p-0"><table class="table w-full min-w-170 border-collapse text-md">
       <thead><tr>${["Data", "From / to", "Newest", "Last checked", "State"].map((h) => `<th class="${HEAD}">${h}</th>`).join("")}</tr></thead>
       <tbody>${this.rows().map((r) => `<tr>${r.map((c, i) => `<td class="${i === 2 || i === 3 ? DATE_CELL : CELL}">${i < 4 ? esc(c) : c}</td>`).join("")}</tr>`).join("")}</tbody>
     </table></div>

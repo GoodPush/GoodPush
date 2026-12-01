@@ -62,7 +62,7 @@ class SessionModal {
       return `<tr><td class="n">${i + 1}</td><td class="n">${mmss(r.planned_s)} @ ${r.lo}–${r.hi} W</td>
       <td class="n">${r.watts != null ? `${mmss(r.ride_s)} @ <b>${r.watts}</b> W <span class="text-muted">at ${mmss(r.start)}</span>` : "–"}</td>
       <td class="n">${r.watts != null ? mmss(r.on_s) : ""}</td><td>${markers.chipFor(cls, txt)}</td></tr>`; }).join("");
-    return `<div class="tw mt-2"><table class="text-sm"><thead><tr><th class="n">Rep</th><th class="n">Planned</th><th class="n">You rode</th><th class="n">On target</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="tw mt-2"><table class="table text-sm"><thead><tr><th class="n">Rep</th><th class="n">Planned</th><th class="n">You rode</th><th class="n">On target</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   calScore(p) {                     // how the session went (time on target from the ride's power)

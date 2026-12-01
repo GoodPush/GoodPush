@@ -285,7 +285,7 @@ class ModelPage extends Page {
       <div class="mt-1.5 text-sm text-muted">Log posterior</div><div id="mdTraceLp" class="chart xs"></div>
       <div class="mt-1.5 text-sm text-muted">CP today</div><div id="mdTraceCp" class="chart xs"></div></div>
     <div class="card"><div class="${ROW}"><b>Slowest parameters</b>${hint("The parameters with the fewest effective draws, with each chain's mean: one apart = where they disagree.\n• x0: starting states\n• floor / log_tau / log_effect: how training builds and fades\n• eta: week-to-week changes nothing else explains\n• bias / log_sd: each reading kind's offset and spread")}</div>
-      <div class="tw mt-2"><table class="text-sm"><thead><tr><th>Parameter</th><th class="n">ESS</th><th class="n">R-hat</th><th class="n">Chain means</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="tw mt-2"><table class="table text-sm"><thead><tr><th>Parameter</th><th class="n">ESS</th><th class="n">R-hat</th><th class="n">Chain means</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="mt-2.5 text-sm text-muted">Effective draws, all ${G.parameters} parameters</div>${this.essBands(G)}</div>
     </details>`;
   }
@@ -323,7 +323,7 @@ class ModelPage extends Page {
     const rough = ck && !ck[0] ? `<p class="mt-0 mb-2 text-sm text-warn">Rough: the sampling run behind these ranges didn't pass its checks (see Sampler details).</p>` : "";
     if (!rows) return this.bestFitSection();
     return `<h2>Today, with its uncertainty${hint("Where the model puts you today: median and 5-95 % range over its draws.\n• Weeks: the best fit's change over that time\n• Bar: the range around the median (track ±15 %, wider if needed)\n• Narrow: the data pin it down · wide: anywhere in there")}</h2>
-  <div class="card">${rough}<div class="tw"><table><thead><tr><th>Today</th><th class="n">Median</th><th class="n">5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}
+  <div class="card">${rough}<div class="tw"><table class="table"><thead><tr><th>Today</th><th class="n">Median</th><th class="n">5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}
     ${other.length ? `<p class="mt-2 mb-0 text-sm text-muted">Assumed, not learned: ${other.map((x) => `<b>${esc(x.what)}</b> (${esc(x.short)})${hint(x.why)}`).join(" · ")}</p>` : ""}</div>`;
   }
 
@@ -335,7 +335,7 @@ class ModelPage extends Page {
       `<tr><td>${esc(name)}</td><td class="n" data-label="Best fit">${k === "w_prime" ? fmt(P[k][i] / 1000, 1) : fmt(P[k][i])} ${unit}</td>
         <td class="text-sm text-muted" data-label="5–95 %">after a sampling run</td>${this.trendCell(k)}</tr>`).join("");
     return rows ? `<h2>Today, from the best fit${hint("Where the model puts you today, from its single best fit.\n• No range yet: a sampling run adds how sure it is of each number\n• Weeks: the change over that time (the model's line, not one test)\n• The same numbers as the Rider page")}</h2>
-  <div class="card"><div class="tw"><table class="stacktable kv"><thead><tr><th>Today</th><th class="n">Best fit</th><th>5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}</div>` : "";
+  <div class="card"><div class="tw"><table class="table stacktable kv"><thead><tr><th>Today</th><th class="n">Best fit</th><th>5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}</div>` : "";
   }
 
   // the best fit's change over the last TREND_DAYS (S.physio's daily line), "" where it has no line for k
@@ -410,7 +410,7 @@ class ModelPage extends Page {
     }).join("");
     return `<details class="fold" id="mdParams"><summary>Fit parameters <span class="text-sm text-muted">(${fmt(P.length)}, the weekly changes left out)</span></summary>
     ${hint("The model's own numbers, on its own scale (logs and log-odds, as the sampler works with them).\n• Best fit: the single most likely value\n• 5–95 %: over the sampling run's draws" + (draws ? "" : " (none yet)") + "\n• Prior: where the model starts (mean ± sd) before your data\n• From the prior: how far your data moved it, in prior sds (≈ prior: barely, so mostly an assumption)")}
-    <div class="card"><div class="tw"><table class="stacktable kv text-sm"><thead><tr><th>Parameter</th><th class="n">Best fit</th><th class="n">5–95 %</th><th class="n">Prior</th><th class="n">From the prior</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="card"><div class="tw"><table class="table stacktable kv text-sm"><thead><tr><th>Parameter</th><th class="n">Best fit</th><th class="n">5–95 %</th><th class="n">Prior</th><th class="n">From the prior</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     </details>`;
   }
 
@@ -463,7 +463,7 @@ class ModelPage extends Page {
       <td class="n" data-label="Hours a week">${fmt(hw[d], 1)} h<div class="text-sm text-muted">${fmt(ex[d])} h in 2 years</div></td>
       ${PARTS.map(([k, n]) => share(d, k).replace("<td", `<td data-label="${n}"`)).join("")}</tr>`).join("");
     return `<h3 class="mt-5.5">What each kind of riding did for you (last 12 months)${hint("Each kind of riding: your hours a week and its share of each gain (how much you rode × how well it trains that part). A column adds up to 100 %.\n• Below a share: how well it trains that part vs the model's prior\n• \"≈ as assumed\": your data barely changed it (an assumption, not a finding)\n• LT1 closer to 1-h power: how high easy riding reaches\n• CP closer to MAP: how much of it you can sustain\n• MAP: 5-minute power, the ceiling")}</h3>
-  <div class="card"><div class="tw"><table class="stacktable"><thead><tr><th>Riding</th><th class="n">Hours a week</th>${PARTS.map(([, n]) => `<th class="min-w-32.5">${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  <div class="card"><div class="tw"><table class="table stacktable"><thead><tr><th>Riding</th><th class="n">Hours a week</th>${PARTS.map(([, n]) => `<th class="min-w-32.5">${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
 
   html() {
@@ -499,7 +499,7 @@ class ModelPage extends Page {
     <div class="join" id="mdReadFair"><button data-f="1" class="btn join-item${this.readFair.value ? " btn-active" : ""}">Bias removed</button><button data-f="0" class="btn join-item${this.readFair.value ? "" : " btn-active"}">As read</button></div>
     <div class="join" id="mdReadQ">${used.map((k) => `<button data-q="${k}" class="btn join-item${k === q ? " btn-active" : ""}">${READ_LINE[k][0]}</button>`).join("")}</div></div>
     <div id="mdRead" class="chart"></div>
-    <div class="tw mt-2.5"><table class="stacktable kv text-sm"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
+    <div class="tw mt-2.5"><table class="table stacktable kv text-sm"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
   }
 
   // the model version: of the stored fit, of the code this app runs, of the code on disk (models.physio.PhysioRun)

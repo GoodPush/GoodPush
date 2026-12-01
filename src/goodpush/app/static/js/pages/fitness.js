@@ -44,10 +44,9 @@ class FitnessPage extends Page {
     if (e && !(r[0] < this.span(e)[1] && this.span(e)[0] < r[1])) this.editing = null;   // a new stretch elsewhere
     const on = this.editing?.cause || cause, n = Math.round((this.msOf(end) - this.msOf(start)) / 864e5) + 1;
     const d = (x) => esc(niceDate(x, {day: "numeric", month: "short", year: "numeric"}));
-    dips.menu(`<div class="th">${d(start)} – ${d(end)}</div>
-    <div class="mb-1.5 text-sm text-muted">${n} days${this.editing ? " · drag its edges to move them" : ""}. What was it?</div>
-    ${Object.entries(PERIOD).map(([k, [lab, col]]) => `<button data-v="${k}" class="${on === k ? "on" : ""}"><i style="background:var(${col})"></i>${esc(lab)}</button>`).join("")}
-    ${this.editing ? `<button data-v=""><i class="bg-line"></i>Remove this period</button>` : ""}`, (b) => this.savePeriod(start, end, b.dataset.v));
+    dips.menu(`${d(start)} – ${d(end)}`, `${n} days${this.editing ? " · drag its edges to move them" : ""}. What was it?`,
+      [...Object.entries(PERIOD).map(([k, [lab, col]]) => [k, lab, col, on === k]), ...this.editing ? [["", "Remove this period", null, false]] : []],
+      (b) => this.savePeriod(start, end, b.dataset.v));
   }
 
   // saved at once, learned from when marking ends (setMarking). A detected break's own days: you confirm (or
@@ -157,9 +156,9 @@ class FitnessPage extends Page {
     <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i class="bg-s1"></i>Last 90 days</span><span><i class="bg-muted"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
   </div>
   ${(ins.progress || []).length ? `<details class="fold" id="fitGains"><summary>Biggest gains</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Period</th><th class="n">Change</th><th class="n">h/wk</th><th>What was different</th></tr></thead><tbody>${per(ins.progress)}</tbody></table></div></div></details>` : ""}
+  <div class="card"><div class="tw"><table class="table"><thead><tr><th>Period</th><th class="n">Change</th><th class="n">h/wk</th><th>What was different</th></tr></thead><tbody>${per(ins.progress)}</tbody></table></div></div></details>` : ""}
   ${builds ? `<details class="fold" id="fitBuilds"><summary>Your builds compared</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Build</th><th class="n">h/wk</th><th class="n">CTL</th><th class="n">Max ramp</th><th class="n">Quality/wk</th><th class="n">Sleep h</th></tr></thead><tbody>${builds}</tbody></table></div></div></details>` : ""}
+  <div class="card"><div class="tw"><table class="table"><thead><tr><th>Build</th><th class="n">h/wk</th><th class="n">CTL</th><th class="n">Max ramp</th><th class="n">Quality/wk</th><th class="n">Sleep h</th></tr></thead><tbody>${builds}</tbody></table></div></div></details>` : ""}
   <p class="mt-4 text-sm text-muted">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
     The full analysis dashboard is still here: <a href="/dashboard" target="_blank">open dashboard.html</a>. Where the methods come from: <a href="#sources">Sources</a>.</p>`;
   }

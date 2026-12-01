@@ -216,7 +216,7 @@ class SettingsPage extends Page {
     ${home ? `<p class="m-0 text-sm">${home}</p>` : ""}
     ${P.error ? `<div class="adj">${esc(P.error)}</div>` : ""}
     ${router.peerAsk("adj")}
-    ${rows ? `<div class="tw mt-2.5"><table><tbody>${rows}</tbody></table></div>
+    ${rows ? `<div class="tw mt-2.5"><table class="table"><tbody>${rows}</tbody></table></div>
       <p class="${NOTE} mt-1.5 mb-0">Send / Get move rides, health data and the analysis one way; your plan,
         settings and other choices always merge both ways (nothing of yours is lost).</p>` : ""}
     ${joined && LOCAL ? `<div class="${ROW} mt-2.5">

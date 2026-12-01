@@ -186,7 +186,7 @@ class RiderPage extends Page {
     return `<h2>Best efforts${hint(BEST_TIP)}</h2>
   <div class="tiles">${tiles}</div>
   ${ramps ? `<details class="fold"><summary>Ramp tests</summary><div class="card">${hint("Rides where the power stepped up until you couldn't go on.\n• LT1 and LT2 come from them for 8 weeks (ahead of ordinary rides)\n• Top: the last step you finished")}
-    <div class="tw"><table><thead><tr><th>Date</th><th>Ride</th><th class="n">LT1 · bpm</th><th class="n">LT2 · bpm</th><th class="n">Top</th></tr></thead><tbody>${ramps}</tbody></table></div></div></details>` : ""}`;
+    <div class="tw"><table class="table"><thead><tr><th>Date</th><th>Ride</th><th class="n">LT1 · bpm</th><th class="n">LT2 · bpm</th><th class="n">Top</th></tr></thead><tbody>${ramps}</tbody></table></div></div></details>` : ""}`;
   }
 
   // the whole power curve over time (models.power_history.CurveHistory, /api/curve): weeks across, durations 5 s .. 2 h down,
@@ -316,7 +316,7 @@ class RiderPage extends Page {
     <div class="${ROW}"><h3 class="m-0">Where your gains are${hint(`One more session a week for ${R.weeks} weeks, on top of your last ${R.weeks}: what it would add to your 20-minute power (fresh, at the end).\n• LT1 · CP · MAP: the gain in each threshold\n• What it works: how the session splits over the kinds of riding, at today's watts\n• Greyed, "assumed": your rides barely moved the model's assumption\n• Brackets: the likely range`)}</h3><span class="flex-1"></span>
       <div class="join"><button id="riderParts" class="btn btn-sm join-item${parts ? " btn-active" : ""}" title="Show what each session adds to LT1, CP and MAP">LT1 · CP · MAP</button></div></div>
     ${R.draws ? this.rangesAge() : `<p class="mt-0 mb-2 text-sm text-muted">Single best-fit numbers; ranges come with a full model run (goodpush physio --nuts --samples 2500 --ess 400 --max-minutes 540).</p>`}
-    <div class="tw"><table><thead><tr><th>Add one a week</th><th>What it works</th><th>20-min power after ${R.weeks} weeks</th>${parts ? '<th class="n">LT1</th><th class="n">CP</th><th class="n">MAP</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Add one a week</th><th>What it works</th><th>20-min power after ${R.weeks} weeks</th>${parts ? '<th class="n">LT1</th><th class="n">CP</th><th class="n">MAP</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
   }
 

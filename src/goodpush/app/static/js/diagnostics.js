@@ -53,7 +53,7 @@ class DiagnosticsCard {
     const wide = g.id === "folders";
     const rows = g.facts.map((f) => `<tr><td class="${LABEL[wide ? "wide" : "narrow"]}">${esc(f.label)}</td>
       <td class="${CELL}">${f.folder ? this.folder(f) : esc(f.value)}</td></tr>`).join("");
-    return `<div${wide ? ' class="col-span-full"' : ""}><h3 class="mt-0 mb-1">${esc(g.title)}</h3><div class="tw"><table><tbody>${rows}</tbody></table></div></div>`;
+    return `<div${wide ? ' class="col-span-full"' : ""}><h3 class="mt-0 mb-1">${esc(g.title)}</h3><div class="tw"><table class="table"><tbody>${rows}</tbody></table></div></div>`;
   }
 
   folder(f) {

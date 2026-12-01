@@ -59,7 +59,7 @@ class PlanPage extends Page {
       Add a race any time and plan back from it instead.</p>` : `<h3>Suggested from your races</h3>
     <p class="mt-0 ${NOTE}">Weeks your A race needs that none of your phases cover, planned back from the race.</p>`;
     const sugBox = sug.length ? `<div class="card proposal mb-3">${sugHead}
-    <div class="tw"><table><thead><tr><th>Phase</th><th>Dates</th><th class="n">Length</th><th>Why</th></tr></thead><tbody>${sug.map((p) =>
+    <div class="tw"><table class="table"><thead><tr><th>Phase</th><th>Dates</th><th class="n">Length</th><th>Why</th></tr></thead><tbody>${sug.map((p) =>
         `<tr><td>${esc((meta.types[p.type] || {}).label || p.type)}</td><td>${esc(niceDate(p.start))} – ${esc(niceDate(end(p)))}</td>
       <td class="n">${p.weeks} week${p.weeks > 1 ? "s" : ""}</td><td class="text-sm">${esc(p.why)}</td></tr>`).join("")}</tbody></table></div>
     <div class="${ROW} mt-2.5"><button class="btn btn-primary" id="acceptphases">Add these phases</button>
@@ -69,14 +69,14 @@ class PlanPage extends Page {
     return `<h2>Phases &amp; races</h2>
   ${unlocked}${sugBox}
   <div class="card">
-    <div class="tw"><table>${phases ? "<thead><tr><th>Phase</th><th>Dates</th><th class=\"n\">Length</th>"
+    <div class="tw"><table class="table">${phases ? "<thead><tr><th>Phase</th><th>Dates</th><th class=\"n\">Length</th>"
       + "<th>Recovery weeks</th><th class=\"n\">Hours</th></tr></thead>" : ""}
       <tbody>${phases || '<tr><td class="text-muted">No phases: nothing is planned.</td></tr>'}</tbody></table></div>
     <p class="${NOTE}">Build and change your season on the <a href="#calendar">Calendar</a> (click a phase to open
       it there): drag Base, Build, Specialty and Recovery blocks onto the chart, then lock 🔒 it to re-plan, or
       auto-plan it from your races.</p>
     <h3 class="mt-4">Races</h3>
-    <div class="tw"><table>${events ? "<thead><tr><th>Date</th><th>Priority</th><th>Name</th><th>Type</th><th>Series</th><th></th></tr></thead>" : ""}
+    <div class="tw"><table class="table">${events ? "<thead><tr><th>Date</th><th>Priority</th><th>Name</th><th>Type</th><th>Series</th><th></th></tr></thead>" : ""}
       <tbody>${events || '<tr><td class="text-muted">No races yet.</td></tr>'}</tbody></table></div>
     ${ed ? `<p class="mt-2.5 mb-0 text-sm"><b>Editing ${esc(ed.name)}</b> (${esc(niceDate(ed.date))})</p>` : ""}
     <div class="mt-2.5 grid gap-3 md:grid-cols-3 *:mt-0" id="ev-form">

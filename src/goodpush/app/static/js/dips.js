@@ -18,7 +18,10 @@ export const LEVEL = {clear: ["green", "Clear"], watch: ["amber", "Watch"], warn
 // Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
 const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";         // two columns from md, one on a phone
-const SWATCH = "inline-block size-2.5 rounded-[3px]";              // a cause's colour, in the chip and the menu
+const SWATCH = "inline-block size-2.5 flex-none rounded-[3px]";    // a cause's colour, in the chip and the menu
+// the menu by the pointer: daisyUI's menu, and its title and note lines lined up with its items
+const MENU = "menu fixed z-40 min-w-55 gap-0.5 rounded-box border border-line bg-surface p-2.5 text-base shadow-pop";
+const MENU_TEXT = "px-3";
 const NOTE = "mt-1.5 mb-0 text-sm text-muted";                     // a line under the charts
 // a break in the list: a card that opens; its summary a row of the date, what it was, and an empty end column
 const BREAK = "dip overflow-hidden rounded-xl border border-line bg-surface";
@@ -34,11 +37,14 @@ class DipsSection {
   lastPointer = {x: 0, y: 0};
 
   // a small menu at the last pointer: `pick(button)` on a click; a click outside or Escape closes it
-  menu(html, pick) {
-    document.querySelector(".popmenu")?.remove();
-    const box = document.body.appendChild(document.createElement("div"));
-    box.className = "popmenu";
-    box.innerHTML = html;
+  // title and note: HTML; items: [value, words, colour (a --variable; none: grey), on]; a click picks one
+  menu(title, note, items, pick) {
+    document.querySelector("#popmenu")?.remove();
+    const box = document.body.appendChild(document.createElement("ul"));
+    box.id = "popmenu"; box.className = MENU;
+    box.innerHTML = `<li class="${MENU_TEXT} font-semibold">${title}</li><li class="${MENU_TEXT} mb-1.5 text-sm text-muted">${note}</li>` +
+      items.map(([v, lab, col, on]) => `<li><button data-v="${v}"${on ? ' class="menu-active font-semibold"' : ""}><i class="${SWATCH}${col ? "" : " bg-line"}"${
+        col ? ` style="background:var(${col})"` : ""}></i>${esc(lab)}</button></li>`).join("");
     box.style.left = Math.min(this.lastPointer.x + 8, innerWidth - box.offsetWidth - 8) + "px";
     box.style.top = Math.min(this.lastPointer.y + 8, innerHeight - box.offsetHeight - 8) + "px";
     const close = (e) => { if (!e || e.key === "Escape" || (e.type === "pointerdown" && !box.contains(e.target))) {
@@ -49,10 +55,9 @@ class DipsSection {
 
   dropMenu(q) {
     const auto = (CAUSE[q.auto_cause] || [q.auto_cause])[0];
-    this.menu(`<div class="th">Training break · ${esc(niceDate(q.start, {day: "numeric", month: "short", year: "numeric"}))} – ${esc(niceDate(q.end, {day: "numeric", month: "short", year: "numeric"}))}</div>
-    <div class="mb-1.5 text-sm text-muted">${q.days} days off · load −${fmt(q.ctl_drop_pct)} %. What was it?</div>
-    ${Object.entries(CAUSE).map(([k, [lab, col]]) => `<button data-v="${k}" class="${q.label === k ? "on" : ""}"><i style="background:var(${col})"></i>${esc(lab)}</button>`).join("")}
-    <button data-v="" class="${q.label ? "" : "on"}"><i class="bg-line"></i>Automatic guess: ${esc(auto)}</button>`, (b) => {
+    this.menu(`Training break · ${esc(niceDate(q.start, {day: "numeric", month: "short", year: "numeric"}))} – ${esc(niceDate(q.end, {day: "numeric", month: "short", year: "numeric"}))}`,
+      `${q.days} days off · load −${fmt(q.ctl_drop_pct)} %. What was it?`,
+      [...Object.entries(CAUSE).map(([k, [lab, col]]) => [k, lab, col, q.label === k]), ["", `Automatic guess: ${auto}`, null, !q.label]], (b) => {
       q.label = b.dataset.v || null; q.cause = q.label || q.auto_cause;      // shown straight away; the server re-learns
       api.action({action: "label_dip", start: q.start, value: b.dataset.v}, "Saved – re-learning your markers…");
       fitnessPage.chartPMC(null);

@@ -363,7 +363,7 @@ class RidePage extends Page {
     <p class="text-sm text-muted">Found where the power steps up or down${IV.bursty ? " (on 30-s power: this ride's power is bursty, so short surges don't count)" : ""}; tempo and harder.
       Zones from your thresholds that day${IV.anchors ? ` (LT1 ${IV.anchors.lt1} W, CP ${IV.anchors.cp} W, MAP ${IV.anchors.map} W${IV.w_prime ? `, W′ ${fmt(IV.w_prime / 1000, 1)} kJ` : ""})` : ""}, as in your plan: threshold at CP, VO2max between CP and MAP, anaerobic above MAP.
       ${IV.w_prime ? "W′ used: the most of your W′ spent by the end of the interval (W′ balance, as in the stamina chart). " : ""}Click one to select it in the charts.</p>
-    <div class="tw"><table><thead><tr><th class="n">#</th><th class="n">At</th><th class="n">Duration</th><th class="n">Avg power</th><th class="n">of CP</th><th>Zone</th><th>Steps</th>${IV.w_prime ? '<th class="n">W′ used</th>' : ""}<th class="n">Avg HR</th><th class="n">Max HR</th><th class="n" title="How far your heart rate fell in the minute after the interval, and your average power in that minute (– when the next interval came sooner)">HR drop 1 min</th><th class="n" title="How much of the way down to your steady heart rate at that recovery power your heart rate fell in the minute: comparable across recovery powers. Steady heart rate: a straight line from your resting HR to your LTHR at CP">Recovered</th></tr></thead><tbody>${eff}</tbody></table></div></div>` : ""}`;
+    <div class="tw"><table class="table"><thead><tr><th class="n">#</th><th class="n">At</th><th class="n">Duration</th><th class="n">Avg power</th><th class="n">of CP</th><th>Zone</th><th>Steps</th>${IV.w_prime ? '<th class="n">W′ used</th>' : ""}<th class="n">Avg HR</th><th class="n">Max HR</th><th class="n" title="How far your heart rate fell in the minute after the interval, and your average power in that minute (– when the next interval came sooner)">HR drop 1 min</th><th class="n" title="How much of the way down to your steady heart rate at that recovery power your heart rate fell in the minute: comparable across recovery powers. Steady heart rate: a straight line from your resting HR to your LTHR at CP">Recovered</th></tr></thead><tbody>${eff}</tbody></table></div></div>` : ""}`;
   }
 
   // a ramp test ridden from the plan (server ramp_test_detail): the top, max HR, recovery, HR at your thresholds,
@@ -407,9 +407,9 @@ class RidePage extends Page {
     </div>
     ${alpha ? "" : `<p class="${NOTE}">No alpha1 on this ride, so LT1 / LT2 are read from your heart rate instead (they read high). For the validated ones, record the ride with the alphaHRV field on your Garmin too: goodpush takes its alpha1 for this ride.</p>`}
     <h3 class="mt-3.5">Steps</h3>
-    <div class="tw"><table><thead><tr><th>Step</th><th class="n">Target</th><th class="n">Your power</th><th class="n">Time</th><th class="n">HR at end</th><th class="n">Max HR</th><th class="n">Cadence</th></tr></thead><tbody>${steps}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Step</th><th class="n">Target</th><th class="n">Your power</th><th class="n">Time</th><th class="n">HR at end</th><th class="n">Max HR</th><th class="n">Cadence</th></tr></thead><tbody>${steps}</tbody></table></div>
     <h3 class="mt-3.5">Your ramp tests${hint(`Heart rate at ${R.ftp_w ? `${R.ftp_w} W (your FTP now)` : "your FTP"} in each test.\n• Same watts at a lower heart rate = fitter\n• LT1 / LT2 from alpha1 where recorded, else (≈) from heart rate`)}</h3>
-    <div class="tw"><table><thead><tr><th>Date</th><th class="n">Top</th><th class="n">HR at ${R.ftp_w ? `${fmt(R.ftp_w)} W` : "FTP"}</th><th class="n">Recovery 1 min</th><th class="n">Max HR</th><th class="n">LT1</th><th class="n">LT2</th></tr></thead><tbody>${hist}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Date</th><th class="n">Top</th><th class="n">HR at ${R.ftp_w ? `${fmt(R.ftp_w)} W` : "FTP"}</th><th class="n">Recovery 1 min</th><th class="n">Max HR</th><th class="n">LT1</th><th class="n">LT2</th></tr></thead><tbody>${hist}</tbody></table></div>
     ${(R.history || []).length < 2 ? `<p class="${NOTE}">Your next ramp test shows up here next to this one.</p>` : ""}
     <p class="${NOTE}">How these are worked out, and the papers: <a href="#sources">Sources</a>.</p>
   </div>`;
@@ -434,9 +434,9 @@ class RidePage extends Page {
           "How far heart rate fell in the first minute after the last stage. A bigger fall goes with better fitness, but heavy fatigue can speed it up too: read it with the stage powers.")}
     </div>
     <h3 class="mt-3.5">Stages</h3>
-    <div class="tw"><table><thead><tr><th>Stage</th><th class="n">Power</th><th class="n">Heart rate</th><th class="n">Time</th></tr></thead><tbody>${stages}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Stage</th><th class="n">Power</th><th class="n">Heart rate</th><th class="n">Time</th></tr></thead><tbody>${stages}</tbody></table></div>
     <h3 class="mt-3.5">Your LSCTs</h3>
-    <div class="tw"><table><thead><tr><th>Date</th><th class="n">60 %</th><th class="n">80 %</th><th class="n">90 %</th><th class="n">Recovery 1 min</th></tr></thead><tbody>${hist}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th>Date</th><th class="n">60 %</th><th class="n">80 %</th><th class="n">90 %</th><th class="n">Recovery 1 min</th></tr></thead><tbody>${hist}</tbody></table></div>
     ${(L.history || []).length < 2 ? `<p class="${NOTE}">Your next LSCT (each recovery week) shows up here next to this one.</p>` : ""}
   </div>`;
   }
