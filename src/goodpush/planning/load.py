@@ -6,8 +6,8 @@ totals, so the constraints are exact for that spread:
 
 * loading weeks (base / build): CTL rises at least min_ramp a week (soft) and at most the week's
   step of the min -> max staircase (hard); specialty holds 0..+1, maintenance -0.5..+0.5
-* the last loading week of a block is the push: no ramp cap, instead form (TSB) at its end comes down
-  to TSB_PUSH - tired enough to want the recovery week, short of overreaching (TSB < -30)
+* the last loading week of a block is capped like the others (2026-12-01: no push week - a recovery week
+  coming is no reason to overshoot; keep every week within the ramp and don't overload anyone)
 * weekly load grows at most 15 % on the last loading week
 * recovery weeks: at most 70 % of a steady week's load (7 x CTL; about 40 % under the loading weeks); a recovery phase 50 %
 * each week within your hours: the planned days' availability and the weekly cap, at
@@ -29,7 +29,6 @@ RECOVERY_PHASE_SHARE = 0.5
 TSS_GROWTH = 1.15             # weekly load (per day) vs the last loading week
 TSB_A = (10.0, 25.0)          # race-morning form for an A race
 TSB_B = -5.0                  # B race: a mini-taper (2-3 easier days), not a fresh week
-TSB_PUSH = -20.0              # form at the end of a block's last loading week
 PENALTY_RAMP, PENALTY_TSB = 10.0, 100.0
 WEIGHT_RACE_CTL, WEIGHT_END_CTL = 10.0, 1.0
 
@@ -261,7 +260,7 @@ class LoadModel:
 
         weeks: per week {"days": planned days, "kind": "load" | "recovery" | "recovery_phase",
         "ramp": (lo, hi), "cap": max TSS, "races": [(planned days before the race, "A" | "B")],
-        "taper": bool (optional: no minimum ramp), "push": bool (optional: TSB_PUSH instead of the ramp cap)}.
+        "taper": bool (optional: no minimum ramp)}.
         ctl0 / atl0: yesterday's values; ctl_week0: CTL at the start of the first week (its ramp
         counts from there). Returns {"tss", "ctl" (end of each week), "ok"}."""
         W = len(weeks)
@@ -289,17 +288,12 @@ class LoadModel:
             prev, const = (C + w - 1, 0.0) if w else (None, ctl_week0)
             if wk["kind"] == "load":
                 lo, hi = wk["ramp"]
-                r = np.zeros(n)
-                if wk.get("push"):                        # C_w - A_w >= TSB_PUSH (the objective pushes to it)
-                    r[A + w], r[C + w] = 1, -1
-                    ub.append(r)
-                    bub.append(-TSB_PUSH)
-                else:                                     # C_w - C_prev <= hi
-                    r[C + w] = 1
-                    if prev is not None:
-                        r[prev] = -1
-                    ub.append(r)
-                    bub.append(hi + const)
+                r = np.zeros(n)                           # C_w - C_prev <= hi: every loading week, the last too
+                r[C + w] = 1
+                if prev is not None:
+                    r[prev] = -1
+                ub.append(r)
+                bub.append(hi + const)
                 r = np.zeros(n)                           # C_w - C_prev + s_w >= lo (not while tapering)
                 if wk.get("taper"):
                     lo = -1e3

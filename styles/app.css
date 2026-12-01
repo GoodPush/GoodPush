@@ -574,7 +574,6 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
 .hrlim { color:var(--warn); font-weight:600; cursor:help }
 a.hrlim { cursor:pointer; text-decoration:none }   /* goes to the hours setting (HOURS_SETTING) */
 a.hrlim:hover { text-decoration:underline }
-.pushwk { color:var(--accent); font-weight:600; cursor:help }
 .ramp-fast { color:var(--bad); font-weight:600; cursor:help }
 .ramp-slow { color:var(--muted); font-weight:600; cursor:help }
 @media (max-width:760px) {
@@ -584,7 +583,7 @@ a.hrlim:hover { text-decoration:underline }
   .pl, .ac { padding:2px 3px; font-size:10.5px; border-radius:5px }
   .ac { border-left-width:2px }
   .pl .mt, .ac .mt { display:none }
-  .ws { padding:4px; font-size:10px } .ws b { font-size:13px } .ws span:not(:first-of-type):not(.hrlim):not(.pushwk):not(.ramp-fast):not(.ramp-slow) { display:none }
+  .ws { padding:4px; font-size:10px } .ws b { font-size:13px } .ws span:not(:first-of-type):not(.hrlim):not(.ramp-fast):not(.ramp-slow) { display:none }
 }
 
 .card.upd { margin-bottom:14px }

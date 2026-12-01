@@ -242,17 +242,17 @@ def lp_week(kind="load", ramp=(1.5, 2.5), cap=1e4, races=(), days=7):
     return {"days": days, "kind": kind, "ramp": ramp, "cap": cap, "races": list(races)}
 
 
-def test_week_targets_push_the_last_loading_week():
-    from goodpush.planning.load import TSB_PUSH
+def test_the_last_loading_week_stays_within_the_ramp():
+    """2026-12-01: no push week. The block's last loading week, before its recovery week, is capped like the others
+    (a recovery week coming is no reason to overshoot); the flag the scheduler still sets changes nothing."""
     lm = LoadModel()
     weeks = [lp_week(), lp_week(), lp_week() | {"push": True}, lp_week("recovery")]
     r = lm.week_targets(weeks, 60.0, 62.0, 60.0)
-    c, a = lm.project(np.repeat(r["tss"] / 7, 7), 60.0, 62.0)
+    c, _ = lm.project(np.repeat(r["tss"] / 7, 7), 60.0, 62.0)
     ends = np.r_[60.0, c[6::7]]
-    assert np.diff(ends)[2] > 2.5                           # no ramp cap in the push week ...
-    grown = r["tss"][2] / r["tss"][1]
-    assert grown <= 1.15 + 1e-6                               # ... it ends at the push form, unless the
-    assert c[20] - a[20] >= TSB_PUSH - 1e-6 and (c[20] - a[20] < TSB_PUSH + 0.5 or grown > 1.15 - 1e-6)  # growth cap stops it
+    assert (np.diff(ends)[:3] <= 2.5 + 1e-6).all()           # every loading week at most the ramp's top
+    assert r["tss"][2] == pytest.approx(lm.week_targets(weeks[:2] + [lp_week(), lp_week("recovery")],
+                                                         60.0, 62.0, 60.0)["tss"][2])
 
 
 def test_week_targets_ramp_recovery_and_taper():

@@ -5,7 +5,7 @@ import {$, addDays, esc, fmt} from "../util.js";
 import {ask} from "../controls.js";
 import {niceDate, TYPE_LABEL} from "../widgets.js";
 import {forms, router} from "../main.js";
-import {HOURS_LIMITED_TIP, HOURS_SETTING, PUSH_WEEK_TIP, rampChip} from "../calendar/calendar.js";
+import {HOURS_LIMITED_TIP, HOURS_SETTING, rampChip} from "../calendar/calendar.js";
 import {seasonBlocks} from "../calendar/season.js";
 
 // Settings cards built from SETTINGS in config.py (S.settings.schema): every goodpush.toml option, checked and
@@ -95,7 +95,7 @@ class PlanPage extends Page {
     const pl = S.plan || {};
     const weeks = (pl.weeks || []).slice(0, 4).map((w) => `
     <div class="tile">
-      <div class="l">Week of ${niceDate(w.week, {day: "numeric", month: "short"})} · ${esc(w.phase || "")} ${w.block}/${w.week_in_block}${w.recovery ? " (recovery)" : w.taper ? " (taper)" : ""}${w.push ? ` <span class="pushwk" title="${PUSH_WEEK_TIP}">push week</span>` : ""}</div>
+      <div class="l">Week of ${niceDate(w.week, {day: "numeric", month: "short"})} · ${esc(w.phase || "")} ${w.block}/${w.week_in_block}${w.recovery ? " (recovery)" : w.taper ? " (taper)" : ""}</div>
       <div class="v">${fmt(w.hours_planned, 1)}<small>h</small> · ${fmt(w.tss_planned)}<small>TSS</small></div>
       <div class="s">target ${fmt(w.tss_target)} TSS (CTL ${w.ramp_target > 0 ? "+" : ""}${w.ramp_target}/wk)${w.capped ? " – capped by your hours" : ""}</div>
       ${w.hours_limited ? `<a class="s hrlim block" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours: load can only grow with more time</a>` : ""}

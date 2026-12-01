@@ -951,7 +951,6 @@ def calendar_data(proj, daily: pd.DataFrame | None, acts: pd.DataFrame | None) -
             "week_kind": {w["week"]: "taper" if w.get("taper") else "recovery"
                           for w in plan.get("weeks") or [] if w.get("taper") or w.get("recovery")},
             "hours_limited": [w["week"] for w in plan.get("weeks") or [] if w.get("hours_limited")],
-            "push_weeks": [w["week"] for w in plan.get("weeks") or [] if w.get("push")],
             "ramp_flags": {w["week"]: [w["ramp_flag"], w.get("ramp_4wk")] for w in plan.get("weeks") or []
                            if w.get("ramp_flag")},
             "ramp_range": plan.get("ramp_range"), "away": pstate.get("away") or {}}

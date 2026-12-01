@@ -5,7 +5,7 @@ the amounts come from physio.plan.DosePlan: the template's sessions stay (phases
 key days, tests, races: the block structure), the model picks each week's easy hours and how much of its
 key work to keep, for the best forecast on your A / B race mornings (all-out, durations by race type) and
 your fitness at the end of the plan, without more fatigue than you have handled before (95th
-percentile of the fitted fatigue over the last two years). Replaces the ramp, push, recovery-share and
+percentile of the fitted fatigue over the last two years). Replaces the ramp, recovery-share and
 taper rules; the daily optimiser then places the sessions as before.
 """
 from __future__ import annotations

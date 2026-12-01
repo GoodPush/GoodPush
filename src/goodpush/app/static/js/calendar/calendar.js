@@ -24,7 +24,6 @@ const RACE_STAR = {A: "#d4a62a", B: "#b8bcc4", C: "#b5793e"};   // a race's star
 export const HOURS_LIMITED_TIP ="This week uses nearly all the hours it may (weekly hours, each day's time, or the build-up from recent weeks).\n• TSS levels off: progress comes from the interval levels\n• More hours a week or a day (Settings > Plan) lets it grow\n• Click: your hours per week in Settings";
 // where "at your hours" takes you: the setting itself (SettingsPage.jumpTo)
 export const HOURS_SETTING = "#settings/plan/hours_per_week";
-export const PUSH_WEEK_TIP = "The block's last loading week, before its recovery week: the overload.\n• A harder load target (more fatigue)\n• Hours still at most +10 % a week on your recent weeks";
 // a week whose 4-week CTL ramp is outside your range (RampRange): why, and where the range comes from
 const rampTip = (flag, r, rr) => {
   if (!rr) return "";
@@ -219,8 +218,7 @@ class CalendarPage extends Page {
       const sum = W.act ? `<b>${fmt(W.act)}</b><span>TSS${W.min ? ` · ${hrs(W.min)}` : ""}</span>${W.rest ? `<span>plan ${fmt(W.total)} · ${hrs(W.min + W.pmin)}</span>` : ""}`
         : W.rest ? `<b class="pln">${fmt(W.total)}</b><span>TSS · ${hrs(W.pmin)} planned</span>` : '<span class="text-muted">–</span>';
       const rf = (this.CAL.ramp_flags || {})[W.start];
-      const lim = ((this.CAL.push_weeks || []).includes(W.start) ? `<span class="pushwk" title="${PUSH_WEEK_TIP}">push week</span>` : "") +
-        ((this.CAL.hours_limited || []).includes(W.start) ? `<a class="hrlim" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours</a>` : "") +
+      const lim = ((this.CAL.hours_limited || []).includes(W.start) ? `<a class="hrlim" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours</a>` : "") +
         (rf ? rampChip(rf[0], rf[1], this.CAL.ramp_range) : "");
       h += `<div class="wk${w === cw ? " cur" : ""}${w === this.calFocus ? " focus" : ""}" data-w="${w}">${cells}<div class="ws" title="Click to focus this week in the chart and the calendar">${sum}${W.target ? `<span>target ${fmt(W.target)}</span>` : ""}${lim}</div></div>`;
     }
