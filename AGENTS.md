@@ -129,15 +129,34 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   app and the charts use (`--ink`, `--muted`, `--s1`...) are defined in those theme blocks, in hex (ECharts reads
   them and can't parse `oklch`). Keep text colours at WCAG AA (4.5:1) in both themes.
 * Tailwind's preflight is off. daisyUI builds only what the `include:` list in `styles/app.css` names; add a
-  component there when a page takes it up. `card`, `loading`, `stack`, `status`, `steps`, `toast`, `tab` and `modal`
-  stay out while the app uses those class names itself. `.btn` is daisyUI's button.
+  component there when a page takes it up. `card`, `stack`, `steps` and `tab` stay out while the app uses those
+  class names itself.
+* The shared components are daisyUI's, named in the markup: `btn` with `btn-primary`, `btn-sm`, `btn-ghost`,
+  `btn-circle`, `btn-error btn-outline`; a segmented row is a `join` of `btn join-item`, the one on `btn-active`
+  (`Segmented`); `badge` for chips and status pills (`widgets.js` `BADGE`, `PILL`, `tone()`); `status` dots;
+  `loading` (`util.js` `SPINNER`); `toast` + `alert`; `modal` (`controls.js` `MODAL`, `MODAL_BOX`, `MODAL_X`, and
+  Ask's `<dialog class="modal">`); `input`, `select`, `textarea`, `checkbox`, `range` on every field; `menu`;
+  `table` on every table. The app's look is set through daisyUI's variables in `styles/app.css` (`.btn`, `.input`,
+  `.menu`...); reach for a daisyUI component and its variants before writing CSS. Cards and tiles stay the app's
+  own (daisyUI's `card` is a flex column, which would stack the inline text in them).
+* The top bar is daisyUI's `navbar`. Its tabs (`#tabs`) are the app's pills on a laptop and daisyUI's `dock` on a
+  phone (`max-md:dock`: the bottom bar, with `max-md:hidden` on the tabs under More); `main.js` puts `.on` on the
+  page's tab. More, the athlete menu and the sync / Setup popovers are daisyUI `dropdown`s opened by code
+  (`Dropdown` in `controls.js`: `dropdown-open` or `dropdown-close` on the box, never neither), holding a `menu`
+  (More, the athletes) or the popover (`POP` in `status_bar.js`); the sync icon's tip is a `tooltip`, the job chip's
+  bar a `progress`. A `hidden` attribute on an element with a display utility needs `[&[hidden]]:hidden`. The bar
+  fits from 320 px up: short of room, the brand gives way and the tabs and right end don't (`styles/README.md`).
 * The cascade: daisyUI, then the app's CSS (`@layer utilities.app`), then Tailwind's utilities, so a utility in the
   markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
   bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),
   daisyUI's corners and 2 shadows. Tailwind's own colour palette is off.
-* Moving to utilities and daisyUI goes one page at a time. In markup you touch, spacing and layout are utilities,
-  not `style="margin..."` (a test counts those and the count may only go down); inline styles stay for values the
-  code works out. Delete a page's CSS once nothing uses it.
+* Every page is on utilities: layout, spacing, type and colour go in the markup (`flex flex-wrap items-center
+  gap-2.5`, `text-sm text-muted`, `grid gap-3 md:grid-cols-2`), never `style="margin..."` (a test allows none) or
+  new page CSS. A long repeated class string is a named `const` in its module (`ROW`, `NOTE`). Inline styles stay
+  only for values the code works out (a bar's width, a series colour). Tokens only: no `text-[13.5px]`; the accent
+  is `text-(--accent)`. CSS stays for the app's own components (`.card`, `.tile`, charts and their tooltips, the
+  tabs' look), daisyUI's variables, and looks that follow states set from JS (the calendar's grid, dragging, the
+  sync icon's state).
 * Keep the global `:focus-visible` ring; don't add `outline:none`.
 * Check a style change in light and dark mode at laptop and phone widths (the phone bottom bar has Today, Calendar,
   Fitness, Plan and More).

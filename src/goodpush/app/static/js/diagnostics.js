@@ -7,6 +7,14 @@ import {$, esc, LOCAL} from "./util.js";
 
 const LOG_LINES = [100, 400, 2000];
 const LOG_NAMES = {"app.log": "App log (this run)", "app.previous.log": "App log (the run before)"};
+// The card is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                      // a line of things, wrapping
+const NOTE = "text-sm text-muted";                                       // a small grey line
+// the groups of facts side by side as the width allows; the folders and the libraries across the whole width
+const GROUPS = "grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-7 gap-y-4";
+const CELL = "px-1.5 py-1.25";
+// a fact's name: wraps, in the second colour, 45 % of its table (30 % in the wide folders table)
+const LABEL = {narrow: "px-1.5 py-1.25 whitespace-normal text-ink2 w-[45%]", wide: "px-1.5 py-1.25 whitespace-normal text-ink2 w-[30%]"};
 
 class DiagnosticsCard {
   data = null;          // the last /api/diagnostics answer
@@ -22,52 +30,54 @@ class DiagnosticsCard {
 
   inner() {
     const D = this.data;
-    if (!D) return `<p class="small muted m-0">${this.loading ? "Loading…" : "Open this section to see the details."}</p>`;
+    if (!D) return `<p class="${NOTE} m-0">${this.loading ? "Loading…" : "Open this section to see the details."}</p>`;
     return `
-    <div class="row mb-3">
-      <button class="btn sm" id="diagcopy" type="button">Copy for a bug report</button>
-      <button class="btn sm" id="diagreload" type="button">Refresh</button>
-      <span class="small muted">As of ${esc(D.made || "")}</span></div>
-    <p class="small muted mt-0 mb-3.5">The copy leaves out your folders, names and sign-ins, so it can go in a
+    <div class="${ROW} mb-3">
+      <button class="btn btn-sm" id="diagcopy" type="button">Copy for a bug report</button>
+      <button class="btn btn-sm" id="diagreload" type="button">Refresh</button>
+      <span class="${NOTE}">As of ${esc(D.made || "")}</span></div>
+    <p class="${NOTE} mt-0 mb-3.5">The copy leaves out your folders, names and sign-ins, so it can go in a
       public bug report. Folders and logs below stay on this computer.</p>
-    <div class="diaggrid">${D.groups.map((g) => this.group(g)).join("")}</div>
+    <div class="${GROUPS}">${D.groups.map((g) => this.group(g)).join("")}</div>
     <h3 class="mt-5 mb-1.5">Logs</h3>
     ${this.logPicker()}
-    <pre class="log tall" id="diaglogtext" tabindex="0" aria-label="Log text">${esc(this.logText())}</pre>
-    <p class="small muted mt-1.5 mb-0">Logs can hold your folders and the names of your rides: check one before you
+    <pre class="log max-h-105 wrap-anywhere" id="diaglogtext" tabindex="0" aria-label="Log text">${esc(this.logText())}</pre>
+    <p class="${NOTE} mt-1.5 mb-0">Logs can hold your folders and the names of your rides: check one before you
       post it anywhere public.</p>`;
   }
 
   group(g) {
     if (g.id === "packages")                    // versions only: one line
-      return `<div class="wide"><h3>${esc(g.title)}</h3><p class="small m-0">${g.facts.map((f) =>
-        `${esc(f.label)} <span class="muted">${esc(f.value)}</span>`).join(" · ")}</p></div>`;
-    const rows = g.facts.map((f) => `<tr><td>${esc(f.label)}</td><td>${f.folder ? this.folder(f) : esc(f.value)}</td></tr>`).join("");
-    return `<div${g.id === "folders" ? ' class="wide"' : ""}><h3>${esc(g.title)}</h3><div class="tw"><table><tbody>${rows}</tbody></table></div></div>`;
+      return `<div class="col-span-full"><h3 class="mt-0 mb-1">${esc(g.title)}</h3><p class="m-0 text-sm">${g.facts.map((f) =>
+        `${esc(f.label)} <span class="text-muted">${esc(f.value)}</span>`).join(" · ")}</p></div>`;
+    const wide = g.id === "folders";
+    const rows = g.facts.map((f) => `<tr><td class="${LABEL[wide ? "wide" : "narrow"]}">${esc(f.label)}</td>
+      <td class="${CELL}">${f.folder ? this.folder(f) : esc(f.value)}</td></tr>`).join("");
+    return `<div${wide ? ' class="col-span-full"' : ""}><h3 class="mt-0 mb-1">${esc(g.title)}</h3><div class="tw"><table class="table"><tbody>${rows}</tbody></table></div></div>`;
   }
 
   folder(f) {
-    return `<code class="diagpath">${esc(f.value)}</code>${LOCAL ? ` <button class="btn sm" type="button" data-reveal-folder="${esc(f.folder)}">Show</button>` : ""}`;
+    return `<code class="font-[ui-monospace,Consolas,monospace] text-xs leading-[normal] wrap-anywhere">${esc(f.value)}</code>${LOCAL ? ` <button class="btn btn-sm" type="button" data-reveal-folder="${esc(f.folder)}">Show</button>` : ""}`;
   }
 
   logPicker() {
     const logs = this.data?.logs || [];
-    if (!logs.length) return `<p class="small muted m-0">No logs yet.</p>`;
+    if (!logs.length) return `<p class="${NOTE} m-0">No logs yet.</p>`;
     const kb = (n) => n < 1024 ? `${n} bytes` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
     const opt = (l) => {
       const v = `${l.where}|${l.name}`;
       return `<option value="${esc(v)}"${v === this.pick ? " selected" : ""}>${esc(LOG_NAMES[l.name] || l.name)} · ${esc(l.modified)} · ${kb(l.size)}</option>`;
     };
     const app = logs.filter((l) => l.where === "app"), runs = logs.filter((l) => l.where === "run");
-    return `<div class="row">
-      <label class="f" style="flex:1;min-width:220px">Log
-        <select id="diaglog">${app.length ? `<optgroup label="The app">${app.map(opt).join("")}</optgroup>` : ""}
+    return `<div class="${ROW}">
+      <label class="f min-w-55 flex-1">Log
+        <select class="select" id="diaglog">${app.length ? `<optgroup label="The app">${app.map(opt).join("")}</optgroup>` : ""}
           ${runs.length ? `<optgroup label="Runs (fits, refreshes, rides)">${runs.map(opt).join("")}</optgroup>` : ""}</select></label>
-      <label class="f" style="max-width:140px">Last
-        <select id="diaglines">${LOG_LINES.map((n) => `<option value="${n}"${n === this.lines ? " selected" : ""}>${n} lines</option>`).join("")}</select></label>
-      <button class="btn sm" id="diaglogload" type="button" style="align-self:flex-end">Reload log</button>
-      <button class="btn sm" id="diaglogcopy" type="button" style="align-self:flex-end">Copy log</button>
-      ${LOCAL ? '<button class="btn sm" id="diaglogshow" type="button" style="align-self:flex-end">Show file</button>' : ""}</div>`;
+      <label class="f max-w-35">Last
+        <select class="select" id="diaglines">${LOG_LINES.map((n) => `<option value="${n}"${n === this.lines ? " selected" : ""}>${n} lines</option>`).join("")}</select></label>
+      <button class="btn btn-sm self-end" id="diaglogload" type="button">Reload log</button>
+      <button class="btn btn-sm self-end" id="diaglogcopy" type="button">Copy log</button>
+      ${LOCAL ? '<button class="btn btn-sm self-end" id="diaglogshow" type="button">Show file</button>' : ""}</div>`;
   }
 
   logText() {

@@ -1,8 +1,9 @@
 // Small controls every page reuses: look here before writing one by hand.
 import {esc} from "./util.js";
 
-// a row of buttons with one on (a view or range choice): a click marks it, then onPick(button); multi: each button
-// turns on and off by itself (the last one on stays on), onPick(button) after each change
+// a row of buttons with one on (a view or range choice; daisyUI's join of btn join-item, the one on btn-active): a
+// click marks it, then onPick(button); multi: each button turns on and off by itself (the last one on stays on),
+// onPick(button) after each change
 export class Segmented {
   constructor(selector, onPick, multi = false) {
     this.buttons = [...document.querySelectorAll(`${selector} button`)];
@@ -10,11 +11,11 @@ export class Segmented {
     this.buttons.forEach((b) => b.addEventListener("click", () => { if (this.multi ? this.toggle(b) : this.mark(b)) onPick(b); }));
   }
 
-  mark(b) { this.buttons.forEach((x) => x.classList.toggle("on", x === b)); return true; }
+  mark(b) { this.buttons.forEach((x) => x.classList.toggle("btn-active", x === b)); return true; }
 
   toggle(b) {                    // false: it was the last one on
-    if (b.classList.contains("on") && this.buttons.filter((x) => x.classList.contains("on")).length === 1) return false;
-    b.classList.toggle("on");
+    if (b.classList.contains("btn-active") && this.buttons.filter((x) => x.classList.contains("btn-active")).length === 1) return false;
+    b.classList.toggle("btn-active");
     return true;
   }
 }
@@ -59,10 +60,36 @@ export class Lazy {
   forget() { this.data = null; }
 }
 
+// daisyUI's dropdown opened and closed by code (a click on its button, Esc, a click outside): dropdown-open or
+// dropdown-close on its box, never neither (with neither, focus alone opens it, and a second click on the button
+// leaves it open), and aria-expanded on the button. box, button: selectors, looked up when used
+export class Dropdown {
+  constructor(box, button = "") {
+    this.boxSel = box;
+    this.buttonSel = button;
+  }
+
+  get open() { return !!document.querySelector(this.boxSel)?.classList.contains("dropdown-open"); }
+
+  set(on) {
+    const box = document.querySelector(this.boxSel);
+    box.classList.toggle("dropdown-open", on);
+    box.classList.toggle("dropdown-close", !on);
+    if (this.buttonSel) document.querySelector(this.buttonSel)?.setAttribute("aria-expanded", String(on));
+  }
+}
+
 // The app's own questions, in place of the browser's confirm() / prompt(): a title, the question in plain words
 // and buttons that say what they do. Each one is a <dialog> shown modal (the page behind it can't be clicked, Tab
 // stays inside), removed once answered; Esc, Cancel or a click outside it is "no". Keys pressed in it stay in it,
 // so a modal behind it (the builder) or a page's shortcuts (the calendar's) don't see them.
+// A dialog's look (daisyUI's modal; whole class names here, so the build finds them): MODAL on the overlay (a <div>
+// shown with modal-open, above the page's menus), MODAL_BOX on the box with its width (max-w-140, or max-w-250 for
+// a wide one), MODAL_X its close button (data-close)
+export const MODAL = "modal modal-open z-40";
+export const MODAL_BOX = "modal-box relative max-h-[calc(100vh-32px)] border border-line p-4.5 pb-4 shadow-modal";
+export const MODAL_X = '<button class="btn btn-sm btn-circle absolute top-2.5 right-2.5 border-0 bg-surface2 text-xl font-normal text-ink2" data-close aria-label="Close">×</button>';
+
 export class Ask {
   n = 0;
 
@@ -79,15 +106,15 @@ export class Ask {
   open({title, text, yes, no, danger = false, field = null}) {
     const id = `ask${++this.n}`, d = document.createElement("dialog");
     const attrs = Object.entries(field?.input || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
-    d.className = "ask";
+    d.className = "modal";
     d.setAttribute("aria-labelledby", title ? `${id}t` : `${id}b`);
     if (title && text) d.setAttribute("aria-describedby", `${id}b`);
-    d.innerHTML = `<form method="dialog" class="ask-box">
-      ${title ? `<h3 id="${id}t">${esc(title)}</h3>` : ""}
-      ${text ? `<div class="ask-text" id="${id}b">${this.paragraphs(text)}</div>` : ""}
-      ${field ? `<label class="f">${esc(field.label)}<input name="answer" value="${esc(field.value)}"${attrs}></label>` : ""}
-      <div class="ask-btns"><button type="button" class="btn" data-no>${esc(no)}</button>
-        <button class="btn ${danger ? "danger" : "primary"}" data-yes>${esc(yes)}</button></div></form>`;
+    d.innerHTML = `<form method="dialog" class="${MODAL_BOX} max-w-110">
+      ${title ? `<h3 class="mt-0 mb-1.5 text-lg" id="${id}t">${esc(title)}</h3>` : ""}
+      ${text ? `<div class="text-md text-ink2 wrap-anywhere [&_p]:mt-0 [&_p]:mb-2" id="${id}b">${this.paragraphs(text)}</div>` : ""}
+      ${field ? `<label class="f mt-1.5">${esc(field.label)}<input class="input" name="answer" value="${esc(field.value)}"${attrs}></label>` : ""}
+      <div class="modal-action mt-4 flex-wrap"><button type="button" class="btn" data-no>${esc(no)}</button>
+        <button class="btn ${danger ? "btn-error btn-outline" : "btn-primary"}" data-yes>${esc(yes)}</button></div></form>`;
     const input = d.querySelector("input");
     return new Promise((resolve) => {
       let answer = null, down = null;

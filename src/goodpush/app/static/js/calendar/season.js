@@ -168,11 +168,11 @@ class SeasonBlocks {
       title="Drag onto the chart, or double-click to add at the end">${esc(this.label(k).split(" /")[0])}</span>`)
       .join("");
     return `<div class="mt-2 flex flex-wrap items-center gap-1.5"><span class="text-sm">Season</span>${hint(SEASON_HELP)}${chips}
-      <button class="btn sm" id="sbLock"></button>
-      <button class="btn sm" id="sbDiscard" title="Back to the season as planned" hidden>Discard</button>
+      <button class="btn btn-sm" id="sbLock"></button>
+      <button class="btn btn-sm" id="sbDiscard" title="Back to the season as planned" hidden>Discard</button>
       <a class="ml-auto text-sm" href="#plan" title="Your races and the plan's weeks">Races on the Plan page</a>
-      ${this.racing() ? `<button class="btn sm" id="sbAuto" title="Plan the whole season back from your A races">
-        Auto-plan from my races</button>` : `<button class="btn sm" id="sbAuto" title="${esc(GENERIC_TIP)}">
+      ${this.racing() ? `<button class="btn btn-sm" id="sbAuto" title="Plan the whole season back from your A races">
+        Auto-plan from my races</button>` : `<button class="btn btn-sm" id="sbAuto" title="${esc(GENERIC_TIP)}">
         Lay out a general plan</button>`}
     </div><div id="seasonEdit"></div>`;
   }
@@ -185,18 +185,18 @@ class SeasonBlocks {
     const types = KINDS.map((k) =>
       `<option value="${k}"${k === b.type ? " selected" : ""}>${esc(this.label(k))}</option>`);
     const start = this.sel === 0
-      ? `<label class="f">Season starts<input id="sbStart" type="date" value="${esc(this.start)}"></label>` : "";
+      ? `<label class="f">Season starts<input class="input" id="sbStart" type="date" value="${esc(this.start)}"></label>` : "";
     const dates = `${esc(niceDate(p.start))} – ${esc(niceDate(p.end))}${recs.length ? " · recovery weeks:" : ""}`;
     const recButtons = recs.map((k) =>
-      `<button class="btn sm" data-rec="${k}" title="Take this recovery week out">week ${k + 1} ×</button>`).join("");
+      `<button class="btn btn-sm" data-rec="${k}" title="Take this recovery week out">week ${k + 1} ×</button>`).join("");
     box.innerHTML = `<div class="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
-      <label class="f">Name<input class="w-37.5" id="sbName" value="${esc(b.name || "")}"></label>
-      <label class="f">Type<select id="sbType">${types.join("")}</select></label>
-      <label class="f">Weeks<input class="w-16" id="sbWeeks" type="number" min="1" max="52" value="${b.weeks}"></label>
-      <label class="f">Hours / week<input class="w-20" id="sbHours" type="number" min="0" max="40" step=".5"
+      <label class="f">Name<input class="input w-37.5" id="sbName" value="${esc(b.name || "")}"></label>
+      <label class="f">Type<select class="select" id="sbType">${types.join("")}</select></label>
+      <label class="f">Weeks<input class="input w-16" id="sbWeeks" type="number" min="1" max="52" value="${b.weeks}"></label>
+      <label class="f">Hours / week<input class="input w-20" id="sbHours" type="number" min="0" max="40" step=".5"
         value="${b.hours ?? ""}" placeholder="usual"></label>
       ${start}<span class="text-sm text-muted">${dates}</span>${recButtons}
-      <button class="btn sm danger ml-auto" id="sbDel">Delete block</button></div>`;
+      <button class="btn btn-sm btn-error btn-outline ml-auto" id="sbDel">Delete block</button></div>`;
     const on = (id, f) => $(id, box)?.addEventListener("change", (e) => {
       f(e.target.value); this.changed(); this.settle();
     });
@@ -255,7 +255,7 @@ class SeasonBlocks {
     b.textContent = this.dirty ? "🔓 Lock and plan" : "🔒 Planned";
     b.title = this.dirty ? "Your season changes aren't planned yet: lock them to re-plan"
       : "The plan follows this season · change a block to unlock it";
-    b.classList.toggle("primary", this.dirty); b.disabled = !this.dirty; d.hidden = !this.dirty;
+    b.classList.toggle("btn-primary", this.dirty); b.disabled = !this.dirty; d.hidden = !this.dirty;
   }
 
   discard() {                     // back to the season as planned

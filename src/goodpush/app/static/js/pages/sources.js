@@ -105,11 +105,12 @@ const SOURCES = [
 ];
 
 class SourcesPage extends Page {
+  // styled with Tailwind utilities (styles/README.md): a card per topic, its references in a small list
   html() {
     return `<h1>Sources</h1>
   <p class="sub">Where goodpush's methods come from. Your own results (ramp ranges, illness links, what drove your gains) are from your data alone: n = 1 and observational, so read them as hints to test, not findings.</p>
-  ${SOURCES.map(([topic, use, refs]) => `<div class="card sources"><h3>${esc(topic)}</h3><p class="small muted">${esc(use)}</p>
-    <ul>${refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>`).join("")}`;
+  ${SOURCES.map(([topic, use, refs]) => `<div class="card mb-2.5"><h3 class="mt-0 mb-0.5">${esc(topic)}</h3><p class="text-sm text-muted">${esc(use)}</p>
+    <ul class="mt-1.5 mb-0 pl-5 text-sm *:my-0.75">${refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>`).join("")}`;
   }
 }
 export const sourcesPage = new SourcesPage();

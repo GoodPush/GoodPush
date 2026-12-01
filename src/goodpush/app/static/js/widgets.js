@@ -11,6 +11,16 @@ export const STATUS_LABEL = {green: "Good to go", amber: "Go easier", red: "Rest
 export const TYPE_LABEL = {rest: "Rest", recovery: "Recovery", endurance: "Endurance", long: "Long ride", threshold: "Threshold",
   vo2max: "VO2max", sweetspot: "Sweet spot", tempo: "Tempo", test: "FTP test", long_endurance: "Long ride",
   anaerobic: "Anaerobic", race: "Race", ramp: "Ramp test", durability: "Durability", lsct: "LSCT"};
+// The pieces are styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+// A morning's oval in its verdict's colour (grey: no verdict)
+const DOT = {green: "bg-good", amber: "bg-warn", red: "bg-bad"};
+// daisyUI's badge in the app's colours: BADGE a short label (a chip), PILL a verdict with its icon; tone() its
+// colours: done / green, amber, missed / skipped / red, today, anything else plain
+export const BADGE = "badge badge-sm rounded-full border-0 px-2 align-baseline font-semibold";
+export const PILL = "ico badge h-auto gap-2 rounded-full border-0 py-1.5 pr-3 pl-2.25 align-baseline text-base font-semibold [&_svg]:size-4.5";
+const TONE = {done: "bg-good-bg text-good", green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn",
+  missed: "bg-bad-bg text-bad", skipped: "bg-bad-bg text-bad", red: "bg-bad-bg text-bad", today: "bg-(--accent) text-(--accent-ink)"};
+export const tone = (t) => TONE[t] || "bg-surface2 text-ink2";
 // helpers
 // 💡 an explanation kept out of the way: shown on hover, keyboard focus or a tap
 export const hint = (text) => `<span class="hint" tabindex="0" role="note" aria-label="${esc(text)}" data-tip="${esc(text)}">💡</span>`;
@@ -20,9 +30,9 @@ export function adjustRow(steps, easier, harder, base, tip) {
   const n = Math.abs(steps);
   const now = !steps ? base : `${n} step${n > 1 ? "s" : ""} ${steps < 0 ? "easier" : "harder"}`;
   const btn = (d, on, label, off) =>
-    `<button class="btn sm" data-adjust="${d}"${on ? "" : ` disabled title="${off}"`}>${label}</button>`;
-  return `<div class="row adjust">${btn(-1, easier, "− Easier", "As easy as it gets")}
-    <span class="small muted">${esc(now)}</span>${btn(1, harder, "Harder +", "As hard as it gets")}${hint(tip)}</div>`;
+    `<button class="btn btn-sm" data-adjust="${d}"${on ? "" : ` disabled title="${off}"`}>${label}</button>`;
+  return `<div class="mt-2.5 flex flex-wrap items-center gap-2">${btn(-1, easier, "− Easier", "As easy as it gets")}
+    <span class="text-sm text-muted">${esc(now)}</span>${btn(1, harder, "Harder +", "As hard as it gets")}${hint(tip)}</div>`;
 }
 export const today = () => S.plan?.generated || S.today?.date;
 export const sessions = () => S.plan?.sessions || [];
@@ -32,7 +42,7 @@ export function sessionOn(ds) { return sessions().find((s) => s.date === ds); }
 export function signsRow(rd) {
   const G = rd.signs || [], cls = ["green", "amber", "red"];
   if (!G.length) return "";
-  return `<div class="signs">${G.map((g) => `<span class="status sm ${cls[Math.min(g.points, 2)]}" title="${esc(g.text)}">${esc(g.name)}</span>`).join("")}
+  return `<div class="mt-2.5 flex flex-wrap items-center gap-1">${G.map((g) => `<span class="${BADGE} ${tone(cls[Math.min(g.points, 2)])}" title="${esc(g.text)}">${esc(g.name)}</span>`).join("")}
     ${hint("This morning's signs against your usual (hover one for its numbers).\n• Green: normal · amber: a bit off (1 point) · red: well off (2 points)\n• 2 points together: an amber day; 4: red\n• One sign alone changes nothing\n• How you feel and your illness markers count on their own")}</div>`;
 }
 // the last 7 mornings' readiness, today last: one oval each in the colour-blind-safe status colours (--good / --warn / --bad),
@@ -44,10 +54,10 @@ export function morningsStrip(rd) {
   const dot = (m) => {
     const t = `${niceDate(m.date, {weekday: "short", day: "numeric", month: "short"})}: ${STATUS_LABEL[m.status] || m.status}`
       + ` – ${m.reasons.length ? m.reasons.join("; ") : "nothing flagged"}`;
-    return `<span class="mdot7 ${esc(m.status)}" role="img" title="${esc(t)}" aria-label="${esc(t)}"></span>`;
+    return `<span class="h-2.5 w-5.5 rounded-full shadow-[inset_0_0_0_1px_var(--mring)] ${DOT[m.status] || "bg-line"}" role="img" title="${esc(t)}" aria-label="${esc(t)}"></span>`;
   };
-  return `<div class="mornings"><span>Last 7 mornings</span><span class="mdots">${M.map(dot).join("")}</span>
-    <span class="muted">${n ? `${n} not green` : "all green"}${rd.streak ? " – a run: tomorrow easy too, until a green morning" : ""}</span></div>`;
+  return `<div class="mt-2.5 flex flex-wrap items-center gap-2.5 text-sm text-ink2"><span>Last 7 mornings</span><span class="inline-flex gap-1.25">${M.map(dot).join("")}</span>
+    <span class="text-muted">${n ? `${n} not green` : "all green"}${rd.streak ? " – a run: tomorrow easy too, until a green morning" : ""}</span></div>`;
 }
 export function niceDate(ds, opts = {weekday: "short", day: "numeric", month: "short"}) {
   return new Date(ds + "T12:00:00").toLocaleDateString(undefined, opts);
@@ -84,9 +94,9 @@ function stepDur(m) {  // 30 s, 2 min, 4:45, 1:30 h
   return s >= 3600 ? hhmm(s / 60) : s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s / 60} min`;
 }
 function stepItem(b) {  // a step, or {reps, steps}: repeats nest (a set of micro intervals in its sets)
-  if (b.steps) return b.reps > 1 ? `<li class="rep"><b>${b.reps} ×</b><ul class="steps">${b.steps.map(stepItem).join("")}</ul></li>`
+  if (b.steps) return b.reps > 1 ? `<li class="flex-col gap-0.5"><b>${b.reps} ×</b><ul class="steps mt-0 ml-4.5 border-l-2 border-grid pl-2.5 *:border-t-0 *:py-0.75">${b.steps.map(stepItem).join("")}</ul></li>`
     : b.steps.map(stepItem).join("");
-  return `<li><span>${stepDur(b.min)} ${esc(b.name)}${b.cadence ? ` · ${b.cadence} rpm` : ""}${b.cue ? ` <small class="muted">${esc(b.cue)}</small>` : ""}</span><span class="w">${stepW(b)}</span></li>`;
+  return `<li><span>${stepDur(b.min)} ${esc(b.name)}${b.cadence ? ` · ${b.cadence} rpm` : ""}${b.cue ? ` <small class="text-muted">${esc(b.cue)}</small>` : ""}</span><span class="w">${stepW(b)}</span></li>`;
 }
 // a step's watts: 200–215 W, a ramp 150–160 → 250–260 W
 const stepW = (b) => `${b.lo}–${b.hi}${b.lo_end != null ? ` → ${b.lo_end}–${b.hi_end}` : ""} W`;
@@ -95,31 +105,31 @@ export function stepsList(s) {
   return bl.length ? `<ul class="steps">${bl.map(stepItem).join("")}</ul>` : "";
 }
 export function statusChip(s) {
-  if (s.date === today()) return '<span class="chip today">Today</span>';
-  if (s.status) return `<span class="chip ${esc(s.status)}">${esc(s.status)}</span>`;
+  if (s.date === today()) return `<span class="${BADGE} ${tone("today")}">Today</span>`;
+  if (s.status) return `<span class="${BADGE} ${tone(s.status)}">${esc(s.status)}</span>`;
   return "";
 }
 // today's session with steps: ride it with `goodpush ride` (the trainer and the overlay on this computer)
 export const rideable = (p, ds) => ds === today() && p.type !== "rest" && p.steps?.length && p.status !== "done";
-export const rideButton = (key) => `<button class="btn sm primary" data-ride-key="${esc(key)}" title="Opens the goodpush ride overlay on this computer">▶ Ride it now</button>`;
+export const rideButton = (key) => `<button class="btn btn-sm btn-primary" data-ride-key="${esc(key)}" title="Opens the goodpush ride overlay on this computer">▶ Ride it now</button>`;
 export function rideIt(key) {
   api.action({action: "ride", key}, "Opening the ride window – it stays on top; your trainer takes the watts.");
 }
 export function markButtons(s) {
   if (s.type === "rest") return "";
   const done = s.status === "done", sk = s.status === "skipped";
-  return `<div class="row" style="margin-top:12px">
+  return `<div class="mt-3 flex flex-wrap items-center gap-2.5">
     ${rideable(s, s.date) ? rideButton(s.key || s.date) : ""}
-    <button class="btn sm ${done ? "primary" : ""}" data-mark="${s.date}" data-v="${done ? "" : "done"}">${done ? "✓ Done" : "Mark done"}</button>
-    <button class="btn sm" data-mark="${s.date}" data-v="${sk ? "" : "skipped"}">${sk ? "Skipped (undo)" : "Skipped"}</button>
-    ${s.fit ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(s.fit)}" download>Workout (.fit)</a>` : ""}
-    ${s.zwo ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(s.zwo)}" download title="For Incyclist, Zwift, TrainingPeaks, the MyWhoosh Workout Builder">Zwift / Incyclist file</a>` : ""}
-    ${s.icu ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(s.icu)}" download title="Paste into an intervals.icu workout">intervals.icu text</a>` : ""}
+    <button class="btn btn-sm ${done ? "btn-primary" : ""}" data-mark="${s.date}" data-v="${done ? "" : "done"}">${done ? "✓ Done" : "Mark done"}</button>
+    <button class="btn btn-sm" data-mark="${s.date}" data-v="${sk ? "" : "skipped"}">${sk ? "Skipped (undo)" : "Skipped"}</button>
+    ${s.fit ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(s.fit)}" download>Workout (.fit)</a>` : ""}
+    ${s.zwo ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(s.zwo)}" download title="For Incyclist, Zwift, TrainingPeaks, the MyWhoosh Workout Builder">Zwift / Incyclist file</a>` : ""}
+    ${s.icu ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(s.icu)}" download title="Paste into an intervals.icu workout">intervals.icu text</a>` : ""}
   </div>`;
 }
 export function sessionCard(s, big = true) {
   if (!s && sessions().length) return `<div class="card"><div class="sess-head"><div class="sess-title">Rest day</div></div><div class="why">Nothing planned today.</div></div>`;
-  if (!s) return `<div class="card muted">No plan yet – run <code>goodpush plan</code>.</div>`;
+  if (!s) return `<div class="card text-muted">No plan yet – run <code>goodpush plan</code>.</div>`;
   if (s.type === "rest") {
     return `<div class="card"><div class="sess-head"><div class="sess-title">Rest day</div></div><div class="why">${esc(s.why)}</div>${s.adjusted ? `<div class="adj">${esc(s.adjusted)}</div>` : ""}</div>`;
   }
@@ -180,10 +190,10 @@ class ProfileTip {
   follow(e) {
     const r = e.target.closest ? e.target.closest("[data-m]") : null;
     if (!r) { if (this.box) this.box.hidden = true; return; }
-    if (!this.box) { this.box = document.body.appendChild(document.createElement("div")); this.box.className = "tip proftip"; }
+    if (!this.box) { this.box = document.body.appendChild(document.createElement("div")); this.box.className = "tip fixed z-50 bg-surface shadow-pop"; }
     const d = r.dataset, ftp = S?.plan?.ftp || 200, pct = (v) => Math.round(v / ftp * 100);
     this.box.innerHTML = `<div class="th">${esc(d.n)}</div>${stepDur(+d.m)}<b>${esc(d.w)}</b>
-    ${d.lo ? `<span class="muted">${pct(+d.lo)}–${pct(+d.hi)} % FTP</span>` : ""}`;
+    ${d.lo ? `<span class="ml-1.5 text-muted">${pct(+d.lo)}–${pct(+d.hi)} % FTP</span>` : ""}`;
     this.box.hidden = false;
     const W = this.box.offsetWidth, H = this.box.offsetHeight, box = r.ownerSVGElement.getBoundingClientRect();
     this.box.style.left = Math.max(8, Math.min(e.clientX - W / 2, innerWidth - W - 8)) + "px";

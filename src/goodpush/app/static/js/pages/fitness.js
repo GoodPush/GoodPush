@@ -3,7 +3,7 @@ import {Pref, Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S} from "../api.js";
 import {$, css, esc, fmt, hhmm} from "../util.js";
-import {hint, niceDate, tile, TYPE_LABEL} from "../widgets.js";
+import {BADGE, hint, niceDate, tile, tone, TYPE_LABEL} from "../widgets.js";
 import {CAUSE, dips, PERIOD} from "../dips.js";
 import {typeColor} from "../calendar/calendar.js";
 import {EChart, SelectionPanel, TimeWindow} from "../charts.js";
@@ -11,6 +11,10 @@ import {EChart, SelectionPanel, TimeWindow} from "../charts.js";
 export const ZOOM_HELP = "• Zoom: Ctrl + wheel or pinch, or drag the ends of the bar under the chart\n• Zoomed in: drag, Shift + wheel or the bar moves sideways\n• Double-click: show it all";
 // form (TSB) in words, the usual cut-offs: [lowest TSB, word], highest first
 const FORM_WORDS = [[5, "fresh"], [-10, "neutral"], [-30, "building"], [-Infinity, "very tired"]];
+// Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
+const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";         // two columns from md, one on a phone
+const TIP_NOTE = "mt-0.5 max-w-80 whitespace-normal [&_b]:ml-0";  // a ride's title or note in the load chart's tooltip
 
 class FitnessPage extends Page {
   showGains = new Pref("pmc_gains", false);   // the load chart's gains bands (FTP up 4 % or more)
@@ -40,10 +44,9 @@ class FitnessPage extends Page {
     if (e && !(r[0] < this.span(e)[1] && this.span(e)[0] < r[1])) this.editing = null;   // a new stretch elsewhere
     const on = this.editing?.cause || cause, n = Math.round((this.msOf(end) - this.msOf(start)) / 864e5) + 1;
     const d = (x) => esc(niceDate(x, {day: "numeric", month: "short", year: "numeric"}));
-    dips.menu(`<div class="th">${d(start)} – ${d(end)}</div>
-    <div class="small muted">${n} days${this.editing ? " · drag its edges to move them" : ""}. What was it?</div>
-    ${Object.entries(PERIOD).map(([k, [lab, col]]) => `<button data-v="${k}" class="${on === k ? "on" : ""}"><i style="background:var(${col})"></i>${esc(lab)}</button>`).join("")}
-    ${this.editing ? `<button data-v=""><i style="background:var(--line)"></i>Remove this period</button>` : ""}`, (b) => this.savePeriod(start, end, b.dataset.v));
+    dips.menu(`${d(start)} – ${d(end)}`, `${n} days${this.editing ? " · drag its edges to move them" : ""}. What was it?`,
+      [...Object.entries(PERIOD).map(([k, [lab, col]]) => [k, lab, col, on === k]), ...this.editing ? [["", "Remove this period", null, false]] : []],
+      (b) => this.savePeriod(start, end, b.dataset.v));
   }
 
   // saved at once, learned from when marking ends (setMarking). A detected break's own days: you confirm (or
@@ -96,7 +99,7 @@ class FitnessPage extends Page {
     const d = (x) => esc(niceDate(this.dayOf(x), {day: "numeric", month: "short", year: "numeric"}));
     const sign = (v, k = 1) => (v > 0 ? "+" : "") + fmt(v, k), wk = s.ridden / 7;
     const rr = S.plan?.ramp_range, word = s.ramp == null || !rr ? "" : s.ramp > rr.hi ? " · faster" : s.ramp < rr.lo && s.ramp > 0 ? " · slower" : "";
-    this.selPanel.draw(`<b>${d(s.start)} – ${d(s.end)}</b> <span class="muted">(${s.n} days${s.planned ? ", partly planned" : ""})</span>`, `<div class="tiles">
+    this.selPanel.draw(`<b>${d(s.start)} – ${d(s.end)}</b> <span class="text-muted">(${s.n} days${s.planned ? ", partly planned" : ""})</span>`, `<div class="tiles">
       ${tile("Ramp rate", s.ramp == null ? "–" : sign(s.ramp), "CTL/wk", `load ${fmt(s.ctl0)} → ${fmt(s.ctl1)}`, "",
         "How fast your load (CTL) rose or fell over the stretch, per week.\n• Your range (Plan page): ramps that brought gains without more illness\n• Else the usual 1.5–5 a week")}
       ${tile("Steepest week", s.steep == null ? "–" : sign(s.steep), "CTL", rr ? `your range ${fmt(rr.lo, 1)}–${fmt(rr.hi, 1)}/wk${word}` : "", "",
@@ -118,13 +121,13 @@ class FitnessPage extends Page {
       addEventListener("hashchange", () => { if (this.marking) this.setMarking(false); }, {once: true});
     this.marking = on;
     if (!on) this.editing = this.pmcSel.range = null;
-    $("#pmcmark")?.classList.toggle("on", on);
+    $("#pmcmark")?.classList.toggle("btn-active", on);
     this.chartPMC(null);
   }
 
   html() {
     const p = S.power || {}, t = S.today || {}, ins = S.insights || {};
-    const per = (rows) => rows.map((q) => `<tr><td>${esc(q.start)} → ${esc(q.end)}${q.yours ? ' <span class="chip">✎ yours</span>' : ""}</td><td class="n">${q.change_pct > 0 ? "+" : ""}${fmt(q.change_pct, 1)} %</td><td class="n">${fmt(q.hours_wk, 1)}</td><td>${esc(q.what_was_different || "")}</td></tr>`).join("");
+    const per = (rows) => rows.map((q) => `<tr><td>${esc(q.start)} → ${esc(q.end)}${q.yours ? ` <span class="${BADGE} ${tone()}">✎ yours</span>` : ""}</td><td class="n">${q.change_pct > 0 ? "+" : ""}${fmt(q.change_pct, 1)} %</td><td class="n">${fmt(q.hours_wk, 1)}</td><td>${esc(q.what_was_different || "")}</td></tr>`).join("");
     const builds = (ins.builds || []).map((b) => `<tr><td>${esc(b.label)}</td><td class="n">${fmt(b.hours_wk, 1)}</td><td class="n">${fmt(b.ctl_end)}</td><td class="n">${fmt(b.max_ramp_4wk, 1)}</td><td class="n">${fmt(b.quality_wk, 1)}</td><td class="n">${fmt(b.sleep_h, 1)}</td></tr>`).join("");
     return `
   <h1>Fitness &amp; power</h1>
@@ -137,26 +140,26 @@ class FitnessPage extends Page {
   </div>
   <h2>Load, fatigue and form${hint("• Load (CTL): training load over ~6 weeks · Fatigue (ATL): over ~1 week\n• Form (TSB) = load − fatigue: negative while building, positive when rested\n• A ride's load is TSS (an hour all-out = 100)\n• Shaded: breaks (illness, travel, time off) · dashed: the plan\n• Click a day: its ride · a break: say what it was · hover: titles and notes\n• Drag across a chart: that stretch's numbers and ramp rate; double-click clears it\nMark periods:\n• Drag across the load chart to mark days (illness, travel, a gain …)\n• Click one of yours (✎) to change it; drag its edges to move it\n• Picking a found break as it is confirms it (✓)\n• Switching off (or leaving) learns from them once: illness / overreaching markers, Biggest gains\nZoom:\n• Ctrl + wheel, pinch, Zoom to it on a stretch, or the ends of the bar under the charts\n• Zoomed in: Shift + drag, Shift + wheel or the bar moves sideways; All shows it all")}</h2>
   <div class="card">
-    <div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>Load (CTL)</span><span><i style="background:var(--s2)"></i>Fatigue (ATL)</span><span><i class="dash" style="border-color:var(--muted)"></i>Planned (if you ride the plan)</span></div><span class="spacer"></span>
-    <div class="seg"><button id="pmcgains" class="${this.showGains.value ? "on" : ""}" title="Shade the stretches where your FTP rose 4 % or more">Gains</button><button id="pmcmark" class="${this.marking ? "on" : ""}" title="Drag across the load chart to mark a period and say what it was">Mark periods</button></div>
-    <div class="seg" id="pmcrange"><button data-d="90">3 m</button><button data-d="180" class="on">6 m</button><button data-d="365">1 y</button><button data-d="0">All</button></div></div>
+    <div class="${ROW}"><div class="legend"><span><i class="bg-s1"></i>Load (CTL)</span><span><i class="bg-s2"></i>Fatigue (ATL)</span><span><i class="dash border-muted"></i>Planned (if you ride the plan)</span></div><span class="flex-1"></span>
+    <div class="join"><button id="pmcgains" class="btn join-item${this.showGains.value ? " btn-active" : ""}" title="Shade the stretches where your FTP rose 4 % or more">Gains</button><button id="pmcmark" class="btn join-item${this.marking ? " btn-active" : ""}" title="Drag across the load chart to mark a period and say what it was">Mark periods</button></div>
+    <div class="join" id="pmcrange"><button class="btn join-item" data-d="90">3 m</button><button data-d="180" class="btn join-item btn-active">6 m</button><button class="btn join-item" data-d="365">1 y</button><button class="btn join-item" data-d="0">All</button></div></div>
     <div class="selgrid"><div>
     <div id="pmc" class="chart"></div>
-    <div class="legend"><span><i class="band" style="background:var(--s3)"></i>Form (TSB): above 0 fresh, below 0 tired</span></div>
+    <div class="legend"><span><i class="band bg-s3"></i>Form (TSB): above 0 fresh, below 0 tired</span></div>
     <div id="pmcForm" class="chart xs"></div>
     </div><aside id="pmcsel" class="selpanel"></aside></div>
-    <div class="legend" style="margin-top:6px"><span id="pmcGainsKey" ${this.showGains.value ? "" : "hidden"}><i class="band" style="background:var(--good)"></i>Gains (FTP up 4 %+)</span>
-      <span><i class="band" style="background:var(--s2)"></i>Training breaks found, by cause (✓ = you confirmed it)</span><span><i class="band" style="background:var(--s1)"></i>✎ Periods you marked (stronger)</span></div>
+    <div class="legend mt-1.5"><span id="pmcGainsKey" ${this.showGains.value ? "" : "hidden"}><i class="band bg-good"></i>Gains (FTP up 4 %+)</span>
+      <span><i class="band bg-s2"></i>Training breaks found, by cause (✓ = you confirmed it)</span><span><i class="band bg-s1"></i>✎ Periods you marked (stronger)</span></div>
   </div>
-  <div class="grid g2" style="margin-top:12px">
-    <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i style="background:var(--s1)"></i>FTP</span><span><i class="dot" style="background:var(--s2)"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
-    <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i style="background:var(--s1)"></i>Last 90 days</span><span><i style="background:var(--muted)"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
+  <div class="${G2} mt-3">
+    <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i class="bg-s1"></i>FTP</span><span><i class="dot bg-s2"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
+    <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i class="bg-s1"></i>Last 90 days</span><span><i class="bg-muted"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
   </div>
   ${(ins.progress || []).length ? `<details class="fold" id="fitGains"><summary>Biggest gains</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Period</th><th class="n">Change</th><th class="n">h/wk</th><th>What was different</th></tr></thead><tbody>${per(ins.progress)}</tbody></table></div></div></details>` : ""}
+  <div class="card"><div class="tw"><table class="table"><thead><tr><th>Period</th><th class="n">Change</th><th class="n">h/wk</th><th>What was different</th></tr></thead><tbody>${per(ins.progress)}</tbody></table></div></div></details>` : ""}
   ${builds ? `<details class="fold" id="fitBuilds"><summary>Your builds compared</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Build</th><th class="n">h/wk</th><th class="n">CTL</th><th class="n">Max ramp</th><th class="n">Quality/wk</th><th class="n">Sleep h</th></tr></thead><tbody>${builds}</tbody></table></div></div></details>` : ""}
-  <p class="small muted" style="margin-top:16px">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
+  <div class="card"><div class="tw"><table class="table"><thead><tr><th>Build</th><th class="n">h/wk</th><th class="n">CTL</th><th class="n">Max ramp</th><th class="n">Quality/wk</th><th class="n">Sleep h</th></tr></thead><tbody>${builds}</tbody></table></div></div></details>` : ""}
+  <p class="mt-4 text-sm text-muted">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
     The full analysis dashboard is still here: <a href="/dashboard" target="_blank">open dashboard.html</a>. Where the methods come from: <a href="#sources">Sources</a>.</p>`;
   }
 
@@ -205,8 +208,8 @@ class FitnessPage extends Page {
         const k = kinds.get(xv), i = dayIx.get(xv), note = s.note?.[i];
         const [later, t] = (k || "").startsWith("planned:") ? [true, k.slice(8)] : [false, k];
         return (k ? `<div><span class="kchip${later ? " plan" : ""}" style="--c:${typeColor(t)}">${esc(TYPE_LABEL[t] || t)}</span></div>` : "")
-          + (s.title?.[i] ? `<div class="tipnote"><b>${esc(s.title[i])}</b></div>` : "")
-          + (note ? `<div class="tipnote muted">${esc(note.length > 280 ? note.slice(0, 280) + "…" : note)}</div>` : "");
+          + (s.title?.[i] ? `<div class="${TIP_NOTE}"><b>${esc(s.title[i])}</b></div>` : "")
+          + (note ? `<div class="${TIP_NOTE} text-muted">${esc(note.length > 280 ? note.slice(0, 280) + "…" : note)}</div>` : "");
       },
       series: [
       {kind: "line", y: pad(s.ctl), color: css("--s1"), name: "Load (CTL)"},
@@ -246,7 +249,7 @@ class FitnessPage extends Page {
     new Segmented("#pmcrange", (b) => this.chartPMC(Number(b.dataset.d)));
     $("#pmcgains")?.addEventListener("click", (e) => {
       this.showGains.set(!this.showGains.value);
-      e.target.classList.toggle("on", this.showGains.value);
+      e.target.classList.toggle("btn-active", this.showGains.value);
       $("#pmcGainsKey").hidden = !this.showGains.value;
       this.chartPMC(null);
     });

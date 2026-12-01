@@ -120,7 +120,8 @@ def test_the_guide_opens_in_the_browser_from_the_header_help_and_model():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     help_js = (JS / "pages" / "help.js").read_text(encoding="utf-8")
     guide = re.search(r'export const GUIDE = "([^"]+)"', help_js).group(1)
-    assert f'<a class="guidelink" href="{guide}" target="_blank" rel="noopener"' in html
+    assert re.search(rf'<a class="[^"]*" href="{re.escape(guide)}" target="_blank" rel="noopener" title="The guide', html)
+    assert f'<li><a href="{guide}" target="_blank" rel="noopener">' in html            # and in More, on a phone
     model_js = (JS / "pages" / "model.js").read_text(encoding="utf-8")
     assert 'import {GUIDE} from "./help.js";' in model_js
     for js in (help_js, model_js):
@@ -155,13 +156,13 @@ def test_utilities_win_over_the_apps_css_which_wins_over_daisyui():
     assert ":root { --radius: 14px; --nav-h: 64px }" in app and ".btn { --btn-color:var(--surface)" in app
     include = re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", ")
     assert {"properties", "rootcolor", "scrollbar", "svg", "radius", "button"} <= set(include)   # the themes' base
-    clash = {"card", "loading", "stack", "status", "steps", "toast", "tab", "modal"}      # the app's own class names
+    clash = {"card", "stack", "steps", "tab"}      # the app's own class names (its .loading, .status, .toast, .modal went)
     assert not clash & set(include) and "exclude:" not in src
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     daisy, app_layer = css.index("@layer daisyui"), css.index("@layer utilities.app{")
     assert css.index("@layer utilities{") < daisy < app_layer                      # daisyUI first, then the app
     assert ".btn{" in css and ".tile{" in css[app_layer:]
-    for unused in (".menu{", ".dropdown{", ".tooltip{", ".timeline{", ".select{", ".textarea{", ".toggle{"):
+    for unused in (".timeline{", ".toggle{", ".tab{", ".carousel{", ".drawer{"):
         assert unused not in css, unused
 
 
@@ -200,17 +201,139 @@ def test_the_theme_holds_the_apps_tokens_only():
     assert "--color-red-500" not in css and "--color-gray-" not in css
 
 
-# spacing written as inline styles in index.html and js/ (style="margin..." / "padding..."): moved to Tailwind
-# utilities one page at a time, so this number only goes down (lower it when a page moves; never raise it)
-INLINE_SPACING = 143
-
-
-def test_inline_spacing_styles_only_go_down():
-    found = 0
+def test_every_page_spaces_with_utilities_not_inline_styles_or_layout_helpers():
+    """Every page moved to Tailwind utilities: no inline margin / padding is left in index.html or js/ (inline styles
+    stay for values the code works out, and a series' colour), and the old layout helpers .row, .spacer, .small,
+    .muted, .g2 and .g3 are gone from the stylesheet and the markup."""
+    found = []
     for p in [STATIC / "index.html", *modules()]:
-        found += sum(1 for s in re.findall(r'style="([^"]*)"', p.read_text(encoding="utf-8")) if re.search(r"margin|padding", s))
-    assert found <= INLINE_SPACING, f"{found} inline margin / padding styles (at most {INLINE_SPACING}): use utilities"
+        found += [f"{p.name}: {s}" for s in re.findall(r'style="([^"]*)"', p.read_text(encoding="utf-8")) if re.search(r"margin|padding", s)]
+    assert not found, found
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    helpers = ("row", "spacer", "small", "muted", "g2", "g3")
+    assert not [h for h in helpers if re.search(rf"\.{h}(?![\w-])", src)]
+    left = []
+    for p in [STATIC / "index.html", *modules()]:
+        for cls in re.findall(r'class="([^"]*)"', p.read_text(encoding="utf-8")):
+            left += [f"{p.name}: {h}" for h in helpers if re.search(rf"(?<![\w:\[-]){h}(?![\w-])", cls)]
+    assert not left, left
 
+
+def test_the_shared_components_are_daisyuis():
+    """The shared components are daisyUI's, named in the markup: buttons (btn-primary, btn-sm, btn-ghost, btn-circle,
+    btn-error btn-outline), segmented rows (a join of btn join-item, btn-active), badges (chips and status pills),
+    status dots, the spinner, the toast, dialogs (modal), fields (input, select, textarea, checkbox, range), the menu by
+    the pointer and tables. The app's look stays, set through daisyUI's variables; its own CSS for them is gone.
+    Cards and tiles stay the app's (daisyUI's card is a flex column); the top bar's: test_the_top_bar_is_daisyuis."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    include = set(re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", "))
+    used = {"button", "join", "badge", "status", "loading", "toast", "alert", "modal", "input", "select", "textarea",
+            "checkbox", "range", "menu", "table"}
+    assert used <= include, used - include
+    code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    gone = (r"\.seg\b", r"\.chip\b", r"\.status[ .]", r"\.led\b", r"\.spin\b", r"\.days\b", r"\.popmenu\b",
+            r"dialog\.ask", r"\.ask-", r"\.modal-x\b", r"\.btn\.(primary|sm|ghost|circle|danger)\b", r"^\.loading\b",
+            r"\.toast\.show", r"\.betachip\b", r"\.task \.tag\b", r"^input:is\(", r"^th, td")
+    assert not [g for g in gone if re.search(g, code, re.M)], [g for g in gone if re.search(g, code, re.M)]
+    old = re.compile(r"(?<![\w:\[-])(seg|chip|led|spin|popmenu|athitem-on)(?![\w-])")
+    left, fields = [], []
+    for p in [STATIC / "index.html", *modules()]:
+        text = p.read_text(encoding="utf-8")
+        for cls in re.findall(r'class="([^"]*)"', text):
+            toks = cls.split()
+            if "btn" in toks and {"primary", "sm", "ghost", "circle", "danger"} & set(toks):
+                left.append(f"{p.name}: {cls}")
+            left += [f"{p.name}: {cls}" for m in old.finditer(cls)]
+        for tag in re.findall(r"<(?:input|select|textarea|table)\b[^>]*", text):
+            if 'type="file"' not in tag and not re.search(r'class="(input|select|textarea|checkbox|range|table)\b', tag):
+                fields.append(f"{p.name}: {tag[:60]}")
+    assert not left, left
+    assert not fields, fields
+    controls, widgets = (JS / "controls.js").read_text(encoding="utf-8"), (JS / "widgets.js").read_text(encoding="utf-8")
+    assert 'x.classList.toggle("btn-active", x === b)' in controls and 'export const MODAL = "modal modal-open z-40";' in controls
+    assert 'export const BADGE = "badge badge-sm ' in widgets and "export const tone = (t) =>" in widgets
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (".join{", ".badge{", ".status{", ".loading-spinner{", ".toast{", ".alert{", ".modal-box{", ".input{",
+                  ".select{", ".textarea{", ".checkbox{", ".range{", ".menu{", ".table{"):
+        assert built in css, built
+
+def test_the_top_bar_is_daisyuis():
+    """The top bar is daisyUI's navbar; its tabs are the app's pills on a laptop and daisyUI's dock (the bottom bar) on a
+    phone, More a dropdown holding a menu; the athlete menu and the sync / Setup popovers are dropdowns (opened by
+    code: Dropdown in controls.js), the athletes a menu; the sync icon's tip daisyUI's tooltip; the job chip's bar a
+    progress. The app's CSS for them is gone; what's left is the tabs' look, More's items and the states set from JS.
+    main.js still puts .on on the page's tab, and More lights up for a page under it."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    include = set(re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", "))
+    assert {"navbar", "dock", "dropdown", "menu", "tooltip", "progress"} <= include
+    code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    gone = ("top", "brand", "brandbtn", "brandlogo", "brandwho", "brandcaret", "athmenu", "athhead", "athitem", "athcheck",
+            "athrow", "athdel", "athnote", "athadd", "topright", "guidelink", "themebtn", "xtra", "statusbar", "syncwrap",
+            "sttip", "stpop", "strows", "strow", "task", "jbar")
+    assert not [c for c in gone if re.search(rf"\.{c}(?![\w-])", code)], [c for c in gone if re.search(rf"\.{c}(?![\w-])", code)]
+    assert ".tabs:has(.morepanel a.on) .morebtn" in code and "--tt-bg:var(--ink)" in code
+    base = src.split("@layer base {", 1)[1].split("}\n}", 1)[0]
+    assert ".menu { margin:0 }" in base                    # a <ul class="menu"> without the browser's list margin
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    tag = {i: re.search(rf'<\w+ class="([^"]*)"[^>]* id="{i}"', html).group(1).split() for i in
+           ("topbar", "brand", "athmenu", "tabs", "more", "morepanel", "topright", "statusbar")}
+    assert "navbar" in tag["topbar"] and "navbar-end" in tag["topright"]
+    assert {"tabs", "max-md:dock"} <= set(tag["tabs"])
+    for box in ("brand", "more", "statusbar"):
+        assert {"dropdown", "dropdown-close"} <= set(tag[box]), box
+    assert {"dropdown-content", "menu"} <= set(tag["morepanel"]) and "dropdown-content" in tag["athmenu"]
+    assert html.count('class="max-md:hidden"') == 4 and html.count('class="dock-label"') == 9
+    for hidden in ("tabs", "topright"):                    # Quit hides them: [hidden] wins over their display
+        assert "[&[hidden]]:hidden" in tag[hidden], hidden
+    old = re.compile(r"(?<![\w:\[-])(top|brand|brandbtn|xtra|topright|guidelink|themebtn|statusbar|syncwrap|sttip|"
+                     r"strows?|task|chk|acts|athmenu|athitem|athrow|athdel|athhead|athnote|athadd|athcheck|jbar)(?![\w-])")
+    left = []
+    for p in [STATIC / "index.html", *modules()]:
+        for cls in re.findall(r'class="([^"]*)"', p.read_text(encoding="utf-8")):
+            left += [f"{p.name}: {m.group()}" for m in old.finditer(cls)]
+    assert not left, left
+    controls, main = (JS / "controls.js").read_text(encoding="utf-8"), (JS / "main.js").read_text(encoding="utf-8")
+    assert "export class Dropdown {" in controls and 'box.classList.toggle("dropdown-close", !on);' in controls
+    assert 'menu = new Dropdown("#more", "#morebtn");' in main
+    assert 'document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", ' in main
+    athletes, status = (JS / "athlete_menu.js").read_text(encoding="utf-8"), (JS / "status_bar.js").read_text(encoding="utf-8")
+    assert 'menu = new Dropdown("#brand", "#brandbtn");' in athletes and 'const MENU = "menu ' in athletes
+    assert 'const HEAD = "menu-title ' in athletes and '" menu-active font-semibold"' in athletes
+    assert 'const POP = "stpop dropdown-content ' in status and 'drop = new Dropdown("#statusbar");' in status
+    assert '<span class="tooltip tooltip-bottom tooltip-end inline-flex">' in status and 'const TIP = "tooltip-content ' in status
+    assert 'const JOB_BAR = "progress ' in (JS / "api.js").read_text(encoding="utf-8")
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (".navbar{", ".navbar-end{", r".max-md\:dock{", ".dock-label{", ".dropdown{", ".dropdown-content{",
+                  ".dropdown-top", ".dropdown-end", ".menu-title{", ".tooltip{", ".tooltip-content", ".tooltip-bottom",
+                  ".tooltip-end", ".progress{", r".bg-bg\/88{", r".\[\&\[hidden\]\]\:hidden", r".max-sm\:inset-x-2{"):
+        assert built in css, built
+
+
+def test_the_top_bar_fits_from_a_narrow_phone_up():
+    """The bar fits from a 320 px phone up, its parts never on top of each other: when it's short of room the brand
+    gives way (the athlete's name cut short with an ellipsis, the logo narrower, down to 64 px) while the tabs and the
+    right end keep their size. Below 1001 px (lg) the Guide link is left out (Help links to it; on a phone More does)
+    and Quit is an icon; below 441 px the right end's gaps are 4 px."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    tag = {i: re.search(rf'<\w+ class="([^"]*)"[^>]* id="{i}"', html).group(1).split() for i in
+           ("brand", "brandbtn", "brandwho", "tabs", "topright", "quitbtn")}
+    assert {"flex", "min-w-0"} <= set(tag["brand"]) and not [c for c in tag["brand"] if "flex-none" in c]
+    assert {"min-w-0", "shrink"} <= set(tag["brandbtn"])          # daisyUI's btn doesn't shrink on its own
+    assert {"min-w-0", "truncate"} <= set(tag["brandwho"])
+    assert re.search(r'<svg class="[^"]*\bmin-w-16\b[^"]*"[^>]*aria-label="goodpush"', html)
+    assert "md:flex-none" in tag["tabs"]                          # on a laptop the tabs keep their width
+    assert {"flex-none", "max-sm:gap-1"} <= set(tag["topright"])
+    guide = re.search(r'<a class="([^"]*)" href="[^"]+" target="_blank" rel="noopener" title="The guide', html).group(1)
+    assert "max-lg:hidden" in guide.split()
+    assert "max-lg:btn-circle" in tag["quitbtn"]
+    quit_ = re.search(r'<button [^>]*id="quitbtn".*?</button>', html).group()
+    assert 'aria-label="Quit"' in quit_ and '<svg class="ico size-4.5 lg:hidden"' in quit_
+    assert '<span class="max-lg:hidden">Quit</span>' in quit_
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".md\:flex-none{", r".max-lg\:btn-circle{", r".max-lg\:hidden{", r".lg\:hidden{", r".max-sm\:gap-1{",
+                  ".min-w-16{", ".truncate{", ".shrink{"):
+        assert built in css, built
 
 def test_questions_use_the_apps_dialog_not_the_browsers():
     """confirm() / prompt() / alert() stop the page and look like the browser, not the app: every question goes
@@ -224,8 +347,9 @@ def test_questions_use_the_apps_dialog_not_the_browsers():
     assert not found, found
     controls = (JS / "controls.js").read_text(encoding="utf-8")
     assert "export const ask = new Ask();" in controls and "d.showModal();" in controls
+    assert 'd.className = "modal";' in controls and 'class="${MODAL_BOX} max-w-110"' in controls   # daisyUI's modal
     css = (STATIC / "app.css").read_text(encoding="utf-8")                       # its styles built in
-    assert "dialog.ask{" in css and "dialog.ask::backdrop{" in css
+    assert ".modal[open]" in css and ".modal-box{" in css and ".modal-action{" in css
 
 
 def test_the_sync_icon_is_two_arrows_not_a_cloud():
@@ -331,9 +455,10 @@ def test_red_amber_green_is_colour_blind_safe_everywhere():
         assert all(contrast(ink, bg) >= 4.5 for ink, bg in zip(cols, bgs)), (cols, bgs)
     report = (Path(__file__).parents[1] / "src" / "goodpush" / "report" / "dashboard.py").read_text(encoding="utf-8")
     assert set(re.findall(r"--good:(#\w{6}); --bad:(#\w{6});", report)) == {(c[0], c[2]) for c in inks}
-    assert "--mgreen" not in css and ".mdot7.green { background:var(--good) }" in css
+    assert "--mgreen" not in css
     widgets = (JS / "widgets.js").read_text(encoding="utf-8")
-    assert 'class="mdot7 ${esc(m.status)}" role="img" title="${esc(t)}" aria-label="${esc(t)}"' in widgets
+    assert 'const DOT = {green: "bg-good", amber: "bg-warn", red: "bg-bad"};' in widgets      # the morning ovals
+    assert '${DOT[m.status] || "bg-line"}" role="img" title="${esc(t)}" aria-label="${esc(t)}"' in widgets
 
 
 def test_the_physio_lines_take_their_zone_colours():
@@ -392,6 +517,36 @@ def test_calendar_is_styled_with_utilities_and_keeps_css_for_its_grid_only():
                   r".max-md\:h-\[calc\(100vh-360px-var\(--nav-h\)\)\]{", r".grid-cols-\[40px_minmax\(0\,1fr\)\]{"):
         assert built in css, built
 
+
+def test_plan_and_the_shared_widgets_are_styled_with_utilities():
+    """The Plan page and the pieces several pages use moved to Tailwind utilities: widgets.js (a session's steps and
+    buttons, easier / harder, the morning signs and ovals, the workout profile's tip), builder.js (the workout builder)
+    and charts.js (the selection panel, a chart's empty state). Their old classes (.ladder, .mornings, .mdot7, .signs,
+    .proftip, .b-fields ...) are gone from the stylesheet, none of the layout helpers is left in their markup, and they
+    write no inline spacing styles. CSS stays for the builder's timeline (placed from JS) and its chips."""
+    files = {p.name: p.read_text(encoding="utf-8")
+             for p in (JS / "pages" / "plan.js", JS / "widgets.js", JS / "builder.js", JS / "charts.js")}
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("ladder", "lv", "unused", "weeks", "rep", "mornings", "mdots", "mdot7", "signs", "proftip", "b-palette",
+            "b-sum", "b-fields", "b-text", "b-errs")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    assert ".row.adjust" not in src
+    classes = " ".join(" ".join(re.findall(r'class(?:Name = |=)"([^"]*)', js)) for js in files.values())
+    for c in (*gone, "row", "spacer", "small", "muted", "g2", "g3", "adjust"):          # utilities in their place
+        assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
+    for name, js in files.items():
+        assert not re.search(r'style="[^"]*(margin|padding)', js), name
+    for kept in (".b-chip {", ".b-canvas {", ".b-bar {", ".b-rep {", ".b-ftp {", ".hrlim {", ".pushwk {", ".bar {"):
+        assert kept in src, kept
+    assert 'const LADDER = "grid grid-cols-[96px_1fr_84px] items-center gap-x-2.5 gap-y-1 py-1.5";' in files["plan.js"]
+    assert '<div class="tiles grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">' in files["plan.js"]
+    assert 'this.box.className = "tip fixed z-50 bg-surface shadow-pop";' in files["widgets.js"]
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".grid-cols-\[96px_1fr_84px\]{", r".opacity-55{", r".gap-1\.25{", r".\*\:py-0\.75>",
+                  r".shadow-\[inset_0_0_0_1px_var\(--mring\)\]{", r".min-h-57\.5{", r".w-17\.5{", r".py-7\.5{"):
+        assert built in css, built
+
+
 def test_trend_reads_a_number_and_its_change_over_days():
     """trend.js (Trend): a day's number from the physio model's states and its change over n days, run in Node."""
     import json
@@ -445,12 +600,43 @@ def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():
     assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
     classes = " ".join(re.findall(r'class="([^"$]*)', today))
     assert not [c for c in gone if re.search(rf"(?<![\w-]){c}(?![\w-])", classes)]
-    assert 'const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
+    assert 'const CIRCLE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
     assert "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" in today and "grid-cols-3 lg:grid-cols-6" in today
     assert not re.search(r'style="[^"]*(margin|padding)', today)
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     for built in (r".bg-good-bg", r".lg\:grid-cols-6", r".size-13", r".\*\:my-0\!", r".ico svg"):
         assert built in css, built
+
+
+def test_the_ride_pages_are_styled_with_utilities_and_have_no_css_of_their_own():
+    """Rides, Ride and the route (ride_map.js) moved to Tailwind utilities: their markup holds the layout, spacing and
+    colours (whole class names, so the build finds them), their old classes (.ridegrid, .withhist, .sidehist, .ivsets,
+    .chk, .map ...) are gone from the stylesheet, and they write no inline spacing styles. Kept: .sw (the Rider page
+    has it too), and tr.pick / .maplink as hooks the code finds (no CSS)."""
+    files = {n: (JS / n).read_text(encoding="utf-8") for n in ("pages/ride.js", "pages/rides.js", "ride_map.js")}
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("ridegrid", "withhist", "sidehist", "histtip", "ivsets", "map", "pick")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    assert not re.search(r"^\.chk\b|\.chk\.smooth|\.chk input|#rbody", src, re.M)
+    assert ".sw {" in src and "tr.click { cursor:pointer }" in src            # shared with the Rider and Plan pages
+    for name, js in files.items():
+        classes = " ".join(re.findall(r'class(?:Name = |=)"([^"]*)', js))
+        for c in (*gone[:-1], "row", "spacer", "small", "muted", "g2", "g3", "chk", "smooth", "side"):
+            assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), (name, c)
+        assert not re.search(r'style="[^"]*(margin|padding)', js) and "style.margin" not in js, name
+    ride, rides, route = files.values()
+    for js in (ride, rides):
+        assert 'const ROW = "flex flex-wrap items-center gap-2.5";' in js
+    assert 'const WITH_HIST = "grid grid-cols-[minmax(0,1fr)_90px] gap-1.5";' in ride
+    assert 'tip.className = "tip right-[calc(100%+6px)] left-auto"' in ride           # the tip left of the bars
+    assert '<tr class="pick cursor-pointer hover:*:bg-surface2"' in ride and 'querySelectorAll("tr.pick")' in ride
+    assert 'class="selgrid lg:grid-cols-[minmax(0,1fr)_340px]"' in ride
+    assert 'link.className = "maplink mt-1.5 text-sm";' in route and 'querySelectorAll(".maplink")' in route
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".h-43\.75{", r".h-27\.5{", r".lg\:grid-cols-\[minmax\(0\,1fr\)_340px\]{", r".text-\(--s1\){",
+                  r".right-\[calc\(100\%\+6px\)\]{", r":is(.hover\:\*\:bg-surface2:hover>*){", r".max-w-105{"):
+        assert built in css, built
+
 
 def test_the_model_page_answers_can_i_trust_it_at_the_top():
     """2026-11-27 Model page critique (reviews/model-page/README.md): one ranges verdict opens the page (no Ranges tile
@@ -522,16 +708,17 @@ def test_the_model_page_shows_one_model_and_its_two_fits():
     and calls the fresh fit Reset the model."""
     model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
     page = model.split("\n  html() {", 1)[1]
-    assert page.index("${this.fitsCard()}") < page.index('<p class="mdgroup">What the model says about you</p>')
+    assert page.index("${this.fitsCard()}") < page.index('<p class="${GROUP}">What the model says about you</p>')
     assert page.index("${this.samplerSection()}") < page.index("${this.parametersSection()}")
     card = model.split("  fitsCard() {", 1)[1].split("\n  }\n", 1)[0]
-    assert "One model, two fits" in card and '<div class="grid g2">${best}${ranges}</div>' in card
+    assert "One model, two fits" in card and '<div class="${FITS}">${best}${ranges}</div>' in card
     best, ranges = card.split("const best", 1)[1].split("const ranges", 1)   # simple first: one line each (Vincent,
     ranges, more = ranges.split("const bestMore", 1)                          # 2026-11-29), the rest under Details
     assert "${this.inputsCard()}" not in best and "${this.runCard.inner(D, V.state)}" in ranges and "V.short" in ranges
     assert "${this.inputsCard()}" in more and "${this.nextRefresh()}" in more and "${V.say}" in more
-    assert '<details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>' in card
-    assert '<div class="grid g2">${bestMore}${rangesMore}</div>' in card and 'new Pref("md_fits_more", false)' in model
+    assert ('id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary class="w-max py-1 text-sm font-semibold '
+            'group-open:mb-2.5">Details</summary>') in card
+    assert '<div class="${FITS}">${bestMore}${rangesMore}</div>' in card and 'new Pref("md_fits_more", false)' in model
     assert '$("#mdFitsMore")?.addEventListener("toggle", (e) => this.fitsMore.set(e.target.open));' in model
     assert all("short:" in model.split(f'state: "{s}"', 1)[1][:30] or "short:" in model.split(f'state: "{s}"', 1)[1][:120]
                for s in ("none", "kept", "ok", "rough"))
@@ -541,15 +728,120 @@ def test_the_model_page_shows_one_model_and_its_two_fits():
     status = model.split("  statusHtml(D", 1)[1].split("\n  }\n", 1)[0]
     assert 'tile("Fitted to"' not in status and 'tile("Backtest"' not in status and 'tile("Version"' in status
     assert "R.due_on" in model and "R.last_tried" in model and "R.every_days" in model
-    assert '<button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
+    assert '<button class="btn btn-sm${primary ? " btn-primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
     assert "Run sampling + backtest" not in model                # (Vincent, 2026-11-29: a small button, named for what it does)
     params = model.split("  parametersSection() {", 1)[1].split("\n  }\n", 1)[0]
     assert '<details class="fold" id="mdParams">' in params and "p.prior_sd" in params and "p.group" in params
     settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
     assert ">Reset the model</button>" in settings and "Fit the model from scratch" not in settings
     assert "model isn't reset" in settings and 'a sampling run on the\n        <a href="#model">Model</a> page' in settings
-    css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
-    assert ".mdfit + .mdfit" in css and ".mdbt" in css
+    # the second column set off by a line beside it (above it on a phone); the backtest under both, below a line
+    assert "max-md:border-t max-md:pt-4 md:border-l md:pl-7" in model.split("const FIT_2ND = ", 1)[1].split(";", 1)[0]
+    assert card.count('<div class="${FIT_2ND}">') == 2 and '<p class="mt-3.5 mb-0 pt-2.5 text-sm text-muted ${LINE}">${bt}</p>' in card
+
+
+def test_the_model_page_is_styled_with_utilities_and_keeps_css_for_its_phone_tables():
+    """The Model page moved to Tailwind utilities: its markup holds the layout, spacing and colours (whole class names,
+    so the build finds them), its old classes (.mdfit, .mdmore, .rbar, .mdgroup ...) are gone from the stylesheet, and
+    it writes no inline spacing styles nor fixed ones (those left are worked out: a bar's width, a series colour). CSS
+    stays for its tables that become one card per row on a phone (.stacktable, .kv: each cell under its column's name)."""
+    model = (JS / "pages" / "model.js").read_text(encoding="utf-8")
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("mdfits", "mdfit", "mdsub2", "mdsum", "mdmore", "facts", "mdused", "mdreset", "mdbt", "mdv-head", "mdv-say",
+            "mdpgroup", "mdgroup", "mdsub", "rbar", "status.gray", "legend .sym", "card.upd")
+    assert not [c for c in gone if re.search(rf"\.{re.escape(c)}\b", src)], [c for c in gone if re.search(rf"\.{re.escape(c)}\b", src)]
+    classes = " ".join(re.findall(r'class="([^"]*)', model))
+    for c in (*gone, "row", "spacer", "small", "muted", "g2", "g3", "gray", "sym"):
+        assert not re.search(rf"(?<![\w:-]){re.escape(c)}(?![\w-])", classes), c
+    assert not re.search(r'style="[^"$]*(margin|padding)', model)
+    assert not re.findall(r'style="[^"$]*"', model)                      # every inline style left has a ${...} value
+    for kept in ("table.stacktable thead { display:none }", "table.stacktable td[data-label]::before { content:attr(data-label);",
+                 "table.stacktable.kv td[data-label] { display:flex;", ".zbars.notes .zrow {"):
+        assert kept in src, kept
+    assert 'const ROW = "flex flex-wrap items-center gap-2.5";' in model
+    assert '<details class="group ' in model and "group-open:mb-2.5" in model and "[&_b]:text-ink" in model
+    assert 'none: ["Ranges: none yet", ""]' in model and '<span class="${PILL} ${tone(cls)}">${label}</span>' in model
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".max-md\:border-t{", r".md\:pl-7{", r".gap-y-4\.5{", r".group-open\:mb-2\.5", r".\[\&_b\]\:text-ink b{",
+                  r".\*\:py-0\.5", r".-mb-1\.5{", r".opacity-55{", r".-ml-px{", r".min-w-32\.5{", r".border-s2{", r".mr-1\.25{"):
+        assert built in css, built
+
+
+def test_fitness_rider_and_recovery_are_styled_with_utilities_and_have_no_css_of_their_own():
+    """Fitness, Rider and Recovery moved to Tailwind utilities, with the training breaks (dips.js: the list, the menu
+    by the pointer) and the illness / overreaching watch (markers.js: the 14-day strip; its chips also on Today, Ride,
+    Settings and the session dialog). Their markup holds the layout, spacing and colours (whole class names, so the
+    build finds them), their old classes (.daylist, .day, .cchip, .mtab, .mdot ...) are gone from the stylesheet, and
+    they write no inline spacing: inline styles stay for colours and widths the code works out."""
+    files = {n: (JS / n).read_text(encoding="utf-8") for n in
+             ("pages/fitness.js", "pages/rider.js", "pages/recovery.js", "dips.js", "markers.js")}
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = (r"\.daylist\b", r"\.day[\s.>{]", r"\.mini\b", r"\.istoday\b", r"\.cchip\b", r"\.dip\b", r"\.dipslist\b",
+            r"#dipfilt\b", r"select\[data-dip\]", r"\.mtab\b", r"\.dcol\b", r"\.mdot\b", r"\.fired\b", r"\.nodata\b",
+            r"\.old\b", r"\.tipnote\b", r"\.pos\b", r"\.neg\b", r"\.chart-note\b", r"\.popmenu \.small\b")
+    assert not [g for g in gone if re.search(g, src)], [g for g in gone if re.search(g, src)]
+    classes = re.sub(r"\$\{[^}]*\}", " ", " ".join(" ".join(re.findall(r'class="([^"]*)', js)) for js in files.values()))
+    for c in ("row", "spacer", "small", "muted", "g2", "g3", "daylist", "day", "dd", "tt", "body", "cchip", "dipslist",
+              "mtab", "dcol", "mdot", "fired", "nodata", "old", "tipnote", "sw"):
+        assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
+    for name, js in files.items():
+        assert not re.search(r'style="[^"]*(margin|padding)', js), name
+    for name in ("pages/fitness.js", "pages/rider.js", "dips.js", "markers.js"):
+        assert 'const ROW = "flex flex-wrap items-center gap-2.5";' in files[name], name
+    for name in ("pages/fitness.js", "pages/recovery.js", "dips.js"):
+        assert 'const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";' in files[name], name
+    dips, markers = files["dips.js"], files["markers.js"]
+    head = dips.split("const BREAK_HEAD = ", 1)[1].split(";", 1)[0]       # a break's summary: the ink colour, not the
+    assert "text-ink " in head and "[&::-webkit-details-marker]:hidden" in head   # accent every other summary takes
+    assert 'const BREAK = "dip ' in dips and 'querySelectorAll("details.dip")' in files["pages/recovery.js"]   # a hook
+    assert 'const DCOL_OLD = " max-md:hidden";' in markers                 # the strip's older week, not on a phone
+    assert "style=" not in markers.split("  chipFor(cls, text) {", 1)[1].split("\n  }", 1)[0]
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".grid-cols-\[52px_1fr_auto\]{", r".max-md\:hidden{", r".\[\&_b\]\:ml-0",
+                  r".size-2\.25{", r".border-\[1\.5px\]{", r".max-w-65{", r".min-w-37\.5{", r".rounded-\[3px\]{"):
+        assert built in css, built
+
+
+def test_settings_sync_help_and_sources_are_styled_with_utilities_and_have_no_css_of_their_own():
+    """Settings (with its Diagnostics card), Sync, Help & feedback and Sources moved to Tailwind utilities: their markup
+    holds the layout, spacing and colours (whole class names, so the build finds them), their old classes (.setsec,
+    .maint, .synctable, .helprow, .diaggrid ...) are gone from the stylesheet, and they write no inline styles. A
+    Settings section is a details.group: its title row's line, corners and chevron follow group-open:, and the code
+    finds the sections, their bodies and the unsaved-changes mark by data- attributes."""
+    files = {n: (JS / n).read_text(encoding="utf-8") for n in
+             ("pages/settings.js", "pages/sync.js", "pages/help.js", "pages/sources.js", "diagnostics.js")}
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    gone = ("sethead", "setgroup", "setsec", "settitle", "setstat", "setdirty", "setbody", "maint", "avail", "steps3",
+            "ph-dates", "upd", "flush", "tablewrap", "synctable", "stline", "helpacts", "helprow", "helplinks", "sources",
+            "ol", "diaggrid", "diagpath", "tall")
+    assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
+    classes = re.sub(r"\$\{[^}]*\}", " ", " ".join(" ".join(re.findall(r'class="([^"]*)', js)) for js in files.values()))
+    for c in (*gone, "row", "spacer", "small", "muted", "g2", "g3", "num"):
+        assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
+    for name, js in files.items():
+        assert "style=" not in js, name                     # nothing on these pages is worked out at run time
+    settings = files["pages/settings.js"]
+    for const in ('const ROW = "flex flex-wrap items-center gap-2.5";', 'const G3 = "grid gap-3 md:grid-cols-3 *:mt-0";',
+                  'const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";'):
+        assert const in settings, const
+    for name in ("pages/sync.js", "diagnostics.js"):
+        assert 'const ROW = "flex flex-wrap items-center gap-2.5";' in files[name], name
+    section = settings.split("  section(id, title, status, body) {", 1)[1].split("\n  }\n", 1)[0]
+    for part in ('<details class="${SECTION}" id="set-${id}" data-sec-id="${id}"', '<summary class="${SUMMARY} ${CHEVRON}">',
+                 "data-dirty hidden>Unsaved changes</span>", 'data-body>${body}</div>'):
+        assert part in section, part
+    assert "group-open:after:-rotate-135" in settings and "[&::-webkit-details-marker]:hidden" in settings
+    for hook in ('querySelectorAll("details[data-sec-id]")', 'querySelectorAll("details[data-sec-id][open]")',
+                 'd.querySelector("[data-dirty]").hidden = false', 'd.querySelector("[data-body]").addEventListener("input"'):
+        assert hook in settings, hook
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".after\:rotate-45:after{", r".group-open\:after\:-rotate-135", r".group-open\:border-b",
+                  r".hover\:bg-surface2\/60:hover{", r".\*\:bg-transparent", r".grid-cols-\[max-content_1fr\]{",
+                  r".grid-cols-\[auto_1\.6fr_auto\]{", r".grid-cols-\[240px_1fr\]{", r".min-w-170{", r".max-h-105{",
+                  r".grid-cols-\[repeat\(auto-fit\,minmax\(300px\,1fr\)\)\]{", r".wrap-anywhere{", r".\*\:my-0\.75",
+                  r".leading-\[1\.6\]{"):
+        assert built in css, built
+
 
 def test_the_power_curve_colours_ignore_the_theme():
     """2026-11-27: the power-over-time durations (Rider page) take one cividis range in light and dark mode, the
