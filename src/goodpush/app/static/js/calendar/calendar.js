@@ -501,7 +501,7 @@ class CalendarPage extends Page {
     const bottom = () => innerHeight - (matchMedia("(max-width:760px)").matches ? parseFloat(css("--nav-h")) || 0 : 0);   // above the phone's tab bar
     const fit = () => {                       // to the bottom of the window with the page scrolled until the phase
       // band on top of the TSS chart is just under the (sticky) top bar
-      const bar = document.querySelector(".top")?.offsetHeight || 0, band = $("#tssScroll").getBoundingClientRect().top;
+      const bar = document.querySelector("#topbar")?.offsetHeight || 0, band = $("#tssScroll").getBoundingClientRect().top;
       cal.style.height = Math.max(360, bottom() - bar - (cal.getBoundingClientRect().top - band) - 8) + "px";
     };
     cal.addEventListener("wheel", (e) => {      // scrolling down: the page first, until the calendar is all in view

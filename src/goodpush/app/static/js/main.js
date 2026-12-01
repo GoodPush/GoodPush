@@ -1,5 +1,5 @@
 // goodpush app entry: the page registry, Router (render + wire), FormMemory, ThemeSwitch, start-up listeners.
-import {ask, Pref} from "./controls.js";
+import {ask, Dropdown, Pref} from "./controls.js";
 import {api, jobs, S} from "./api.js";
 import {$, esc, LOCAL} from "./util.js";
 import {todayPage} from "./pages/today.js";
@@ -67,26 +67,23 @@ class ThemeSwitch {
     if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
     this.saved.set(t === "auto" ? null : t);
     const b = $("#themebtn");
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${THEMES[t][0]}</svg>`;
+    b.innerHTML = `<svg class="ico size-4.5" viewBox="0 0 24 24" aria-hidden="true">${THEMES[t][0]}</svg>`;
     b.title = THEMES[t][1] + " (click to change)"; b.setAttribute("aria-label", THEMES[t][1]);
     if (S) router.render();                                   // charts take their colours when drawn
   }
 }
 const themes = new ThemeSwitch();
 
-// phones: the bottom bar's More opens the rest of the pages (and the guide) above it
+// phones: the bottom bar's More (a daisyUI dropdown in the dock) opens the rest of the pages and the guide above it
 class MoreMenu {
-  open(on) {
-    $("#morepanel").hidden = !on;
-    $("#morebtn").setAttribute("aria-expanded", on ? "true" : "false");
-  }
+  menu = new Dropdown("#more", "#morebtn");
 
   wire() {
-    const btn = $("#morebtn"), panel = $("#morepanel");
-    btn.addEventListener("click", () => this.open(panel.hidden));
-    panel.addEventListener("click", (e) => { if (e.target.closest("a")) this.open(false); });
-    document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#morepanel, #morebtn")) this.open(false); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) { this.open(false); btn.focus(); } });
+    const btn = $("#morebtn");
+    btn.addEventListener("click", () => this.menu.set(!this.menu.open));
+    $("#morepanel").addEventListener("click", (e) => { if (e.target.closest("a")) this.menu.set(false); });
+    document.addEventListener("click", (e) => { if (this.menu.open && !e.target.closest("#more")) this.menu.set(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.menu.open) { this.menu.set(false); btn.focus(); } });
   }
 }
 const moreMenu = new MoreMenu();
@@ -101,7 +98,7 @@ class QuitButton {
     document.title = "goodpush stopped";
     $("#main").innerHTML = `<div class="card"><h2>goodpush has stopped</h2>
       <p>You can close this tab. Start goodpush again and this page comes back by itself.</p></div>`;
-    document.querySelectorAll("#tabs, .topright").forEach((e) => { e.hidden = true; });
+    document.querySelectorAll("#tabs, #topright").forEach((e) => { e.hidden = true; });
   }
 
   wire() {

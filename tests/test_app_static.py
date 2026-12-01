@@ -120,7 +120,8 @@ def test_the_guide_opens_in_the_browser_from_the_header_help_and_model():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     help_js = (JS / "pages" / "help.js").read_text(encoding="utf-8")
     guide = re.search(r'export const GUIDE = "([^"]+)"', help_js).group(1)
-    assert f'<a class="guidelink" href="{guide}" target="_blank" rel="noopener"' in html
+    assert re.search(rf'<a class="[^"]*" href="{re.escape(guide)}" target="_blank" rel="noopener" title="The guide', html)
+    assert f'<li><a href="{guide}" target="_blank" rel="noopener">' in html            # and in More, on a phone
     model_js = (JS / "pages" / "model.js").read_text(encoding="utf-8")
     assert 'import {GUIDE} from "./help.js";' in model_js
     for js in (help_js, model_js):
@@ -161,7 +162,7 @@ def test_utilities_win_over_the_apps_css_which_wins_over_daisyui():
     daisy, app_layer = css.index("@layer daisyui"), css.index("@layer utilities.app{")
     assert css.index("@layer utilities{") < daisy < app_layer                      # daisyUI first, then the app
     assert ".btn{" in css and ".tile{" in css[app_layer:]
-    for unused in (".tooltip{", ".timeline{", ".toggle{", ".tab{", ".navbar{", ".dock{"):
+    for unused in (".timeline{", ".toggle{", ".tab{", ".carousel{", ".drawer{"):
         assert unused not in css, unused
 
 
@@ -224,7 +225,7 @@ def test_the_shared_components_are_daisyuis():
     btn-error btn-outline), segmented rows (a join of btn join-item, btn-active), badges (chips and status pills),
     status dots, the spinner, the toast, dialogs (modal), fields (input, select, textarea, checkbox, range), the menu by
     the pointer and tables. The app's look stays, set through daisyUI's variables; its own CSS for them is gone.
-    Cards and tiles stay the app's (daisyUI's card is a flex column), and so does the top bar for now."""
+    Cards and tiles stay the app's (daisyUI's card is a flex column); the top bar's: test_the_top_bar_is_daisyuis."""
     src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
     include = set(re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", "))
     used = {"button", "join", "badge", "status", "loading", "toast", "alert", "modal", "input", "select", "textarea",
@@ -256,6 +257,58 @@ def test_the_shared_components_are_daisyuis():
     for built in (".join{", ".badge{", ".status{", ".loading-spinner{", ".toast{", ".alert{", ".modal-box{", ".input{",
                   ".select{", ".textarea{", ".checkbox{", ".range{", ".menu{", ".table{"):
         assert built in css, built
+
+def test_the_top_bar_is_daisyuis():
+    """The top bar is daisyUI's navbar; its tabs are the app's pills on a laptop and daisyUI's dock (the bottom bar) on a
+    phone, More a dropdown holding a menu; the athlete menu and the sync / Setup popovers are dropdowns (opened by
+    code: Dropdown in controls.js), the athletes a menu; the sync icon's tip daisyUI's tooltip; the job chip's bar a
+    progress. The app's CSS for them is gone; what's left is the tabs' look, More's items and the states set from JS.
+    main.js still puts .on on the page's tab, and More lights up for a page under it."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    include = set(re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", "))
+    assert {"navbar", "dock", "dropdown", "menu", "tooltip", "progress"} <= include
+    code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    gone = ("top", "brand", "brandbtn", "brandlogo", "brandwho", "brandcaret", "athmenu", "athhead", "athitem", "athcheck",
+            "athrow", "athdel", "athnote", "athadd", "topright", "guidelink", "themebtn", "xtra", "statusbar", "syncwrap",
+            "sttip", "stpop", "strows", "strow", "task", "jbar")
+    assert not [c for c in gone if re.search(rf"\.{c}(?![\w-])", code)], [c for c in gone if re.search(rf"\.{c}(?![\w-])", code)]
+    assert ".tabs:has(.morepanel a.on) .morebtn" in code and "--tt-bg:var(--ink)" in code
+    base = src.split("@layer base {", 1)[1].split("}\n}", 1)[0]
+    assert ".menu { margin:0 }" in base                    # a <ul class="menu"> without the browser's list margin
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    tag = {i: re.search(rf'<\w+ class="([^"]*)"[^>]* id="{i}"', html).group(1).split() for i in
+           ("topbar", "brand", "athmenu", "tabs", "more", "morepanel", "topright", "statusbar")}
+    assert "navbar" in tag["topbar"] and "navbar-end" in tag["topright"]
+    assert {"tabs", "max-md:dock"} <= set(tag["tabs"])
+    for box in ("brand", "more", "statusbar"):
+        assert {"dropdown", "dropdown-close"} <= set(tag[box]), box
+    assert {"dropdown-content", "menu"} <= set(tag["morepanel"]) and "dropdown-content" in tag["athmenu"]
+    assert html.count('class="max-md:hidden"') == 4 and html.count('class="dock-label"') == 9
+    for hidden in ("tabs", "topright"):                    # Quit hides them: [hidden] wins over their display
+        assert "[&[hidden]]:hidden" in tag[hidden], hidden
+    old = re.compile(r"(?<![\w:\[-])(top|brand|brandbtn|xtra|topright|guidelink|themebtn|statusbar|syncwrap|sttip|"
+                     r"strows?|task|chk|acts|athmenu|athitem|athrow|athdel|athhead|athnote|athadd|athcheck|jbar)(?![\w-])")
+    left = []
+    for p in [STATIC / "index.html", *modules()]:
+        for cls in re.findall(r'class="([^"]*)"', p.read_text(encoding="utf-8")):
+            left += [f"{p.name}: {m.group()}" for m in old.finditer(cls)]
+    assert not left, left
+    controls, main = (JS / "controls.js").read_text(encoding="utf-8"), (JS / "main.js").read_text(encoding="utf-8")
+    assert "export class Dropdown {" in controls and 'box.classList.toggle("dropdown-close", !on);' in controls
+    assert 'menu = new Dropdown("#more", "#morebtn");' in main
+    assert 'document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", ' in main
+    athletes, status = (JS / "athlete_menu.js").read_text(encoding="utf-8"), (JS / "status_bar.js").read_text(encoding="utf-8")
+    assert 'menu = new Dropdown("#brand", "#brandbtn");' in athletes and 'const MENU = "menu ' in athletes
+    assert 'const HEAD = "menu-title ' in athletes and '" menu-active font-semibold"' in athletes
+    assert 'const POP = "stpop dropdown-content ' in status and 'drop = new Dropdown("#statusbar");' in status
+    assert '<span class="tooltip tooltip-bottom tooltip-end inline-flex">' in status and 'const TIP = "tooltip-content ' in status
+    assert 'const JOB_BAR = "progress ' in (JS / "api.js").read_text(encoding="utf-8")
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (".navbar{", ".navbar-end{", r".max-md\:dock{", ".dock-label{", ".dropdown{", ".dropdown-content{",
+                  ".dropdown-top", ".dropdown-end", ".menu-title{", ".tooltip{", ".tooltip-content", ".tooltip-bottom",
+                  ".tooltip-end", ".progress{", r".bg-bg\/88{", r".\[\&\[hidden\]\]\:hidden", r".max-sm\:inset-x-2{"):
+        assert built in css, built
+
 
 def test_questions_use_the_apps_dialog_not_the_browsers():
     """confirm() / prompt() / alert() stop the page and look like the browser, not the app: every question goes
@@ -534,12 +587,12 @@ def test_the_ride_pages_are_styled_with_utilities_and_have_no_css_of_their_own()
     """Rides, Ride and the route (ride_map.js) moved to Tailwind utilities: their markup holds the layout, spacing and
     colours (whole class names, so the build finds them), their old classes (.ridegrid, .withhist, .sidehist, .ivsets,
     .chk, .map ...) are gone from the stylesheet, and they write no inline spacing styles. Kept: .sw (the Rider page
-    has it too), the status bar's .task .chk, and tr.pick / .maplink as hooks the code finds (no CSS)."""
+    has it too), and tr.pick / .maplink as hooks the code finds (no CSS)."""
     files = {n: (JS / n).read_text(encoding="utf-8") for n in ("pages/ride.js", "pages/rides.js", "ride_map.js")}
     src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
     gone = ("ridegrid", "withhist", "sidehist", "histtip", "ivsets", "map", "pick")
     assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
-    assert not re.search(r"^\.chk\b|\.chk\.smooth|\.chk input|#rbody", src, re.M) and ".task .chk {" in src
+    assert not re.search(r"^\.chk\b|\.chk\.smooth|\.chk input|#rbody", src, re.M)
     assert ".sw {" in src and "tr.click { cursor:pointer }" in src            # shared with the Rider and Plan pages
     for name, js in files.items():
         classes = " ".join(re.findall(r'class(?:Name = |=)"([^"]*)', js))

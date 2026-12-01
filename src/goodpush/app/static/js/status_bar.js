@@ -1,7 +1,7 @@
 // The top bar's two small status controls: the sync icon (state at a glance, a tooltip, a popover per data type,
 // Update now, a link to the Sync page) and the setup checklist pill (Connect Garmin, import history, the full
 // model run, a ride app), each task snoozed or dismissed in this browser (SyncStatus, SetupTasks, StatusBar).
-import {Pref} from "./controls.js";
+import {Dropdown, Pref} from "./controls.js";
 import {api, jobs, S} from "./api.js";
 import {$, esc, fmt, LOCAL} from "./util.js";
 import {niceDate, today} from "./widgets.js";
@@ -19,6 +19,19 @@ const LEVEL_LABEL = {ok: "Up to date", warn: "Garmin is behind", bad: "Last upda
 const TAG = "ml-1.5 badge h-auto rounded-full border-0 px-1.75 py-px align-baseline text-2xs font-semibold";
 // a light for a sync source (daisyUI's status dot): ok, warn, bad, or grey
 const LED = {ok: "bg-good", warn: "bg-warn", bad: "bg-bad"};
+// the popover under the sync icon or the Setup pill: the content of daisyUI's dropdown #statusbar (StatusBar opens and
+// closes it), under the bar's right end; on a narrow phone across the screen. stpop: today.js's keys skip it.
+// POP_ROW a data type's light, name and newest; TASK one setup task (TASK_LINE between two), CHK its round mark
+const POP = "stpop dropdown-content mt-2.5 flex max-h-[calc(100vh-90px)] w-92.5 max-w-[calc(100vw-24px)] flex-col gap-2.5 overflow-auto rounded-box border border-line bg-surface p-3.5 text-md text-ink shadow-pop max-sm:fixed max-sm:inset-x-2 max-sm:top-14.5 max-sm:mt-0 max-sm:w-auto max-sm:max-w-none";
+const POP_HEAD = "m-0 text-base";
+const POP_ROW = "grid grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-2 border-t border-grid py-1.75 text-sm first:border-t-0";
+const TASK = "grid grid-cols-[22px_minmax(0,1fr)] gap-2.5 py-2.25";
+const TASK_LINE = "border-t border-grid";
+const CHK = {open: "border-line", done: "border-good bg-good text-bg"};
+// the Setup pill (daisyUI's button, 32 px tall; on a narrow phone only its ring, round) and the sync icon's tooltip
+// (daisyUI's, under the icon at its right end; none while its popover is open, none on a touch screen: app.css)
+const PILL = "setuppill btn btn-sm h-8 gap-1.5 rounded-full pr-2.75 pl-1 text-sm font-semibold max-sm:w-8 max-sm:p-0";
+const TIP = "tooltip-content max-w-none whitespace-nowrap rounded-selector px-2.5 py-1.5 text-sm text-bg";
 export const led = (s, cls = "") => `<span class="status size-2.25 flex-none ${LED[s] || "bg-muted"}${cls ? " " + cls : ""}"></span>`;
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 // days between today and the newest morning (sleep / HRV) goodpush has; null: none at all
@@ -89,8 +102,8 @@ class SyncStatus {
 
   popover() {
     const lv = this.level(), G = S.garmin_api || {}, peers = this.peers();
-    return `<div class="stpop" role="dialog" aria-label="Sync status"><h4>${LEVEL_LABEL[lv]}</h4>
-      <div class="strows">${this.rows().map(([s, k, w]) => `<div class="strow">${led(s)}<span>${esc(k)}</span><span class="when">${esc(w)}</span></div>`).join("")}</div>
+    return `<div class="${POP}" role="dialog" aria-label="Sync status"><h4 class="${POP_HEAD}">${LEVEL_LABEL[lv]}</h4>
+      <div class="flex flex-col">${this.rows().map(([s, k, w]) => `<div class="${POP_ROW}">${led(s)}<span>${esc(k)}</span><span class="text-right tabular-nums text-muted">${esc(w)}</span></div>`).join("")}</div>
       <div class="text-sm text-muted">${this.note()}</div>
       <div class="flex flex-wrap items-center gap-2.5">${G.configured
         ? `<button class="btn btn-sm btn-primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
@@ -143,10 +156,10 @@ class SetupTasks {
 
   popover() {
     const T = this.shown(), first = T.find((t) => !t.done);
-    return `<div class="stpop" role="dialog" aria-label="Setup"><h4>Finish setting up</h4>
-      ${T.map((t) => `<div class="task${t.done ? " done" : ""}"><span class="chk">${t.done ? "✓" : ""}</span><div>
-        <b>${esc(t.title)}</b>${!t.done && t.required ? `<span class="${TAG} bg-warn-bg text-warn">needed</span>` : !t.done && t.optional ? `<span class="${TAG} bg-surface2 text-muted">optional</span>` : ""}
-        ${t.done ? "" : `<p>${t.text}</p><div class="acts">${t === first ? t.act.replace('class="btn btn-sm"', 'class="btn btn-sm btn-primary"') : t.act}
+    return `<div class="${POP}" role="dialog" aria-label="Setup"><h4 class="${POP_HEAD}">Finish setting up</h4>
+      ${T.map((t, i) => `<div class="${TASK}${i ? " " + TASK_LINE : ""}"><span class="mt-px grid size-5 place-items-center rounded-full border-2 text-xs ${CHK[t.done ? "done" : "open"]}">${t.done ? "✓" : ""}</span><div>
+        <b${t.done ? ' class="font-medium text-muted line-through"' : ""}>${esc(t.title)}</b>${!t.done && t.required ? `<span class="${TAG} bg-warn-bg text-warn">needed</span>` : !t.done && t.optional ? `<span class="${TAG} bg-surface2 text-muted">optional</span>` : ""}
+        ${t.done ? "" : `<p class="mt-0.75 mb-1.75 text-sm text-ink2">${t.text}</p><div class="flex flex-wrap gap-1.5">${t === first ? t.act.replace('class="btn btn-sm"', 'class="btn btn-sm btn-primary"') : t.act}
           ${t.required ? "" : `<button class="btn btn-sm btn-ghost" data-later="${t.key}">Later</button><button class="btn btn-sm btn-ghost" data-hide="${t.key}">Don't show</button>`}</div>`}
       </div></div>`).join("")}</div>`;
   }
@@ -156,6 +169,7 @@ export const setupTasks = new SetupTasks();
 class StatusBar {
   open = null;                 // "sync" | "setup" | null
   key = "";
+  drop = new Dropdown("#statusbar");
 
   ring(done, total) {
     const c = 2 * Math.PI * 9, f = total ? c * done / total : 0;
@@ -168,12 +182,13 @@ class StatusBar {
     const lv = syncStatus.level(), tip = syncStatus.tip(lv);
     const T = setupTasks.shown(), done = T.filter((t) => t.done).length, showSetup = done < T.length;
     if (this.open === "setup" && !showSetup) this.open = null;
-    box.innerHTML = `${showSetup ? `<button class="setuppill" id="setupbtn" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "setup"}"
-        title="Setup: ${done} of ${T.length} done">${this.ring(done, T.length)}<span class="lbl">Setup</span><span class="n">${done}/${T.length}</span></button>` : ""}
-      <span class="syncwrap${this.open === "sync" ? " open" : ""}">
+    this.drop.set(!!this.open);
+    box.innerHTML = `${showSetup ? `<button class="${PILL}" id="setupbtn" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "setup"}"
+        title="Setup: ${done} of ${T.length} done">${this.ring(done, T.length)}<span class="lbl">Setup</span><span class="max-md:text-xs max-sm:hidden">${done}/${T.length}</span></button>` : ""}
+      <span class="tooltip tooltip-bottom tooltip-end inline-flex">
         <button class="btn btn-sm btn-ghost btn-circle syncicon s-${lv}" id="syncicon" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "sync"}"
           aria-label="Sync status: ${esc(tip)}">${syncIcon(lv)}<i class="dot"></i></button>
-        <span class="sttip" role="tooltip">${esc(tip)}</span></span>
+        ${this.open === "sync" ? "" : `<span class="${TIP}" role="tooltip">${esc(tip)}</span>`}</span>
       ${this.open === "sync" ? syncStatus.popover() : this.open === "setup" ? setupTasks.popover() : ""}`;
     this.key = this.stateKey();
     this.wirePanel(box);

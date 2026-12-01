@@ -18,7 +18,7 @@
    own with those names. */
 @plugin "./vendor/daisyui.mjs" {
   themes: false;
-  include: properties, rootcolor, scrollbar, svg, radius, button, join, badge, status, loading, toast, alert, modal, input, select, textarea, checkbox, range, menu, table;
+  include: properties, rootcolor, scrollbar, svg, radius, button, join, badge, status, loading, toast, alert, modal, input, select, textarea, checkbox, range, menu, table, navbar, dock, dropdown, tooltip, progress;
 }
 
 /* The app's tokens as Tailwind's theme: the utilities in the markup have these and nothing else.
@@ -101,9 +101,11 @@
   --on-z1: #121211; --on-z3: #121211; --on-z5: #121211; --on-z7: #121211;
 }
 
-/* No preflight, so plain buttons keep the browser's look: the reset daisyUI's menu needs for the buttons in it, in
-   the base layer, below daisyUI's, so its hover and active colours still apply */
+/* No preflight, so plain buttons and lists keep the browser's look: the reset daisyUI's menu needs for the buttons in
+   it and for its <ul> (the browser's 1em list margin), in the base layer, below daisyUI's, so its hover and active
+   colours still apply and a margin utility still wins */
 @layer base {
+  .menu { margin:0 }
   .menu li > button { border:0; background:transparent; color:inherit; font:inherit; text-align:start; cursor:pointer }
 }
 
@@ -127,55 +129,44 @@ code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radiu
 .ico svg, svg.ico { flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 
 
-/* header / nav */
-.top { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:16px;
-  padding:10px 20px; background:color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter:blur(8px); border-bottom:1px solid var(--grid) }
-.brand { position:relative; font-weight:700; letter-spacing:-.01em; font-size:18px }
-.brandbtn { display:flex; align-items:center; gap:6px; padding:4px 8px; margin:-4px -8px; border:0; border-radius:9px;
-  background:none; font-weight:700; cursor:pointer }
-.brandbtn:hover, .brandbtn[aria-expanded="true"] { background:var(--surface2) }
-.brandlogo { display:block; height:26px; width:auto; aspect-ratio:462 / 92 }
-.brandwho { font-weight:550; font-size:14px; color:var(--ink2) }
-.brandcaret { font-size:11px; color:var(--muted) }
-.athmenu { position:absolute; top:calc(100% + 8px); left:-8px; z-index:20; width:min(320px, calc(100vw - 32px));
-  padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface);
-  box-shadow:0 6px 24px rgba(0,0,0,.18); font-weight:400; font-size:15px; letter-spacing:0 }
-.athmenu[hidden] { display:none }
-.athhead { padding:6px 10px 4px; font-size:12.5px; color:var(--muted); font-weight:600 }
-.athitem { display:flex; align-items:center; gap:8px; width:100%; min-height:40px; padding:6px 10px; border:0;
-  border-radius:8px; background:none; text-align:left; cursor:pointer }
-.athitem:hover:not(:disabled) { background:var(--surface2) }
-.athitem:disabled { cursor:default }
-.athitem.on { font-weight:600 }
-.athcheck { width:14px; color:var(--accent) }
-.athrow { display:flex; align-items:center; gap:2px }
-.athrow .athitem { flex:1; min-width:0 }
-.athdel { flex:none; width:32px; height:32px; border:0; border-radius:8px; background:none; color:var(--muted);
-  font-size:18px; line-height:1; cursor:pointer }
-.athdel:hover { background:var(--surface2); color:var(--ink2) }
-.athnote { padding:4px 10px 8px }
-.athadd { border-top:1px solid var(--grid); margin-top:4px; padding:8px 10px 6px }
-.athadd summary { cursor:pointer; color:var(--accent); font-weight:550 }
-.athadd .btn { margin-top:10px }
-.tabs { display:flex; gap:4px; min-width:0 }
-.tabs a, .morebtn { display:flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px; border:0; background:none;
-  text-decoration:none; color:var(--ink2); font-weight:550; cursor:pointer; white-space:nowrap }
-.tabs a:hover, .morebtn:hover { color:var(--ink); background:color-mix(in srgb, var(--surface2) 60%, transparent) }
+/* the top bar (index.html): daisyUI's navbar, its layout in utilities. Its tabs (#tabs; main.js puts .on on the page's
+   own): pills in the bar on a laptop; on a phone the fixed bottom bar, daisyUI's dock (max-md:dock), keeping Today,
+   Calendar, Fitness and Plan, the rest under More (a daisyUI dropdown in the dock, its menu above the bar). The
+   tabs' look is the app's, here; on a phone it restates what of daisyUI's dock differs. */
 .tabs svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
-.tabs a.on { background:var(--surface2); color:var(--ink) }
-/* phones: the bar keeps Today, Calendar, Fitness, Plan; the rest is under More (a menu above the bar) */
-.morebtn, .morepanel { display:none }
-.topright { margin-left:auto; display:flex; align-items:center; gap:10px }
-.guidelink { font-size:13px; color:var(--ink2); text-decoration:none; white-space:nowrap }
-.guidelink:hover { color:var(--ink); text-decoration:underline }
-.themebtn { color:var(--ink2) }
-.themebtn svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
-.themebtn:hover { color:var(--ink) }
-/* a mid-size window: the tabs show their icons only (the name stays for screen readers and in the tooltip) */
-@media (min-width:761px) and (max-width:1500px) {   /* (the top bar: names, Setup, sync icon) */
-  .tabs a { padding:8px 10px } .tabs a span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
+.tabs > a, .morebtn { color:var(--ink2); font-weight:550; text-decoration:none; white-space:nowrap; cursor:pointer }
+.tabs > a:hover, .morebtn:hover { color:var(--ink); background:color-mix(in srgb, var(--surface2) 60%, transparent) }
+@media (min-width:761px) {
+  .tabs > a { display:flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px }
+  .tabs > a.on { background:var(--surface2); color:var(--ink) }
 }
+/* a mid-size window: the tabs show their icons only (the name stays for screen readers) */
+@media (min-width:761px) and (max-width:1500px) {   /* (the top bar: names, Setup, sync icon) */
+  .tabs > a { padding:8px 10px } .tabs > a span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
+}
+/* the phone's bar: items of one width (flex:1 1 0, and no side padding: More's box has none, its button is inside;
+   daisyUI's flex-basis:100% would shrink them by their inner widths), no room left under each for daisyUI's marker
+   line (the page's item is in the accent colour), and the app's hover in place of daisyUI's dimming (which would dim
+   More's open menu too, and stays after a tap) */
+@media (max-width:760px) {
+  .tabs > * { flex:1 1 0; min-width:0; margin-bottom:0 }
+  .tabs > *:hover { opacity:1 }
+  .tabs > a, .morebtn { gap:2px; padding:6px 0; border-radius:10px }
+  .morebtn { display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; border:0; background:none }
+  .tabs > a svg, .morebtn svg { width:22px; height:22px }
+  .tabs > a.on, .tabs:has(.morepanel a.on) .morebtn, .morebtn[aria-expanded="true"] { background:none; color:var(--accent) }
+}
+/* More's menu: a thumb's height per page, the page you're on in the accent colour */
+.morepanel a { gap:10px; min-height:44px; align-content:center; color:var(--ink2); font-weight:550; text-decoration:none }
+.morepanel a:hover { color:var(--ink) }
+.morepanel a.on { background:var(--surface2); color:var(--accent) }
+/* the athlete menu (athlete_menu.js): an athlete you can't switch to (the one shown, a missing folder, on a phone)
+   keeps the text colour daisyUI's menu fades and the tooltip with its folder, and doesn't light up */
+#athmenu li > [disabled] { color:inherit; pointer-events:auto; cursor:default }
+#athmenu li > [disabled]:not(.menu-active):hover { background-color:transparent }
+/* daisyUI's tooltip (the sync icon's): the ink colour; none on a touch screen, where a tap would leave it showing */
+.tooltip { --tt-bg:var(--ink) }
+@media (hover:none) { .tooltip > .tooltip-content, .tooltip::after { display:none } }
 /* the route map in dark mode: darkened tiles */
 :root[data-theme="dark"] .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) } }
@@ -184,35 +175,14 @@ code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radiu
   background:var(--surface); color:var(--ink); border:1px solid var(--line); font-size:14px;
   box-shadow:0 6px 24px rgba(0,0,0,.18); animation:jobin .2s ease-out }
 .jobchip[hidden] { display:none }
-.jobchip .jbar { width:140px }
 @keyframes jobin { from { opacity:0; transform:translateX(-50%) translateY(16px) } }
 .jobchip:not([hidden]) ~ .toast { bottom:84px }
 @media (max-width:760px) { .jobchip { bottom:calc(var(--nav-h) + 16px) }
   .jobchip:not([hidden]) ~ .toast { bottom:calc(var(--nav-h) + 76px) } }
-.jbar { width:90px; height:6px; border-radius:999px; background:var(--surface2); overflow:hidden }
-.jbar i { display:block; height:100%; background:var(--accent); transition:width .3s }
 
 main { margin:0 auto; padding:18px 18px 48px }   /* every page uses the window's width */
 
 @media (max-width:760px) {
-  .top { padding:10px 16px; backdrop-filter:none; background:var(--bg) }
-  .top { gap:10px }
-  .topright { gap:6px }
-  .guidelink { display:none }                      /* in More */
-  .tabs { position:fixed; z-index:30; left:0; right:0; bottom:0; height:calc(var(--nav-h) + env(safe-area-inset-bottom));
-    padding:6px 8px env(safe-area-inset-bottom); justify-content:space-around; gap:0;
-    background:var(--surface); border-top:1px solid var(--line) }
-  .tabs > a, .morebtn { flex-direction:column; gap:2px; font-size:11.5px; padding:6px 4px; border-radius:10px; flex:1 1 0;
-    min-width:0; justify-content:center; font:inherit; font-size:11.5px; font-weight:550 }
-  .tabs > a.xtra { display:none }
-  .morebtn { display:flex; color:var(--ink2) }
-  .tabs > a svg, .morebtn svg { width:22px; height:22px }
-  .tabs > a.on, .tabs:has(.morepanel a.on) .morebtn, .morebtn[aria-expanded="true"] { background:none; color:var(--accent) }
-  .morepanel:not([hidden]) { display:flex; flex-direction:column; gap:2px; position:absolute; right:8px; bottom:calc(100% + 8px);
-    width:min(240px, calc(100vw - 16px)); padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface);
-    box-shadow:0 6px 24px rgba(0,0,0,.18) }
-  .morepanel a { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 12px; border-radius:8px; font-size:15px }
-  .morepanel a.on { background:var(--surface2); color:var(--accent) }
   main { padding:14px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)) }
 }
 
@@ -491,9 +461,9 @@ details.fold[open] > summary { margin-bottom:8px }
 #seasonBand .sb { cursor:grab }
 #seasonBand .sb-rec { cursor:grab }
 #seasonBand .sb-edge { cursor:ew-resize }
-/* the top bar's sync icon and setup checklist (status_bar.js) */
-.statusbar { position:relative; display:flex; align-items:center; gap:8px }
-.syncwrap { position:relative; display:inline-flex }
+/* the top bar's sync icon and Setup pill (status_bar.js): the icon in its state's colour, a dot for the state, a
+   pulse while a job runs (also the Sync page's big one); the pill's ring of tasks done, and its label from 1361 px.
+   Their popovers are daisyUI's dropdown (#statusbar), their look utilities in status_bar.js */
 .syncicon { position:relative }
 .syncicon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 .syncicon .dot { position:absolute; right:3px; bottom:3px; width:9px; height:9px; border-radius:999px; border:2px solid var(--surface); background:currentColor }
@@ -505,43 +475,11 @@ details.fold[open] > summary { margin-bottom:8px }
 @media (prefers-reduced-motion: reduce) { .syncicon.s-run svg { animation:none } }
 .syncicon.big { display:inline-grid; place-items:center; width:44px; height:44px; border-radius:999px; background:var(--surface2); flex:none }
 .syncicon.big svg { width:26px; height:26px }
-.sttip { position:absolute; top:calc(100% + 8px); right:0; z-index:25; padding:6px 10px; border-radius:8px; background:var(--ink); color:var(--bg);
-  font-size:12.5px; white-space:nowrap; pointer-events:none; opacity:0; transition:opacity .12s }
-.syncwrap:hover .sttip, .syncwrap:focus-within .sttip { opacity:1 }
-.syncwrap.open .sttip { opacity:0 }
-@media (hover:none) { .sttip { display:none } }
-.setuppill { display:inline-flex; align-items:center; gap:6px; padding:3px 11px 3px 4px; border:1px solid var(--line); border-radius:999px;
-  background:var(--surface); color:var(--ink); font:inherit; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap }
 @media (max-width:1360px) { .setuppill .lbl { display:none } }
-.setuppill:hover { border-color:color-mix(in srgb, var(--ink2) 45%, var(--line)) }
 .setupring { width:24px; height:24px; flex:none }
 .setupring circle { fill:none; stroke-width:3.2 }
 .setupring .bgc { stroke:var(--line) }
 .setupring .fgc { stroke:var(--accent); stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50% }
-.stpop { position:absolute; top:calc(100% + 10px); right:0; z-index:30; width:min(370px, calc(100vw - 24px)); max-height:calc(100vh - 90px); overflow:auto;
-  display:flex; flex-direction:column; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--surface);
-  box-shadow:0 10px 30px rgba(0,0,0,.14); font-size:14px; color:var(--ink) }
-.stpop h4 { margin:0; font-size:14.5px }
-.strows { display:flex; flex-direction:column }
-.strow { display:grid; grid-template-columns:12px minmax(0,1fr) auto; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--grid); font-size:13px }
-.strow:first-child { border-top:0 }
-.strow .when { color:var(--muted); font-variant-numeric:tabular-nums; text-align:right }
-.task { display:grid; grid-template-columns:22px minmax(0,1fr); gap:10px; padding:9px 0; border-top:1px solid var(--grid) }
-.stpop h4 + .task { border-top:0 }
-.task .chk { width:20px; height:20px; margin-top:1px; border-radius:999px; border:2px solid var(--line); display:grid; place-items:center; font-size:12px; color:#fff }
-.task.done .chk { background:var(--good); border-color:var(--good) }
-.task.done b { color:var(--muted); font-weight:500; text-decoration:line-through }
-.task p { margin:3px 0 7px; font-size:12.5px; color:var(--ink2) }
-.task .acts { display:flex; flex-wrap:wrap; gap:6px }
-@media (max-width:760px) {
-  .setuppill .n { font-size:12px }
-  .statusbar { gap:4px }
-}
-@media (max-width:440px) {
-  .setuppill .n { display:none }
-  .setuppill { padding:3px }
-  .stpop { position:fixed; top:58px; right:8px; left:8px; width:auto }
-}
 
 /* Today (pages/today.js): Tailwind utilities in its markup, no CSS of its own */
 

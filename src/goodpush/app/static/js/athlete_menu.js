@@ -3,10 +3,22 @@
 // then reloads whole (a move: a job, then the page reloads its data).
 import {api, S, toast} from "./api.js";
 import {$, esc, LOCAL} from "./util.js";
-import {ask} from "./controls.js";
+import {ask, Dropdown} from "./controls.js";
+
+// its look: daisyUI's dropdown (#brand, the menu #athmenu its content) holding a daisyUI menu of the athletes; whole
+// class names here, so the build finds them. ROW: an athlete (ITEM, the one shown menu-active) and its folder and
+// remove buttons (ICON); NOTE a line of text in the list; ADD the folder and Add-athlete forms under it
+const MENU = "menu w-full p-0 text-base";
+const HEAD = "menu-title pt-1.5 pb-1 text-sm text-muted";
+const ROW = "flex-row flex-nowrap items-center gap-0.5";
+const ITEM = "min-h-10 min-w-0 flex-1 content-center";
+const ICON = "size-8 flex-none place-content-center p-0 text-lg leading-none text-muted hover:text-ink2";
+const NOTE = "px-3 pt-1 pb-2 text-sm text-muted";
+const ADD = "mt-1 border-t border-grid px-3 pt-2 pb-1.5";
 
 class AthleteMenu {
   open = false;
+  menu = new Dropdown("#brand", "#brandbtn");
 
   // the button's label: the app's name and, with more than one athlete, whose data it shows
   label() {
@@ -16,21 +28,24 @@ class AthleteMenu {
   }
 
   html() {
-    const a = S.athletes, list = a.athletes.map((x) => `<div class="athrow"><button type="button" class="athitem${x.name === a.current ? " on" : ""}"
-      data-athlete="${esc(x.name)}" ${x.name === a.current || x.missing || !LOCAL ? "disabled" : ""} title="${esc(x.folder)}">
-      <span class="athcheck">${x.name === a.current ? "✓" : ""}</span><span>${esc(x.name)}</span>
-      ${x.missing ? '<span class="ml-auto text-sm text-muted">folder missing</span>' : x.name === a.default ? '<span class="ml-auto text-sm text-muted">default</span>' : ""}</button>
-      ${LOCAL ? `<button type="button" class="athdel" data-folder="${esc(x.name)}" title="${x.missing ? `Where is ${esc(x.name)}'s folder now?` : `Move ${esc(x.name)}'s folder (now ${esc(x.folder)})`}" aria-label="${esc(x.name)}'s folder">📁</button>` : ""}
-      ${LOCAL && x.name !== a.current ? `<button type="button" class="athdel" data-remove="${esc(x.name)}" title="Remove ${esc(x.name)} from this computer" aria-label="Remove ${esc(x.name)}">×</button>` : ""}</div>`).join("");
-    if (!LOCAL) return `<div class="athhead">Athlete</div>${list}<div class="athnote text-sm text-muted">Switch or add athletes on the computer running goodpush.</div>`;
-    return `<div class="athhead">Athlete</div>
-    ${list || `<div class="athnote text-sm text-muted">Only this folder so far: ${esc(a.name || "unnamed")}.</div>`}
-    <div class="athadd" id="athmove" hidden></div>
-    <details class="athadd"><summary>+ Add athlete</summary>
+    const a = S.athletes, list = a.athletes.map((x) => {
+      const on = x.name === a.current;
+      return `<li class="${ROW}"><button type="button" class="${ITEM}${on ? " menu-active font-semibold" : ""}"
+      data-athlete="${esc(x.name)}" ${on || x.missing || !LOCAL ? "disabled" : ""} title="${esc(x.folder)}">
+      <span class="w-3.5 text-(--accent)">${on ? "✓" : ""}</span><span>${esc(x.name)}</span>
+      ${x.missing ? '<span class="text-sm text-muted">folder missing</span>' : x.name === a.default ? '<span class="text-sm text-muted">default</span>' : ""}</button>
+      ${LOCAL ? `<button type="button" class="${ICON}" data-folder="${esc(x.name)}" title="${x.missing ? `Where is ${esc(x.name)}'s folder now?` : `Move ${esc(x.name)}'s folder (now ${esc(x.folder)})`}" aria-label="${esc(x.name)}'s folder">📁</button>` : ""}
+      ${LOCAL && !on ? `<button type="button" class="${ICON}" data-remove="${esc(x.name)}" title="Remove ${esc(x.name)} from this computer" aria-label="Remove ${esc(x.name)}">×</button>` : ""}</li>`;
+    }).join("");
+    if (!LOCAL) return `<ul class="${MENU}"><li class="${HEAD}">Athlete</li>${list}<li class="${NOTE}">Switch or add athletes on the computer running goodpush.</li></ul>`;
+    return `<ul class="${MENU}"><li class="${HEAD}">Athlete</li>
+    ${list || `<li class="${NOTE}">Only this folder so far: ${esc(a.name || "unnamed")}.</li>`}</ul>
+    <div class="${ADD}" id="athmove" hidden></div>
+    <details class="${ADD}"><summary class="cursor-pointer font-[550] text-(--accent)">+ Add athlete</summary>
       <label class="mt-2 block text-sm">Name <input class="input" type="text" id="athname" placeholder="e.g. alex" autocomplete="off" spellcheck="false"></label>
       <label class="mt-2 block text-sm">Folder <input class="input" type="text" id="athfolder" placeholder="${esc(this.folderFor("name"))}" spellcheck="false"></label>
       <div class="text-sm text-muted">A new folder gets its own settings; the athlete signs in to Garmin etc. under Settings.</div>
-      <button type="button" class="btn btn-sm btn-primary" id="athaddbtn">Add and switch</button>
+      <button type="button" class="btn btn-sm btn-primary mt-2.5" id="athaddbtn">Add and switch</button>
     </details>`;
   }
 
@@ -42,11 +57,9 @@ class AthleteMenu {
 
   toggle(show = !this.open) {
     if (!S?.athletes) return;
-    const m = $("#athmenu");
     this.open = show;
-    if (show) { m.innerHTML = this.html(); this.wireMenu(); }
-    m.hidden = !show;
-    $("#brandbtn").setAttribute("aria-expanded", String(show));
+    if (show) { $("#athmenu").innerHTML = this.html(); this.wireMenu(); }
+    this.menu.set(show);
   }
 
   wireMenu() {
@@ -66,7 +79,7 @@ class AthleteMenu {
       <div class="text-sm text-muted">${x.missing ? `It isn't at ${esc(x.folder)} any more: give the folder it's in now (the one with their goodpush.toml).`
         : `Now in ${esc(x.folder)}. Pick a new or empty folder; on another drive it's copied and checked, then the old one is deleted.`}</div>
       <label class="mt-2 block text-sm">Folder <input class="input" type="text" id="athmovepath" value="${esc(x.missing ? "" : x.folder)}" spellcheck="false"></label>
-      <button type="button" class="btn btn-sm btn-primary" id="athmovebtn">${x.missing ? "Use this folder" : "Move"}</button>`;
+      <button type="button" class="btn btn-sm btn-primary mt-2.5" id="athmovebtn">${x.missing ? "Use this folder" : "Move"}</button>`;
     $("#athmovebtn").addEventListener("click", () => this.move(name));
     $("#athmovepath").focus();
   }

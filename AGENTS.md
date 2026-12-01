@@ -138,7 +138,13 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   Ask's `<dialog class="modal">`); `input`, `select`, `textarea`, `checkbox`, `range` on every field; `menu`;
   `table` on every table. The app's look is set through daisyUI's variables in `styles/app.css` (`.btn`, `.input`,
   `.menu`...); reach for a daisyUI component and its variants before writing CSS. Cards and tiles stay the app's
-  own (daisyUI's `card` is a flex column, which would stack the inline text in them), and so does the top bar.
+  own (daisyUI's `card` is a flex column, which would stack the inline text in them).
+* The top bar is daisyUI's `navbar`. Its tabs (`#tabs`) are the app's pills on a laptop and daisyUI's `dock` on a
+  phone (`max-md:dock`: the bottom bar, with `max-md:hidden` on the tabs under More); `main.js` puts `.on` on the
+  page's tab. More, the athlete menu and the sync / Setup popovers are daisyUI `dropdown`s opened by code
+  (`Dropdown` in `controls.js`: `dropdown-open` or `dropdown-close` on the box, never neither), holding a `menu`
+  (More, the athletes) or the popover (`POP` in `status_bar.js`); the sync icon's tip is a `tooltip`, the job chip's
+  bar a `progress`. A `hidden` attribute on an element with a display utility needs `[&[hidden]]:hidden`.
 * The cascade: daisyUI, then the app's CSS (`@layer utilities.app`), then Tailwind's utilities, so a utility in the
   markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
   bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),
@@ -148,8 +154,8 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   new page CSS. A long repeated class string is a named `const` in its module (`ROW`, `NOTE`). Inline styles stay
   only for values the code works out (a bar's width, a series colour). Tokens only: no `text-[13.5px]`; the accent
   is `text-(--accent)`. CSS stays for the app's own components (`.card`, `.tile`, charts and their tooltips, the
-  top bar and its menus), daisyUI's variables, and looks that follow states set from JS (the calendar's grid,
-  dragging).
+  tabs' look), daisyUI's variables, and looks that follow states set from JS (the calendar's grid, dragging, the
+  sync icon's state).
 * Keep the global `:focus-visible` ring; don't add `outline:none`.
 * Check a style change in light and dark mode at laptop and phone widths (the phone bottom bar has Today, Calendar,
   Fitness, Plan and More).

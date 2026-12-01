@@ -12,6 +12,8 @@ export let S = null;                 // last state from the server
 // while a job runs: every 0.3 s; otherwise every few seconds, so a job the app starts by itself (the
 // automatic update a few seconds after start-up) shows up without a reload
 const JOB_IDLE_MS = 4000, JOB_IDLE_HIDDEN_MS = 30000;
+// the job chip's bar for the step it's on: daisyUI's progress, the accent on the second surface (whole class names here)
+const JOB_BAR = "progress h-1.5 w-35 bg-surface2 text-(--accent)";
 
 class Api {
   // data + actions
@@ -88,7 +90,7 @@ class JobWatch {
       if (j.running) {
         chip.hidden = false;
         const st = j.step, pct = st ? Math.round(st.done / st.total * 100) : 0;
-        chip.innerHTML = `${SPINNER}${esc(j.name)}…` + (st ? `<span class="jbar"><i style="width:${pct}%"></i></span>
+        chip.innerHTML = `${SPINNER}${esc(j.name)}…` + (st ? `<progress class="${JOB_BAR}" value="${pct}" max="100"></progress>
         <span class="text-sm">${esc(st.label)} ${st.done}/${st.total}</span>` : "") + (j.queued ? `<span class="text-sm text-muted">then: ${esc(j.queued)}</span>` : "");
         const lg = $("#joblog");
         if (lg) { lg.hidden = false; lg.textContent = j.log.join("\n"); lg.scrollTop = 1e6; }

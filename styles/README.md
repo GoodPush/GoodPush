@@ -59,10 +59,22 @@ and check every page in light and dark at laptop and phone widths.
   | Fields | `input`, `select`, `textarea`, `checkbox checkbox-xs checkbox-primary`, `range range-xs` | every field |
   | Menu | `menu`, the picked item `menu-active` | the menu by the pointer (`dips.js`) |
   | Tables | `table` | every table (its look set by element: `table` is a Tailwind utility too) |
+  | Top bar | `navbar`, its right end `navbar-end` | `index.html` (its layout in utilities) |
+  | Page tabs | the app's pills on a laptop; `max-md:dock` on a phone (the bottom bar), labels `dock-label` | `#tabs` in `index.html`, `.on` from `main.js` |
+  | Menus that open | `dropdown` (+ `dropdown-top` / `-bottom` / `-end`) with a `dropdown-content`, opened by code | `Dropdown` in `controls.js`: More (`main.js`), the athlete menu (`athlete_menu.js`), the sync / Setup popovers (`POP` in `status_bar.js`) |
+  | Their lists | `menu`, a heading `menu-title`, the athlete shown `menu-active` | More's pages, the athletes |
+  | Tip | `tooltip tooltip-bottom tooltip-end` + `tooltip-content` | the sync icon (`TIP` in `status_bar.js`); none on a touch screen |
+  | Progress | `progress` | the job chip's bar (`JOB_BAR` in `api.js`) |
 
   Cards and tiles stay the app's own: daisyUI's `card` is a flex column, which would put each piece of inline text
-  in a card on its own line. The top bar (its tabs, the phone's bottom bar and More panel, the athlete menu, the sync
-  popover) is the app's own too, for now.
+  in a card on its own line. So do the level bars (`.bar`: a share or a level, not progress).
+
+  Opened by code, a dropdown always has `dropdown-open` or `dropdown-close`: with neither, daisyUI opens it on focus
+  alone, and a second click on its button would leave it open. A `menu` is often a `<ul>`: the base layer takes the
+  browser's list margin off it. On a phone the dock's items keep the app's look (`.tabs` in `app.css`): one width
+  each, no marker line under the page's item (it's in the accent colour) and no dimming on hover (the dimming would
+  reach More's open menu). An element with a display utility (`flex`, `navbar-end`) and a
+  `hidden` attribute needs `[&[hidden]]:hidden`: the utility wins over the browser's `[hidden]`.
 * **Tokens** (`@theme`): the utilities have the app's values and no others.
   * Breakpoints `sm` 441 px, `md` 761 px (the top bar's tabs; narrower is the phone's bottom bar), `lg` 1001 px.
   * Text `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-md` 14, `text-base` 15, `text-lg` 17, `text-xl` 20,
@@ -78,5 +90,5 @@ and check every page in light and dark at laptop and phone widths.
   layout helpers (`.row`, `.spacer`, `.small`, `.muted`, `.g2`, `.g3`) are gone. Inline styles stay for values the
   code works out (a bar's width, a series colour).
 * The rest of `app.css` is the app's own CSS, written with the theme variables: cards, tiles, charts and their
-  tooltips, the top bar and its menus, daisyUI's variables, and what follows states set from JS (the calendar's week
-  grid and dragging, the workout builder's canvas, a model table that stacks on a phone).
+  tooltips, the page tabs' look, daisyUI's variables, and what follows states set from JS (the calendar's week
+  grid and dragging, the workout builder's canvas, the sync icon's state, a model table that stacks on a phone).

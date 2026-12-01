@@ -60,6 +60,25 @@ export class Lazy {
   forget() { this.data = null; }
 }
 
+// daisyUI's dropdown opened and closed by code (a click on its button, Esc, a click outside): dropdown-open or
+// dropdown-close on its box, never neither (with neither, focus alone opens it, and a second click on the button
+// leaves it open), and aria-expanded on the button. box, button: selectors, looked up when used
+export class Dropdown {
+  constructor(box, button = "") {
+    this.boxSel = box;
+    this.buttonSel = button;
+  }
+
+  get open() { return !!document.querySelector(this.boxSel)?.classList.contains("dropdown-open"); }
+
+  set(on) {
+    const box = document.querySelector(this.boxSel);
+    box.classList.toggle("dropdown-open", on);
+    box.classList.toggle("dropdown-close", !on);
+    if (this.buttonSel) document.querySelector(this.buttonSel)?.setAttribute("aria-expanded", String(on));
+  }
+}
+
 // The app's own questions, in place of the browser's confirm() / prompt(): a title, the question in plain words
 // and buttons that say what they do. Each one is a <dialog> shown modal (the page behind it can't be clicked, Tab
 // stays inside), removed once answered; Esc, Cancel or a click outside it is "no". Keys pressed in it stay in it,
