@@ -1,7 +1,31 @@
-## goodpush 0.5.0
+## goodpush 0.6.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.6.0
+
+- **Your load's climbs, holds and falls.** The Fitness page's **Trend** button shades where your training load (CTL)
+  climbed (green), held near its top (amber) and fell (red), found at every time scale at once so small wobbles
+  don't count. Click a band for its numbers; click near the line for that day's ride.
+- **Your climbs: what each brought.** Every climb with its pace, steepest 4 weeks, how it ended (a sharp last week),
+  its mix of riding, your HRV and resting heart rate through it, and the fitness it brought (the model's CP per
+  point of load, and your best 5 / 20-minute power after it).
+- **Your falls: what each cost.** The days off in it and why (illness, travel, ... from what the app knows and your
+  body's readings), the fitness lost and how long until your load was back.
+- **Your holds: did fitness keep coming?** While your load holds, fitness should keep rising as the climb's gains
+  land; if it slides instead, the hold is marked as a stall, also the one you're in now.
+- **Findings, tested:** each table says which patterns in your own history are unlikely to be chance (with your
+  history as the only data, they're hypotheses), or that there's no clear pattern yet.
+- **Your ramp range from your climbs:** the slowest build that brought gains and, when your falls show it, the
+  build that ran into illness or overreaching. The plan's "slow" / "fast" weeks and, with the ramp settings at 0,
+  its ramps use them.
+- **No push weeks:** a block's last loading week before the recovery week no longer overloads; every week stays
+  within your ramp.
+- **Retired:** the dashboard's "overload blocks" (fixed acute:chronic and ramp thresholds) and the Biggest gains
+  fold; break labels no longer decide a break's cause.
+- **Fixed:** the charts under the Fitness chart no longer show their hover box through it while you scroll.
+- **Zone colours** run from navy (easy) to yellow (hard) in both themes.
 
 ### New in 0.5.0
 
