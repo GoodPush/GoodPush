@@ -170,6 +170,28 @@ def build_results(proj, r: dict) -> dict:
     ban = Banister.fit(daily["tss"], perf)
     res["progress_periods"] = _records(P)
     res["decline_periods"] = _records(N)
+    if daily["ctl"].notna().sum() >= 3:                 # climbs, plateaus, falls of CTL and what each climb brought
+        from ..models.climb_review import ClimbReview
+        from ..models.load_trend import LoadTrend
+        trend = LoadTrend(daily["ctl"])
+        sp = proj.processed / "physio_states.parquet"
+        states = pd.read_parquet(sp) if sp.exists() else None
+        review = ClimbReview(trend, daily, acts[acts["sport"].eq("ride")], states)
+        ramps = trend.ramps()[["start", "per_week", "steep_4w"]]
+        res["load_stretches"] = _records(trend.stretches().merge(ramps, on="start", how="left"))
+        res["climb_review"] = {"climbs": _records(review.table()), "tests": _records(review.tests()),
+                               "findings": review.findings()}
+        from ..models.dips import KnownFacts, TrainingBreaks          # breaks: known facts, else the evidence
+        from ..models.fall_review import FallReview
+        from ..models.illness import find_notes
+        breaks = TrainingBreaks(daily, find_notes(acts), list(proj.cfg.get("events") or []),
+                                KnownFacts.of(proj.root, proj.processed)).analyze()
+        falls = FallReview(review, breaks)
+        res["fall_review"] = {"falls": _records(falls.table()), "tests": _records(falls.tests()),
+                              "findings": falls.findings()}
+        from ..models.plateau_review import PlateauReview
+        holds = PlateauReview(review, falls)
+        res["plateau_review"] = {"holds": _records(holds.table()), "findings": holds.findings()}
     res["episodes"] = _records(eps)
     res["breaks"] = _records(br)
     from ..models import illness as IL

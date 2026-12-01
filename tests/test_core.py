@@ -786,7 +786,8 @@ def test_training_breaks_found_as_before():
 
 def test_training_breaks_causes_and_labels(tmp_path: Path):
     """the automatic causes (2026-11-11): travel, illness, overreaching only with a body sign, "unclear" without body
-    readings (not "life - no stress signs"), "life" when the readings say nothing; your label wins."""
+    readings (not "life - no stress signs"), "life" when the readings say nothing. Labels no longer decide a cause
+    (2026-12-01): the cause is the automatic one; the label file itself still keeps what was set."""
     from goodpush.models.dips import BreakLabels, TrainingBreaks
     d = breaks_daily()
     res = TrainingBreaks(d).analyze()
@@ -798,10 +799,10 @@ def test_training_breaks_causes_and_labels(tmp_path: Path):
     assert by["2023-10"]["auto_cause"] == "life"
     per, prof = TrainingBreaks.around(d, res)
     assert len(per) == len(res) and len(prof["offset"]) == 57 and {"travel", "illness"} <= set(prof["causes"])
+    assert all(r["cause"] == r["auto_cause"] and r["label"] == "" for r in by.values())
     labels = BreakLabels(tmp_path)
     labels.set(str(by["2024-05"]["start"]), "life")
-    r2 = TrainingBreaks(d, labels=labels.load()).analyze().set_index("start").loc[by["2024-05"]["start"]]
-    assert r2["cause"] == "life" and r2["auto_cause"] == "travel"
+    assert labels.load() == {str(by["2024-05"]["start"]): "life"}
     labels.set(str(by["2024-05"]["start"]), "")
     assert labels.load() == {}
     with pytest.raises(ValueError):
@@ -827,7 +828,7 @@ def test_periods_you_mark_on_the_load_chart(tmp_path: Path):
     with pytest.raises(ValueError):
         lab.set_period("2024-05-01", "2024-05-03", "bored")
     d = breaks_daily()
-    assert len(TrainingBreaks(d, labels=lab.load()).analyze())                 # the periods list is no break label
+    assert len(TrainingBreaks(d).analyze())
     W = pd.DataFrame({"perf": np.linspace(200, 240, 20)}, index=pd.date_range("2024-01-01", periods=20, freq="7D"))
     m = I.marked_periods(W, lab.periods("gain"))
     assert (m["start"].iloc[0], m["end"].iloc[0]) == (pd.Timestamp("2024-01-01"), pd.Timestamp("2024-03-04"))
@@ -860,7 +861,7 @@ def test_load_cutoffs_follow_your_own_history():
 
 def test_known_facts_come_before_any_guess(tmp_path: Path):
     """what the app knows decides a break's cause directly, confidence high (2026-11-11): a day marked sick, days away
-    (travel when sleep / steps show it, else life), a planned recovery phase ("planned"); your label still wins."""
+    (travel when sleep / steps show it, else life), a planned recovery phase ("planned")."""
     import json
     from goodpush.models.dips import CAUSES, KnownFacts, TrainingBreaks
     from goodpush.planning.season import Phase, Season
@@ -877,8 +878,7 @@ def test_known_facts_come_before_any_guess(tmp_path: Path):
     assert (by["2023-06"]["auto_cause"], by["2023-06"]["reasons"]) == ("life", ["days away"])   # no travel signs
     assert (by["2024-03"]["auto_cause"], by["2024-03"]["reasons"]) == ("planned", ["a planned recovery phase"])
     assert by["2024-09"]["auto_cause"] == "illness" and "planned" in CAUSES        # untouched: the evidence's guess
-    labelled = TrainingBreaks(d, labels={str(by["2024-03"]["start"]): "overreaching"}, known=known).analyze()
-    assert labelled.set_index("start").loc[by["2024-03"]["start"], "cause"] == "overreaching"
+    assert all(r["cause"] == r["auto_cause"] for r in by.values())              # no label overrides (2026-12-01)
     assert KnownFacts.of(tmp_path / "nowhere", tmp_path / "nowhere").cause(pd.Timestamp("2024-03-04"), pd.Timestamp("2024-03-12"),
                                                                            {"bedtime_shift_nights": 0, "steps_high_days": 0}) is None
 
@@ -1976,7 +1976,31 @@ def test_insights_send_every_gain():
     from goodpush.app.server import _insights
     res = {"progress_periods": [{"start": f"20{k:02d}-01-01", "end": f"20{k:02d}-03-01", "change_pct": 5.0 + k} for k in range(9)]}
     out = _insights(res)
-    assert len(out["gains"]) == 9 and len(out["progress"]) == 6 and set(out["gains"][0]) == {"start", "end", "change_pct"}
+    assert len(out["gains"]) == 9 and len(out["progress"]) == 6
+    assert set(out["gains"][0]) == {"start", "end", "change_pct", "label", "color"}
+    assert out["climbs"] == out["falls"] == out["holds"] == {"findings": [], "table": []}
+
+
+def test_insights_bands_are_the_load_trend_when_the_results_have_it():
+    """climbs green, holds amber, falls red, each labelled with its numbers; the climb review's findings and table."""
+    from goodpush.app.server import _insights
+    res = {"progress_periods": [{"start": "2030-01-01", "end": "2030-02-01", "change_pct": 5.0}],
+           "load_stretches": [
+               {"kind": "climb", "start": "2030-01-01T00:00:00", "end": "2030-02-12T00:00:00", "days": 42,
+                "ctl_start": 40.0, "ctl_end": 52.0, "ctl_min": 40.0, "ctl_max": 52.0, "per_week": 2.0, "steep_4w": 2.6},
+               {"kind": "plateau", "start": "2030-02-13", "end": "2030-03-14", "days": 30, "ctl_start": 51.0,
+                "ctl_end": 51.5, "ctl_min": 49.6, "ctl_max": 52.4, "per_week": None, "steep_4w": None},
+               {"kind": "fall", "start": "2030-03-14", "end": "2030-04-01", "days": 18, "ctl_start": 51.5,
+                "ctl_end": 41.2, "ctl_min": 41.2, "ctl_max": 51.5, "per_week": None, "steep_4w": None}],
+           "climb_review": {"findings": ["No clear pattern yet over 1 climbs."],
+                            "climbs": [{"start": "2030-01-01", "end": "2030-02-12", "climb": 12.0, "extra": 1}]}}
+    out = _insights(res)
+    g = out["gains"]
+    assert [b["color"] for b in g] == ["--good", "--warn", "--bad"] and g[0]["start"] == "2030-01-01"
+    assert g[0]["label"] == "↑ +12 in 42 d (2.0/wk, steepest 4 wk 2.6/wk)"
+    assert g[1]["label"] == "= 50–52 in 30 d" and g[2]["label"] == "↓ 10 (20 %) in 18 d"
+    assert out["climbs"]["findings"] == ["No clear pattern yet over 1 climbs."]
+    assert out["climbs"]["table"][0]["climb"] == 12.0 and "extra" not in out["climbs"]["table"][0]
 
 
 def test_installed_app_finds_its_project_and_runs_itself(tmp_path: Path, monkeypatch):

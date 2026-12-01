@@ -1472,20 +1472,8 @@ def test_a_run_of_bad_mornings_keeps_tomorrow_easy_too(st):
     assert any(w.type in ("threshold", "vo2max", "anaerobic", "sweetspot", "test", "ramp") for w in s[2:])   # later
 
 
-def test_ramp_range_from_your_history_else_the_usual():
+def test_ramp_range_flags_the_plan_weeks_outside_it():
     from goodpush.planning.load import RampRange
-    row = lambda band, weeks, ill, gain: {"ctl_ramp_per_week": band, "weeks": weeks, "illness_next_6wk": ill,
-                                          "power_change_pct": gain}
-    table = [row("falling (<0)", 115, .23, -4.2), row("0-1.5", 141, .18, .5), row("1.5-3", 76, .22, 8.2),
-             row("3-4.5", 12, .42, 2.7)]
-    r = RampRange({"ramp_table": table, "illness_base_rate": .21, "illness_episodes": 9})
-    assert (r.lo, r.hi, r.lo_learned, r.hi_learned) == (1.5, 3.0, True, True)   # 3-4.5: too few weeks to go on
-    table[3]["weeks"] = 30
-    assert RampRange({"ramp_table": table, "illness_base_rate": .21, "illness_episodes": 9}).hi == 3.0   # ill more often
-    table[3]["illness_next_6wk"] = .25
-    assert RampRange({"ramp_table": table, "illness_base_rate": .21, "illness_episodes": 9}).hi == 4.5
-    r = RampRange({"ramp_table": table, "illness_base_rate": .21, "illness_episodes": 1})      # no illnesses noted
-    assert (r.lo, r.hi, r.hi_learned) == (1.5, RampRange.USUAL[1], False)
     assert (RampRange(None).lo, RampRange(None).hi) == RampRange.USUAL                         # a new user: textbook
     days = pd.date_range("2026-10-05", "2026-11-01")
     daily = pd.DataFrame({"ctl": np.linspace(40, 44, len(days))}, index=days)                  # +1 a week so far
@@ -1496,6 +1484,105 @@ def test_ramp_range_from_your_history_else_the_usual():
     RampRange(None).flag(weeks, daily)
     assert [w["ramp_flag"] for w in weeks] == ["fast", None, "slow", None]
     assert weeks[0]["ramp_4wk"] == pytest.approx((62 - 41.0) / 4, abs=0.1)
+
+
+def ramp_history(bad: int = 3) -> tuple[list[dict], list[dict]]:
+    """8 climbs (steep ramp = steepest 4 weeks, the last too short: its overall rate), 7 of them gaining 3 % CP or
+    more; the falls after the steepest `bad` held an illness / overreaching break."""
+    rows = [("2030-01-10", 1.8, 1.1, 3.0), ("2030-02-10", 2.0, 1.2, 3.0), ("2030-03-10", 2.4, 1.4, 3.0),
+            ("2030-04-10", 3.0, 1.8, 3.0), ("2030-05-10", 4.0, 2.2, 3.0), ("2030-06-10", 5.0, 2.6, 3.0),
+            ("2030-07-10", 1.0, 0.6, 0.5), ("2030-08-10", None, 2.2, 3.0)]          # end, steep, per week, CP gain %
+    climbs = [{"end": f"{e}T00:00:00", "steep_4w": s, "per_week": w, "climb": 10.0, "cp_per_ctl": g / 10.0}
+              for e, s, w, g in rows]
+    ends = ["2030-06-10", "2030-05-10", "2030-04-10"][:bad]
+    falls = [{"climb_end": f"{e}T00:00:00", "unplanned": 1.0} for e in ends]
+    falls.append({"climb_end": "2030-01-10T00:00:00", "unplanned": 0.0})
+    return climbs, falls
+
+
+def test_ramp_range_from_your_climbs_and_falls():
+    """2026-12-01: the bottom from the overall rate of the climbs that gained 2 % CP or more (their lower quartile, 5
+    or more of them); the top below the steepest 4 weeks of the climbs that ran into an unplanned fall (their lower
+    quartile, 3 or more above the bottom) - only when the fall review linked steepness to unplanned falls."""
+    from goodpush.planning.load import RampRange
+    climbs, falls = ramp_history()
+    r = RampRange(climbs, falls, linked=True)
+    gained = [1.1, 1.2, 1.4, 1.8, 2.2, 2.6, 2.2]                                         # overall rates
+    assert r.lo_learned and r.lo == pytest.approx(np.quantile(gained, .25)) and r.gained == 7
+    assert (r.hi_learned, r.hi_from, len(r.breaks)) == (True, "breaks", 3)
+    assert r.hi == pytest.approx(np.quantile([3.0, 4.0, 5.0], .25))
+    assert r.sustained == pytest.approx(np.quantile([1.8, 2.0, 2.4, 1.0, 2.2], .75))      # climbs without a bad fall
+    assert r.plan_bounds() == (round(np.quantile(gained, .25), 1), 3.5)
+    d = r.to_dict()
+    assert d["hi"] == r.hi and d["breaks"] == 3 and d["gained"] == 7 and d["linked"]
+    tests = [{"feature": "steep_4w", "outcome": "unplanned", "rho": 0.5, "q": 0.05}]
+    res = {"climb_review": {"climbs": climbs}, "fall_review": {"falls": falls, "tests": tests}}
+    assert RampRange.of_results(res).to_dict() == d                                      # what the planner reads
+    unlinked = RampRange(climbs, falls)                                                  # bad ramps as steep as safe
+    assert not unlinked.hi_learned and unlinked.hi == RampRange.USUAL[1] and len(unlinked.breaks) == 3
+    assert unlinked.plan_bounds()[1] == round(unlinked.sustained, 1)
+
+
+def test_the_fall_reviews_link_between_steepness_and_unplanned_falls():
+    from goodpush.planning.load import RampRange
+    t = lambda f, o, rho, q: {"feature": f, "outcome": o, "rho": rho, "q": q}            # noqa: E731
+    assert RampRange.linked_in([t("per_week", "unplanned", 0.4, 0.08)])
+    assert not RampRange.linked_in([t("steep_4w", "unplanned", 0.4, 0.2)])                # could be chance
+    assert not RampRange.linked_in([t("steep_4w", "unplanned", -0.4, 0.01)])              # steeper: fewer
+    assert not RampRange.linked_in([t("steep_4w", "fall_pct", 0.5, 0.01), t("tempo", "unplanned", 0.6, 0.01)])
+    assert not RampRange.linked_in(None) and not RampRange.linked_in([t("steep_4w", "unplanned", 0.4, None)])
+
+
+def test_the_ctl_rules_ramp_without_enough_history():
+    """too few unplanned falls: the top is the ramp you sustained (at most USUAL's top); too few gaining climbs: the
+    usual bottom; nothing at all: PLAN_FALLBACK."""
+    from goodpush.planning.load import RampRange
+    climbs, falls = ramp_history(bad=2)
+    r = RampRange(climbs, falls, linked=True)
+    assert not r.hi_learned and r.hi == RampRange.USUAL[1]
+    assert r.plan_bounds()[1] == round(min(r.sustained, RampRange.USUAL[1]), 1)
+    few = RampRange(climbs[:4], [])
+    assert not few.lo_learned and few.sustained is None and few.plan_bounds() == RampRange.PLAN_FALLBACK
+    assert RampRange(None, None).plan_bounds() == RampRange.PLAN_FALLBACK
+    assert RampRange.of_results(None).to_dict()["breaks"] == 0
+
+
+def history_days(weeks_hours: list[float], ctl_end: float, tss_per_hour: float = 50.0) -> pd.DataFrame:
+    """daily rows Monday-Sunday for each week's hours (spread evenly), its TSS, and CTL falling to ctl_end."""
+    days = pd.date_range("2026-01-05", periods=7 * len(weeks_hours))
+    h = np.repeat(np.asarray(weeks_hours, float) / 7, 7)
+    return pd.DataFrame({"hours": h, "tss": h * tss_per_hour, "ctl": np.linspace(70, ctl_end, len(days))}, index=days)
+
+
+def test_hours_from_your_history():
+    """hours_per_week = 0: the most you averaged over 4 weeks in a row in the last year (VolumeRamp.usual_hours);
+    plan_starting_hours = 0: what today's CTL carries at your usual TSS an hour (VolumeRamp.carried_hours)."""
+    from goodpush.planning.load import VolumeRamp
+    d = history_days([8, 10, 12, 9, 7, 6, 2, 2, 2, 2], ctl_end=42.0)      # a good block, then a 4-week break
+    today = d.index[-1] + pd.Timedelta(days=1)                            # the Monday after
+    assert VolumeRamp.usual_hours(d, today) == 9.5                        # (8+10+12+9)/4 = 9.75, down to the half hour
+    assert VolumeRamp.carried_hours(d, today) == pytest.approx(7 * 42 / 50, abs=0.05)   # CTL 42 at 50 TSS an hour
+    assert VolumeRamp.usual_hours(d.iloc[:21], d.index[21]) is None       # 3 weeks: too few to tell
+    assert VolumeRamp.carried_hours(d.iloc[:0], today) is None
+
+
+def test_the_plan_takes_settings_left_at_0_from_your_history(tmp_path):
+    """Planner.from_history: a setting at 0 is filled in from your rides (and named in from_history); a setting
+    above 0 stays as written. The starting hours never pass hours per week."""
+    d = history_days([8, 10, 12, 9, 7, 6, 2, 2, 2, 2], ctl_end=42.0)
+    today = d.index[-1] + pd.Timedelta(days=1)
+    plan = {"hours_per_week": 0.0, "plan_starting_hours": 0.0, "min_ramp": 0.0, "max_ramp": 0.0}
+    proj = SimpleNamespace(cfg={"plan": plan}, processed=tmp_path, reports=tmp_path)
+    cfg = Planner(proj).from_history(d, today)
+    assert cfg["from_history"] == ["hours_per_week", "plan_starting_hours", "min_ramp", "max_ramp"]
+    assert (cfg["hours_per_week"], cfg["min_ramp"], cfg["max_ramp"]) == (9.5, 1.5, 2.5)   # no results.json: fallback
+    assert cfg["plan_starting_hours"] == pytest.approx(5.9, abs=0.05)
+    proj.cfg["plan"] = {**plan, "hours_per_week": 4.0, "max_ramp": 3.0}
+    cfg = Planner(proj).from_history(d, today)
+    assert (cfg["hours_per_week"], cfg["plan_starting_hours"], cfg["max_ramp"]) == (4.0, 4.0, 3.0)   # yours stay
+    assert cfg["from_history"] == ["plan_starting_hours", "min_ramp"]
+    proj.cfg["plan"] = plan
+    assert Planner(proj).from_history(d.iloc[:0], today)["hours_per_week"] == Planner.NEW_RIDER_HOURS   # no rides yet
 
 
 def test_days_away_get_no_session_and_the_plan_works_around_them(st):
@@ -1903,8 +1990,9 @@ def test_plan_for_a_new_rider_without_rides(tmp_path):
     block - and the plan has sessions on every week of it."""
     from goodpush.config import init_project, load_project
     proj = load_project(init_project(tmp_path / "p").root)
-    assert proj.cfg["plan"]["hours_per_week"] == 4.0 == DEFAULT_PLAN["hours_per_week"]   # a block's hours unless set
+    assert proj.cfg["plan"]["hours_per_week"] == 0.0                     # from your rides: none yet ...
     out = Planner(proj).build(today=pd.Timestamp("2026-10-22"), write=False, progress=lambda *a: None)
+    assert out["cfg"]["hours_per_week"] == Planner.NEW_RIDER_HOURS       # ... so a new rider's hours
     assert out["ftp_source"] == "fallback" and out["ctl_now"] == 0
     assert [p["type"] for p in out["season"]["phases"]] == ["base", "build"]
     weeks = out["weeks"]
@@ -1921,7 +2009,7 @@ def test_plan_for_a_new_rider_without_rides(tmp_path):
     assert all(HARDNESS.get(by_day.get(d - pd.Timedelta(days=1)), 0) == 2
                or by_day.get(d + pd.Timedelta(days=1)) in AT_THRESHOLD_UP for d in spins), spins
     p = Planner(proj)                                 # "I can already ride 6 h a week": load starts there
-    p.cfg["plan_starting_hours"] = 6.0
+    p.settings["plan_starting_hours"] = 6.0          # (as in goodpush.toml: build fills in the rest from history)
     more = p.build(today=pd.Timestamp("2026-10-22"), write=False, progress=lambda *a: None)
     assert more["ctl_now"] == pytest.approx(6 * 45 / 7, abs=0.5)
     hours = lambda o: sum(w["hours_planned"] for w in o["weeks"])  # noqa: E731

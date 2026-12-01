@@ -46,6 +46,20 @@ def test_the_report_has_versions_model_athletes_and_folders(tmp_path: Path):
     m = facts(Diagnostics(proj).report())["model"]
     assert m["Model version (last fit)"]["value"].endswith("refits on the next update")
     assert m["Last fit's data up to"]["value"] == "2026-01-31"
+    assert m["Climb review"]["value"].startswith("not yet")
+    # the load trend and the climb review, once an update has made them
+    proj.reports.mkdir(parents=True, exist_ok=True)
+    (proj.reports / "results.json").write_text(json.dumps(
+        {"load_stretches": [{"kind": "climb"}, {"kind": "plateau"}, {"kind": "fall"}, {"kind": "climb"}],
+         "climb_review": {"climbs": [{}, {}], "tests": [{"q": 0.05}, {"q": 0.4}, {"q": None}]},
+         "fall_review": {"falls": [{"unplanned": 1.0}, {"unplanned": 0.0}, {}], "tests": [{"q": 0.5}]},
+         "plateau_review": {"holds": [{"verdict": "rising"}, {"verdict": "sliding"}, {"verdict": "unknown"}]}}),
+        encoding="utf-8")
+    m = facts(Diagnostics(proj).report())["model"]
+    assert m["Load trend (climbs / holds / falls)"]["value"] == "2 / 1 / 1"
+    assert m["Climb review"]["value"] == "2 climbs, 3 comparisons, 1 findings"
+    assert m["Fall review"]["value"] == "3 falls (1 unplanned), 1 comparisons, 0 findings"
+    assert m["Plateau review (rising / holding / sliding)"]["value"] == "1 / 0 / 1 of 3 holds"
 
 
 def test_what_may_be_shared_leaves_out_folders_and_names(tmp_path: Path):

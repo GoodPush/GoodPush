@@ -9,7 +9,7 @@ from ..io.store import load_tables
 from ..models import markers
 from ..models.illness import find_notes
 from ..models.intervals import IntervalLog
-from .load import RampRange
+from .load import RampRange, VolumeRamp
 from .readiness import readiness, sustained
 from .scheduler import DEFAULT_PLAN, Scheduler
 from .scoring import SessionScorer
@@ -26,8 +26,35 @@ class Planner:
 
     def __init__(self, proj):
         self.proj = proj
-        self.cfg = {**DEFAULT_PLAN, **proj.cfg.get("plan", {})}
+        self.settings = {**DEFAULT_PLAN, **proj.cfg.get("plan", {})}     # as written in goodpush.toml
+        self.cfg = dict(self.settings)          # what this plan uses: `from_history` fills in the 0 = from history
         self.state_path = proj.processed / "plan_state.json"
+
+    NEW_RIDER_HOURS = 6.0      # hours_per_week = 0 before there are VolumeRamp.LOOKBACK_WEEKS weeks of rides
+
+    def from_history(self, daily: pd.DataFrame, today: pd.Timestamp) -> dict:
+        """the plan settings with each "0 = from your history" filled in from your rides (`from_history` names
+        them): hours_per_week (VolumeRamp.usual_hours), plan_starting_hours (VolumeRamp.carried_hours, at most
+        hours_per_week) and the CTL rules' min_ramp / max_ramp (RampRange.plan_bounds). A setting above 0 stays."""
+        cfg, learned = dict(self.settings), []
+        if float(cfg.get("hours_per_week") or 0) <= 0:
+            cfg["hours_per_week"] = VolumeRamp.usual_hours(daily, today) or self.NEW_RIDER_HOURS
+            learned.append("hours_per_week")
+        if float(cfg.get("plan_starting_hours") or 0) <= 0:
+            carried = VolumeRamp.carried_hours(daily, today)
+            if carried:
+                cfg["plan_starting_hours"] = min(carried, float(cfg["hours_per_week"]))
+                learned.append("plan_starting_hours")
+        auto = [k for k in ("min_ramp", "max_ramp") if float(cfg.get(k) or 0) <= 0]
+        if auto:
+            lo, hi = self.ramp_range().plan_bounds()
+            if "min_ramp" in auto:
+                cfg["min_ramp"] = lo
+            if "max_ramp" in auto:
+                cfg["max_ramp"] = max(hi, float(cfg["min_ramp"]))
+            learned += auto
+        cfg["from_history"] = learned
+        return cfg
 
     CODE = ""                  # the planning code this process runs (code_on_disk() when it was imported)
 
@@ -189,6 +216,7 @@ class Planner:
         from nothing (`no_rides`)."""
         asked = today is not None
         today = today if asked else pd.Timestamp.now(tz=self.proj.tz).tz_localize(None).normalize()
+        self.cfg = dict(self.settings)       # as written (no_rides reads it); from_history fills in the rest below
         if not tables:
             try:
                 tables = load_tables(self.proj.processed)
@@ -199,6 +227,7 @@ class Planner:
                     from ..analyze import run_analysis
                     tables = run_analysis(self.proj, progress)
         daily, acts = tables["daily"], tables["acts"]
+        self.cfg = self.from_history(daily, today)
         ftp, src = self.ftp(daily)
         with PlanState.LOCK:                 # the app may tick a session off meanwhile
             state = PlanState.load(self.state_path)
@@ -246,7 +275,7 @@ class Planner:
                 state["proposal"] = {"created": str(today.date()), "changes": out["proposal"]}
             if write:
                 state.save()
-        ramps = RampRange(self.buildup())
+        ramps = self.ramp_range()
         ramps.flag(out.get("weeks") or [], daily)
         out["ramp_range"] = ramps.to_dict()
         out.update(ftp_source=src, planned=state["planned"], today=today, cfg=self.cfg, code=self.CODE,
@@ -261,14 +290,19 @@ class Planner:
                 self.sync_incyclist(out, progress)
         return out
 
-    def buildup(self) -> dict | None:
-        """the analysis' build-up results (the ramp table), if there is one."""
+    def results(self) -> dict | None:
+        """the analysis' results (reports/results.json), if there are any."""
         import json
         p = self.proj.reports / "results.json"
         try:
-            return json.loads(p.read_text(encoding="utf-8")).get("buildup") if p.exists() else None
+            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
         except (OSError, ValueError):
             return None
+
+    def ramp_range(self) -> RampRange:
+        """your ramp range: from the climbs that brought gains and those that ran into an unplanned fall (the
+        analysis' climb and fall reviews)."""
+        return RampRange.of_results(self.results())
 
     @staticmethod
     def suggestion(season: Season, state: dict, today: pd.Timestamp) -> dict:

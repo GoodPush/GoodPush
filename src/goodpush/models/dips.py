@@ -1,9 +1,9 @@
 """Training breaks: find the periods where training (and so CTL) fell away, and say why.
 
-What is known comes first: your own label (the app, data/processed/dip_labels.json) always wins; then what the app
-already knows (KnownFacts): a day you marked yourself sick, days away (the Calendar), a planned recovery phase (the
-season); then an [[events]] entry in goodpush.toml. Only then a guess from the evidence (BreakCause), kept simple
-and honest - there are no labels to score rules against yet:
+What is known comes first: what the app already knows (KnownFacts): a day you marked yourself sick, days away (the
+Calendar), a planned recovery phase (the season); then an [[events]] entry in goodpush.toml. Only then a guess from
+the evidence (BreakCause), kept simple and honest. Labels on breaks (data/processed/dip_labels.json) don't decide a
+cause (2026-12-01: old labels aren't trusted as ground truth); they stay for the marker learning until it's rebuilt:
 - illness:      sick note nearby, or resting HR / HRV / breathing rate went off right as training stopped
 - overreaching: the weeks before were heavy for you (load spike, monotony, deep fatigue or a fast build against your
                 own history) AND the body was already showing it (HRV down or resting HR up beyond what the load
@@ -11,7 +11,7 @@ and honest - there are no labels to score rules against yet:
 - travel:       your sleep moved to a different clock (time-zone change), lots of steps
 - life:         body readings there, nothing stands out (busy, holiday at home, weather, ...)
 - unclear:      no sleep / HRV / resting-HR readings around the break: nothing to judge by
-- planned:      a planned recovery phase; injury only from your label / [[events]]
+- planned:      a planned recovery phase; injury only from [[events]]
 Your labels are what the marker learning uses (models/markers.py); automatic causes, planned ones included, never are.
 """
 from __future__ import annotations
@@ -279,8 +279,8 @@ class BreakCause:
 
 
 class TrainingBreaks:
-    """Runs of (mostly) no training long enough to cost fitness, each with its cause: your label, else the
-    automatic guess (BreakCause) from the evidence around it (BreakEvidence)."""
+    """Runs of (mostly) no training long enough to cost fitness, each with its cause: a known fact (KnownFacts),
+    else the automatic guess (BreakCause) from the evidence around it (BreakEvidence)."""
     MIN_DAYS = 5               # a break: at least this many days ...
     MIN_CTL_DROP = 4.0         # ... costing at least this much CTL (and 8 % of it)
     MIN_CTL_SHARE = 0.08
@@ -292,8 +292,8 @@ class TrainingBreaks:
                        "tsb": "Form (TSB)"}
 
     def __init__(self, daily: pd.DataFrame, notes: pd.DataFrame | None = None, events: list | None = None,
-                 labels: dict | None = None, known: KnownFacts | None = None):
-        self.daily, self.notes, self.events, self.labels = daily, notes, events, labels or {}
+                 known: KnownFacts | None = None):
+        self.daily, self.notes, self.events = daily, notes, events
         self.known = known or KnownFacts()
 
     def runs(self) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
@@ -332,8 +332,8 @@ class TrainingBreaks:
         return pd.DataFrame(rows)
 
     def analyze(self) -> pd.DataFrame:
-        """each break with its automatic cause (a known fact, else the guess), confidence, reasons and evidence, your
-        label and the cause in use (your label, else the automatic one)."""
+        """each break with its cause (a known fact, else the guess), confidence, reasons and evidence. auto_cause
+        is the same as cause and label is empty: kept for the readers of dips.json."""
         breaks = self.detect()
         if breaks.empty:
             return breaks
@@ -342,9 +342,8 @@ class TrainingBreaks:
             s, e = pd.Timestamp(r["start"]), pd.Timestamp(r["end"])
             ev = evidence.of(s, e)
             cause, conf, why = self.known.cause(s, e, ev) or guess.classify(ev)
-            lab = self.labels.get(str(r["start"]))
             r.update({"auto_cause": cause, "confidence": conf, "reasons": why, "evidence": ev,
-                      "label": lab or "", "cause": lab or cause})
+                      "label": "", "cause": cause})
             out.append(r)
         return pd.DataFrame(out)
 

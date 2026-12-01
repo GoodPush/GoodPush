@@ -220,7 +220,9 @@ def markdown(out, name="") -> str:
     L += ["", "## Where you are in the progression", ""]
     phases = (out.get("season") or {}).get("phases") or []
     L += [f"- {p['name']}: {p['start']}, {p['weeks']} weeks" for p in phases]
-    L += [f"- Build weeks aim for a CTL ramp of {out['cfg']['min_ramp']} → {out['cfg']['max_ramp']}/week. "
+    learned = {"min_ramp", "max_ramp"} & set(out["cfg"].get("from_history") or [])
+    L += [f"- Build weeks aim for a CTL ramp of {out['cfg']['min_ramp']:.1f} → {out['cfg']['max_ramp']:.1f}/week"
+          + (" (from your history)" if learned else "") + ". "
           f"Load (CTL) now {out['ctl_now']:.0f}" + (f", projected {proj[-1][1]:.0f} at the end." if proj else "."),
           "", "| Week of | Phase | Block/week | Ramp target | TSS target | TSS planned | Hours planned |",
           "|---|---|---|---|---|---|---|"]

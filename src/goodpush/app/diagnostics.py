@@ -215,6 +215,30 @@ class Diagnostics:
             facts.append(Fact("Last fit", "none yet"))
         facts += [Fact("Last analysis", str(res.get("generated") or "never")[:16].replace("T", " ")),
                   Fact("Last plan update", self.when(processed / "plan_state.json"))]
+        st, cr = res.get("load_stretches"), res.get("climb_review")
+        if st is not None:
+            n = {k: sum(s.get("kind") == k for s in st) for k in ("climb", "plateau", "fall")}
+            facts.append(Fact("Load trend (climbs / holds / falls)", f"{n['climb']} / {n['plateau']} / {n['fall']}"))
+        if cr is not None:
+            from ..models.climb_review import ClimbReview
+            tests, q = cr.get("tests") or [], ClimbReview.Q_FINDING
+            facts.append(Fact("Climb review", f"{len(cr.get('climbs') or [])} climbs, {len(tests)} comparisons, "
+                                              f"{sum((t.get('q') or 1) < q for t in tests)} findings"))
+        else:
+            facts.append(Fact("Climb review", "not yet: runs with the next update"))
+        fr = res.get("fall_review")
+        if fr is not None:
+            from ..models.climb_review import ClimbReview
+            falls, tests = fr.get("falls") or [], fr.get("tests") or []
+            facts.append(Fact("Fall review", f"{len(falls)} falls ({sum(bool(f.get('unplanned')) for f in falls)} "
+                                             f"unplanned), {len(tests)} comparisons, "
+                                             f"{sum((t.get('q') or 1) < ClimbReview.Q_FINDING for t in tests)} findings"))
+        pr = res.get("plateau_review")
+        if pr is not None:
+            holds = pr.get("holds") or []
+            v = {k: sum(h.get("verdict") == k for h in holds) for k in ("rising", "holding", "sliding")}
+            facts.append(Fact("Plateau review (rising / holding / sliding)",
+                              f"{v['rising']} / {v['holding']} / {v['sliding']} of {len(holds)} holds"))
         return facts
 
     def athletes(self) -> list[Fact]:

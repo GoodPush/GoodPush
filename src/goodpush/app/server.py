@@ -131,7 +131,9 @@ class Data:
         if daily is not None and len(daily):
             out["today"] = _today(daily)
             out["series"] = _series(daily)
-            out["pmc"] = _series(daily, days=None, cols=("ctl", "atl", "tsb", "tss", "hours"))   # the fitness chart: every day
+            out["pmc"] = _series(daily, days=None, cols=("ctl", "atl", "tsb", "tss", "hours",   # the fitness chart: every day
+                                                        "sleep_h", "sleep_score", "hrv", "hrv_base_low", "hrv_base_high",
+                                                        "rhr", "rhr_base"))          # (and its All data charts)
             if acts is not None and len(acts):
                 out["pmc"].update(_day_rides(acts, daily.index))            # click a day -> its ride; its type
             out["history"] = _history(daily)
@@ -1135,6 +1137,31 @@ def _rides(a: pd.DataFrame, n=25) -> list:
     return out
 
 
+class LoadBands:
+    """The Fitness chart's bands from results' load_stretches (models.load_trend): climbs green, plateaus amber, falls
+    red, each with a short label for the stats panel."""
+    COLOR = {"climb": "--good", "plateau": "--warn", "fall": "--bad"}
+
+    @staticmethod
+    def label(s: dict) -> str:
+        ch, days = (s.get("ctl_end") or 0) - (s.get("ctl_start") or 0), s.get("days")
+        if s["kind"] == "climb":
+            steep = "" if s.get("steep_4w") is None else f", steepest 4 wk {s['steep_4w']:.1f}/wk"
+            return f"↑ +{ch:.0f} in {days} d ({s.get('per_week') or 0:.1f}/wk{steep})"
+        if s["kind"] == "fall":
+            return f"↓ {-ch:.0f} ({-ch / max(s.get('ctl_start') or 0, 1e-9) * 100:.0f} %) in {days} d"
+        return f"= {s.get('ctl_min') or 0:.0f}–{s.get('ctl_max') or 0:.0f} in {days} d"
+
+    @classmethod
+    def of(cls, res: dict) -> list[dict] | None:
+        """the bands, or None when the results have no stretches yet (older results: the found gains instead)."""
+        st = res.get("load_stretches")
+        if st is None:
+            return None
+        return [{"start": str(s["start"])[:10], "end": str(s["end"])[:10], "kind": s["kind"],
+                 "color": cls.COLOR.get(s["kind"], "--good"), "label": cls.label(s)} for s in st]
+
+
 def _insights(res: dict) -> dict:
     ill = res.get("illness", {}) or {}
     bu = res.get("buildup", {}) or {}
@@ -1145,7 +1172,23 @@ def _insights(res: dict) -> dict:
             "hard_wk", "what_was_different", "yours"]
     pp = res.get("progress_periods", [])
     found = sorted((p for p in pp if not p.get("yours")), key=lambda p: -(p.get("change_pct") or 0))[:6]
-    return {"gains": [_pick(p, ["start", "end", "change_pct"]) for p in pp if not p.get("yours")],   # fitness chart
+    bands = LoadBands.of(res)
+    cr = res.get("climb_review") or {}
+    return {"gains": bands if bands is not None else                                   # fitness chart
+            [_pick(p, ["start", "end", "change_pct", "label", "color"]) for p in pp if not p.get("yours")],
+            "climbs": {"findings": cr.get("findings") or [],
+                       "table": [_pick(c, ["start", "end", "days", "climb", "per_week", "steep_4w", "tempo",
+                                           "intermittent", "threshold", "vo2", "hrv", "rhr_last", "cp_per_ctl",
+                                           "best5", "best20"]) for c in cr.get("climbs") or []]},
+            "falls": {"findings": (res.get("fall_review") or {}).get("findings") or [],
+                      "table": [_pick(f, ["start", "end", "days", "fall", "fall_pct", "breaks", "break_days", "causes",
+                                          "unplanned", "cp_lost", "back_days", "per_week", "rhr_last"])
+                                for f in (res.get("fall_review") or {}).get("falls") or []]},
+            "holds": {"findings": (res.get("plateau_review") or {}).get("findings") or [],
+                      "table": [_pick(h, ["start", "end", "days", "ctl_min", "ctl_max", "fit_change", "fit_per_week",
+                                          "verdict", "hrv", "rhr", "monotony", "ongoing", "next_fall_pct",
+                                          "next_unplanned"])
+                                for h in (res.get("plateau_review") or {}).get("holds") or []]},
             # the 6 biggest found and every gain you marked, by date
             "progress": [_pick(p, keep) for p in sorted(found + [p for p in pp if p.get("yours")], key=lambda p: str(p["start"]))],
             "declines": [_pick(p, keep + ["illness_after"]) for p in res.get("decline_periods", [])[:6]],
@@ -1402,8 +1445,8 @@ def _health_sync(proj, gh, log) -> bool:
 class PeerHub:
     """Settings > Other computers: pair with another computer's app and keep the athlete folder in step with it.
     The one that shows the code serves the folder (PeerServer) only while a code is shown, or while computers are
-    paired with it and [sync] serve is on (per computer); one that joined syncs with it when you press Sync, after
-    a ride, and every [sync] every_hours while both apps run (per computer; 0 = not by itself). Each sync also hands
+    paired with it and [sync] serve is on (per computer). Computers sync only when you press Sync (or Update now
+    on one that isn't home asks home to download): never by themselves. Each sync also hands
     over the Garmin / intervals.icu keys where a computer shares them ([sync] share_sign_ins, per computer;
     sync.peer.SignIns), so another one can use them itself while home is away."""
 
@@ -1412,7 +1455,6 @@ class PeerHub:
         self.data, self.jobs, self.folder = data, jobs, folder
         self.port = port + PeerServer.PORT_OFFSET
         self.server = self.new_server()
-        self.last_auto, self.ride_saved = time.time(), False
         self.me = socket.gethostname()             # this computer's name to the others
         self.error = None
         self.listen_if_needed()
@@ -1540,12 +1582,12 @@ class PeerHub:
                 log(f"{self.label(name)}: not sent ({e})")
 
     def garmin_asked(self, name: str) -> bool:
-        """home: another computer pressed Update now - download from Garmin here, then send it to everyone"""
+        """home: another computer pressed Update now - download from Garmin here, then send it to that computer"""
         from ..sync import garmin_api
         if not self.home_here() or not garmin_api.has_key():
             return False
         return bool(self.jobs.start(f"Updating from Garmin (asked by {self.label(name)})",
-                                    lambda log: self.updated(_garmin_sync(self.data.proj, log), log), queue=True))
+                                    lambda log: self.updated(_garmin_sync(self.data.proj, log), name, log), queue=True))
 
     def garmin_job(self, local):
         """Update now on a computer that isn't home: ask home to download from Garmin (it sends the result here), so
@@ -1571,10 +1613,14 @@ class PeerHub:
         log(f"{self.label(home) or 'The home computer'} isn't reachable: downloading here; the next sync merges it.")
         local(log)
 
-    def updated(self, new: bool, log) -> None:
-        """new data from Garmin / Google Health arrived (and was analysed) here: home passes it on"""
-        if new and self.home_here():
-            self.relay(log)
+    def updated(self, new: bool, name: str, log) -> None:
+        """new data from Garmin arrived (and was analysed) here because computer `name` asked: send it there"""
+        if not new:
+            return
+        try:
+            self.sync(name, log, "send")
+        except (ConnectionError, PermissionError, FileNotFoundError, OSError) as e:
+            log(f"{self.label(name)}: not sent ({e})")
 
     def label(self, name: str) -> str:
         """what you call that computer here (Rename), else its own name"""
@@ -1612,7 +1658,6 @@ class PeerHub:
                             for k, v in sorted(devices.items())],
                 "serve": bool((self.data.proj.cfg.get("sync") or {}).get("serve", True)),
                 "share_sign_ins": self.shares(),
-                "every_hours": self.every_hours(),
                 "listening": bool(self.server.httpd), "waiting": self.server.pairing.waiting(),
                 "code": code, "addresses": self.server.addresses() if self.server.httpd else [],
                 "until": time.strftime("%H:%M", time.localtime(self.server.pairing.until)) if code else None}
@@ -1706,38 +1751,6 @@ class PeerHub:
         if not names:
             raise ValueError("This computer hasn't joined another one yet (Settings > Other computers).")
         return self.jobs.start("Syncing", lambda log: [self.sync_logged(n, log) for n in names], queue=True)
-
-    def after_ride(self) -> None:
-        """a ride was saved here: sync once it's processed (the next auto() when nothing runs)"""
-        self.ride_saved = True
-
-    def set_every(self, hours: float) -> None:
-        from ..config import CONFIG_NAME
-        from . import tomledit
-        if not 0 <= hours <= 48:
-            raise ValueError("Between 0 and 48 hours (0 = only when you press Sync).")
-        tomledit.set_values(self.data.proj.root / CONFIG_NAME, "sync", {"every_hours": hours})
-        self.reload()
-
-    def every_hours(self) -> float:
-        try:
-            return float((self.data.proj.cfg.get("sync") or {}).get("every_hours", 2.0))
-        except (TypeError, ValueError):
-            return 0.0
-
-    def auto(self) -> None:
-        """every minute: stop listening once the code has run out (nothing paired / serve off); after a ride, and
-        every [sync] every_hours on a computer that isn't home (0 = never by itself; home passes things on as they
-        arrive): sync with the paired computers that are reachable (quietly if not)"""
-        self.listen_if_needed()
-        h = self.every_hours()
-        due = self.ride_saved or (h > 0 and not self.home_here() and time.time() - self.last_auto >= h * 3600)
-        if not due or self.busy():
-            return
-        self.last_auto, self.ride_saved = time.time(), False
-        for name, p in self.peers().peers.items():
-            if p.get("kind") == "app" and self.reachable(p.get("address", "")):
-                self.sync_job(name)
 
     @staticmethod
     def reachable(address: str) -> bool:
@@ -1937,17 +1950,17 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
 
     def auto_sync():
         """While the app runs, if you turned it on ([garmin] auto_sync_hours > 0): pull from Garmin / Google
-        Health every that many hours - never on opening the app (you sync with Update now). And the machines
-        this one paired with (PeerHub.auto)."""
+        Health every that many hours - never on opening the app (you sync with Update now). And stop listening for
+        other computers once a pairing code has run out (PeerHub.listen_if_needed)."""
         from ..sync import garmin_api
         last = time.time()
         while True:
             h = _auto_hours(data.proj)
             if h > 0 and (garmin_api.has_key() or gh.connected()) and time.time() - last >= h * 3600:
-                if jobs.start("Automatic update", lambda log: hub.updated(_health_sync(data.proj, gh, log), log)):
+                if jobs.start("Automatic update", lambda log: _health_sync(data.proj, gh, log)):
                     last = time.time()
             try:
-                hub.auto()
+                hub.listen_if_needed()
             except Exception:  # noqa: BLE001 - never stop the loop
                 traceback.print_exc()
             try:
@@ -2195,7 +2208,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         if a == "garmin_sync":
             if not hub.home_here():                  # home downloads; this computer asks it (PeerHub.garmin_job)
                 return hub.garmin_job(lambda log: _garmin_sync(proj, log))
-            return jobs.start("Updating from Garmin", lambda log: hub.updated(_garmin_sync(proj, log), log))
+            return jobs.start("Updating from Garmin", lambda log: _garmin_sync(proj, log))
         if a == "garmin_import":
             from ..cli import _downloads_dir
             from ..sync import garmin
@@ -2519,8 +2532,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
                         return self._json({"error": "Start the ride on the computer running goodpush (the overlay opens there)."}, 400)
                     key = str(body.get("key") or "")
-                    saved = lambda rid: hub.after_ride() or jobs.start("Processing your ride",      # noqa: E731
-                                                                       lambda log: _add_ride(proj, key, rid, log), queue=True)
+                    saved = lambda rid: jobs.start("Processing your ride",      # noqa: E731
+                                                   lambda log: _add_ride(proj, key, rid, log), queue=True)
                     started = jobs.start("Opening the ride window", lambda log: RideLauncher.start(proj, key, log, saved),
                                          queue=True)
                     return self._json({"started": bool(started), "busy": not started, "queued": started == "queued"})
@@ -2573,7 +2586,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         return self._json({"ok": True})
                     garmin_api.save_key(str(body.get("key") or ""))
                     garmin_api.access_token(force=True)       # fails loudly if Garmin rejects it
-                    started = jobs.start("Updating from Garmin", lambda log: hub.updated(_garmin_sync(proj, log), log))
+                    started = jobs.start("Updating from Garmin", lambda log: _garmin_sync(proj, log))
                     return self._json({"ok": True, "started": bool(started)})
                 if body.get("action") in ("gh_client", "gh_forget", "gh_sync"):     # Fitbit via Google Health
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
@@ -2606,9 +2619,6 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         return self._json({"ok": True})
                     if a == "peer_sync_all":
                         return self._json({"started": bool(hub.sync_all_job())})
-                    if a == "peer_every":
-                        hub.set_every(float(body.get("hours") or 0))
-                        return self._json({"ok": True})
                     if a == "peer_rename":
                         hub.rename(name, str(body.get("label") or ""))
                         return self._json({"ok": True})

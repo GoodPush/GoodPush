@@ -32,14 +32,14 @@ DEFAULTS = {
                                       "yoga": 10, "other": 30}},
     "ingest": {"workers": 0, "keep_streams": True, "max_power": 2000, "bad_power": [], "keep_power": []},
     "analysis": {"driver_window_weeks": 8, "progress_min_gain": 0.04},
-    "plan": {"enabled": False, "hours_per_week": 4.0, "plan_starting_hours": 0.0, "availability": [], "rest_days": ["mon"],
+    "plan": {"enabled": False, "hours_per_week": 0.0, "plan_starting_hours": 0.0, "availability": [], "rest_days": ["mon"],
              "key_days": ["tue", "thu"], "long_day": "sat", "recovery_days": ["fri"],
-             "min_ramp": 1.5, "max_ramp": 2.5, "test_every_weeks": 6, "ramp_every_weeks": 6, "test_efforts": False,
+             "min_ramp": 0.0, "max_ramp": 0.0, "test_every_weeks": 6, "ramp_every_weeks": 6, "test_efforts": False,
              "ftp": 0},
     "incyclist": {"sync": False, "folder": ""},
     "garmin": {"auto_sync_hours": 0},
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
-    "sync": {"home": "", "serve": True, "every_hours": 2.0, "share_sign_ins": False},
+    "sync": {"home": "", "serve": True, "share_sign_ins": False},
     "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
     "events": [],
 }
@@ -71,11 +71,13 @@ SETTINGS = {
     ]},
     "plan": {"title": "Training plan", "then": "replan", "fields": [
         setting("enabled", "bool", "Make a plan"),
-        setting("hours_per_week", "float", "Hours per week", "the most in a week; recovery weeks get less",
-                lo=2, hi=25, step=.5),
+        setting("hours_per_week", "float", "Hours per week",
+                "the most in a week; recovery weeks get less; 0 = from your rides (your best 4 weeks of the last year)",
+                lo=2, hi=25, step=.5, zero=True),
         setting("plan_starting_hours", "float", "Starting hours",
                 "the build-up starts from at least this week (+10 % a loading week up to hours per week); "
-                "0 = your last 4 weeks' average", lo=2, hi=25, step=.5, zero=True),
+                "0 = what your fitness (CTL) carries now, or your last 4 weeks if more",
+                lo=2, hi=25, step=.5, zero=True),
         setting("long_day", "day", "Long ride day", "only used without hours per day"),
         setting("ftp", "int", "FTP override", "0 = the FTP from your data", lo=50, hi=600, zero=True),
         setting("availability", "week", "Hours available per day",
@@ -97,9 +99,13 @@ SETTINGS = {
                 "up, then a recovery week, and what fatigue costs you is learned from your data. CTL rules: a "
                 "fixed fitness ramp and tapers.",
                 choices=[("physio", "Physiological model"), ("ctl", "CTL rules")]),
-        setting("min_ramp", "float", "CTL ramp, least", "CTL rules: points a loading week adds at least",
-                lo=0, hi=10, step=.1),
-        setting("max_ramp", "float", "CTL ramp, most", "CTL rules: ... and at most", lo=0, hi=10, step=.1),
+        setting("min_ramp", "float", "CTL ramp, least",
+                "CTL rules: points a loading week adds at least; 0 = from your history (the slowest ramp that "
+                "brought gains)",
+                lo=0.1, hi=10, step=.1, zero=True),
+        setting("max_ramp", "float", "CTL ramp, most",
+                "CTL rules: ... and at most; 0 = from your history (the fastest you sustained, or before illness "
+                "got more frequent)", lo=0.1, hi=10, step=.1, zero=True),
         setting("test_every_weeks", "int", "FTP test every (weeks)", "a 20-min test when the last is older",
                 lo=2, hi=52),
         setting("ramp_every_weeks", "int", "Ramp test every (weeks)", "ramp test with alphaHRV for LT1 / LT2; 0 = never",
@@ -161,8 +167,6 @@ SETTINGS = {
                 "any). The others get the data from it (Settings > Other computers).", hi=64),
         setting("serve", "bool", "Let paired computers sync with this one", "this computer only: off = it doesn't "
                 "listen for them (home network / Tailscale addresses only either way)"),
-        setting("every_hours", "float", "Sync with the computer this one joined every (hours)", "this computer "
-                "only; 0 = only when you press Sync (and after a ride)", lo=0, hi=48, step=0.5),
         setting("share_sign_ins", "bool", "Give paired computers the Garmin / intervals.icu keys", "this computer only: "
                 "they can then use them themselves while home is off (handed over encrypted at each sync)"),
     ]},

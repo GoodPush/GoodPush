@@ -361,9 +361,8 @@ def learn(proj, progress=print, tables: dict | None = None) -> dict:
     events = illness_events(proj)
     notes = IL.find_notes(t["acts"])
     progress(f"{len(notes)} ride notes mention being sick")
-    labels = BreakLabels(proj.processed).load()      # sick days: a known fact there, not an [[events]] entry
-    dips = TrainingBreaks(daily, notes, list(proj.cfg.get("events") or []), labels,
-                          KnownFacts.of(proj.root, proj.processed)).analyze()
+    dips = TrainingBreaks(daily, notes, list(proj.cfg.get("events") or []),     # causes from facts / evidence, not
+                          KnownFacts.of(proj.root, proj.processed)).analyze()  # labels (2026-12-01)
     progress(f"{len(dips)} training breaks found")
     recs = json.loads(dips.to_json(orient="records", date_format="iso")) if len(dips) else []
     for r in recs:
