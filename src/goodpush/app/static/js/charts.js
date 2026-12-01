@@ -102,10 +102,12 @@ export class SelectionPanel {
     TimeWindow.of(this.group).zoomTo([r[0] - pad, r[1] + pad]);
   }
 
-  clear() {
-    this.sel.range = null;
-    (selectGroups[this.group] || []).forEach((h) => h.show(null));
-    this.sel.onChange(null);
+  clear() { this.select(null); }
+
+  select(range) {               // select a stretch from code (a band clicked), as a drag would
+    this.sel.range = range;
+    (selectGroups[this.group] || []).forEach((h) => h.show(range));
+    this.sel.onChange(range);
   }
 }
 // EChart.draw(id, spec): spec {x:[...], xType:"date"|"num"|"log", series:[{y, kind:"line"|"bar"|"dots"|"band", y2 (band
@@ -114,7 +116,7 @@ export class SelectionPanel {
 // optional: group (charts sharing zoom, crosshair and selection), scrollbar, view [a, b] (the window it opens on),
 // yExtra [arrays on x] (also set the y axis, not drawn), xAxis false (no x labels: for charts stacked above one that
 // has them), xDomain [a, b] (the full x range, when it isn't just the data's), vline / hline, shade, bands, planFrom,
-// tipNote(x), tipReverse, onPick(x), onHover(x), onView, select, xStep, xName / yName (axis titles), yDomain [a, b]
+// tipNote(x), tipReverse, onPick(x, away) (away(v): pixels from the click to the value v), onHover(x), onView, select, xStep, xName / yName (axis titles), yDomain [a, b]
 // (a fixed y range, e.g. the same as xDomain for a predicted-vs-observed chart), tick (one tick step on both axes),
 // label (what the chart shows, in a sentence: its text alternative for screen readers). A dots series may set shape
 // ("circle" | "diamond" | "triangle" | "rect"), so its kind isn't told by colour alone.
@@ -510,9 +512,10 @@ export class EChart {
   click(e) {                     // a click (not a drag) in the plot: onPick(x), unless it becomes a double-click
     if (!this.spec.onPick || this.downX == null || Math.abs(e.offsetX - this.downX) > 4) return;
     if (!this.chart.containPixel({gridIndex: 0}, [e.offsetX, e.offsetY])) return;
-    const x = this.chart.convertFromPixel({xAxisIndex: 0}, e.offsetX);
+    const x = this.chart.convertFromPixel({xAxisIndex: 0}, e.offsetX), py = e.offsetY;
+    const away = (v) => Math.abs(this.chart.convertToPixel({yAxisIndex: 0}, v) - py);   // px from the click to a value
     clearTimeout(this.pickT);
-    this.pickT = setTimeout(() => this.spec.onPick(x), EChart.PICK_MS);
+    this.pickT = setTimeout(() => this.spec.onPick(x, away), EChart.PICK_MS);
   }
 }
 let rsT;

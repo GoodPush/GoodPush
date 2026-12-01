@@ -589,3 +589,55 @@ def test_a_base_or_build_dropped_on_the_calendar_is_one_3_plus_1_block():
     for kind in ("base", "build"):
         assert int(weeks[kind]) == PHASE_TYPES[kind][1] + 1 == 4
         assert Phase(type=kind, start="2026-11-30", weeks=4).recovery_weeks == [3]
+
+
+def test_fitness_has_all_data_stacked_under_the_pinned_load_chart():
+    """2026-11-30: Fitness > All data: sleep, sleep score, HRV, resting HR, hours on the bike, TSS and the model (CP, LT1,
+    MAP), each a small chart in the load chart's group "pmc" (one zoom and crosshair), under the load chart, which stays
+    pinned (sticky from md up) while they scroll by; the server sends the day's wellness numbers with the load's."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    ids = re.findall(r'\["(ad\w+)", "', fit.split("const ALL_DATA = ", 1)[1].split("];", 1)[0])
+    assert ids == ["adSleep", "adScore", "adHrv", "adRhr", "adHours", "adTss", "adModel"]
+    charts = fit.split("  chartAllData() {", 1)[1].split("\n  }\n", 1)[0]
+    assert all(f'EChart.draw("{i}"' in charts for i in ids) and charts.count('group: "pmc"') == 2   # base + the model
+    assert "this.chartAllData();" in fit.split("  chartPMC(", 1)[1].split("\n  }\n", 1)[0]
+    page = fit.split("  html() {", 1)[1]
+    assert page.index('<div id="pmc" class="chart h-[210px]">') < page.index("${this.allDataHtml()}")
+    assert '<div class="card md:sticky md:top-[calc(var(--nav-h)+8px)] md:z-5">' in page
+    assert '<div id="pmcForm" class="chart xs h-[105px]">' in page      # the pinned charts kept small
+    # the load chart sits in a selgrid beside the selection panel: All data uses the same columns, so the days line up
+    all_data = fit.split("  allDataHtml() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '<div class="card selgrid"><div>' in all_data and "</div><aside></aside></div>" in all_data
+    server = (Path(__file__).parents[1] / "src" / "goodpush" / "app" / "server.py").read_text(encoding="utf-8")
+    pmc = server.split('out["pmc"] = _series(daily, days=None, cols=(', 1)[1].split("))", 1)[0]
+    assert all(f'"{c}"' in pmc for c in ("sleep_h", "sleep_score", "hrv", "hrv_base_low", "hrv_base_high", "rhr", "rhr_base"))
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert r".md\:sticky" in css and r".md\:z-5" in css and r".h-\[210px\]" in css and r".h-\[105px\]" in css
+
+
+def test_fitness_click_on_the_line_opens_a_ride_in_a_band_its_numbers():
+    """2026-11-30: a click on the load chart near the load / fatigue line opens that day's ride; away from it, inside
+    a found climb / fall band, it selects the band and shows its numbers (headed by the band's label). charts.js hands
+    onPick a second argument, away(v): pixels from the click to the value v; the form chart only opens rides."""
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert "this.spec.onPick(x, away)" in charts and "convertToPixel({yAxisIndex: 0}, v) - py" in charts
+    assert "select(range) {" in charts and "clear() { this.select(null); }" in charts
+    assert "static LINE_PX = 12;" in fit
+    assert "const onLine = !away || [s.ctl[k], s.atl[k]].some((v) => v != null && away(v) <= FitnessPage.LINE_PX);" in fit
+    assert "if (!onLine && q) { dips.dropMenu(q); return; }" in fit and "this.panel().select(this.band.range);" in fit
+    assert "onPick: (xv) => pick(xv)" in fit                       # the form chart: no band test, a click is a ride
+    assert "const g = hits[(hits.indexOf(this.band?.src) + 1) % (hits.length || 1)];" in fit   # shortest first, then the next
+    assert "const b = this.band?.range === r ? this.band : null;" in fit
+    assert "<b style=\"color:var(${b.color})\">${esc(change)}</b>" in fit   # the change in the band's colour
+
+
+def test_fitness_shows_the_load_trend_and_the_climb_review():
+    """2026-11-30: the Trend toggle shades climbs / holds / falls (models.load_trend, via the server's LoadBands); a
+    fold lists each climb with what it brought and the climb review's findings (models.climb_review)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert ">Trend</button>" in fit and "Load climbing" in fit
+    assert "${this.climbsHtml(ins.climbs)}" in fit and "climbsHtml(c) {" in fit
+    assert "${this.fallsHtml(ins.falls)}" in fit and "fallsHtml(f) {" in fit and "r.unplanned ?" in fit
+    assert "${this.holdsHtml(ins.holds)}" in fit and "holdsHtml(h) {" in fit and "Sliding (stall)" in fit
+    assert "(c.findings || []).map((f) => `<p class=\"small\">${esc(f)}</p>`)" in fit

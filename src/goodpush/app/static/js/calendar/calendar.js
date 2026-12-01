@@ -28,8 +28,8 @@ export const PUSH_WEEK_TIP = "The block's last loading week, before its recovery
 // a week whose 4-week CTL ramp is outside your range (RampRange): why, and where the range comes from
 const rampTip = (flag, r, rr) => {
   if (!rr) return "";
-  const lo = `${rr.lo} (${rr.lo_learned ? "where your history shows gains" : "a usual figure"})`;
-  const hi = `${rr.hi} (${rr.hi_learned ? "the fastest you've built often without getting ill more" : "a usual limit"})`;
+  const lo = `${rr.lo} (${rr.lo_learned ? "where your climbs brought gains" : "a usual figure"})`;
+  const hi = `${rr.hi} (${rr.hi_learned ? "below the climbs that ran into illness or overreaching" : "a usual limit"})`;
   return flag === "fast"
     ? `Load (CTL) builds ${r} a week over 4 weeks here, above ${hi}. Watch your mornings: easy days follow if they turn amber.`
     : `Load (CTL) builds only ${r} a week over 4 weeks here, below ${lo}. More hours (Settings > Plan) or harder intervals would build faster.`;

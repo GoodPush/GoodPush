@@ -203,11 +203,7 @@ class SettingsPage extends Page {
     ${rows ? `<div class="tw" style="margin-top:10px"><table><tbody>${rows}</tbody></table></div>
       <p class="small muted" style="margin:6px 0 0">Send / Get move rides, health data and the analysis one way; your plan,
         settings and other choices always merge both ways (nothing of yours is lost).</p>` : ""}
-    ${joined && LOCAL ? `<div class="row" style="margin-top:10px">
-      <label class="f" style="max-width:260px">Sync by itself every (hours, 0 = only when you press Sync)
-        <input type="number" id="peerevery" min="0" max="48" step="0.5" value="${esc(P.every_hours ?? 2)}"></label>
-      <button class="btn sm" id="saveevery" style="align-self:flex-end">Save</button></div>
-      <p class="small muted" style="margin:4px 0 0">Also after each ride, and whenever you press <b>Sync</b> at the top. This computer only.</p>` : ""}
+    ${joined ? `<p class="small muted" style="margin:10px 0 0">Syncs only when you press <b>Sync</b> at the top, never by itself.</p>` : ""}
     ${devices && LOCAL ? `<label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="peerserve" ${P.serve ? "checked" : ""}>
       Let the computers paired with this one sync with it</label>
       <p class="small muted" style="margin:4px 0 0">${P.listening ? `Listening on ${esc((P.addresses || [])[0] || "")} – your home network and Tailscale only, never the open internet.`
@@ -502,10 +498,6 @@ class SettingsPage extends Page {
       const body = {action: "incyclist_settings", values: {sync: on, folder: $("#incfolder").value.trim()}};
       if (on) api.action(body, "Saved – writing your plan into Incyclist…");
       else api.saveOnly(body, "Saved – the plan isn't written into Incyclist any more");
-    });
-    $("#saveevery")?.addEventListener("click", () => {
-      const h = Number($("#peerevery").value || 0);
-      api.saveOnly({action: "peer_every", hours: h}, h ? `Syncs by itself every ${h} h` : "Syncs only when you press Sync (and after a ride)");
     });
     $("#peerserve")?.addEventListener("change", (e) => api.saveOnly({action: "peer_serve", on: e.target.checked},
       e.target.checked ? "Paired computers can sync with this one" : "Not listening for other computers any more"));
