@@ -1,7 +1,9 @@
 """What each climb of the training load brought, and what went with it.
 
 A climb is a stretch where CTL rose (LoadTrend.ramps: its low to its top). For each one the review puts side by side
-- how it rose: CTL points a week overall and its steepest 4 weeks;
+- how it rose: CTL points a week overall and its steepest 4 weeks; how it ended: the last END_DAYS' CTL gain against
+  the climb's pace before them (end_jump: 1 = the same pace, 3 = three times it) and the biggest day's TSS in them
+  against the climb's typical riding day (end_day) - a build that jumps at its end before a hold or a fall;
 - what went into it: the share of riding time at tempo, sweet spot, threshold, VO2 and in intermittent work
   (over-unders and the like), and training monotony (Foster: the week's mean daily load over its spread);
 - how recovery went: HRV, resting heart rate and sleep against the rider's own baseline (z), over the climb and in
@@ -94,15 +96,21 @@ class ClimbReview:
     AFTER_DAYS = 42                   # the model's CP: its highest within this many days after the top
     BEST_DAYS = 42                    # best efforts: this many days after the top vs before the start
     LAST_DAYS = 14                    # recovery at the end of a climb
+    END_DAYS = 7                      # a climb's end: its last week, against the pace before it ...
+    PACE_DAYS = 14                    # ... measured over at least this many days ...
+    PACE_MIN = 0.3                    # ... and at least this fast (CTL points a week): slower, no ratio
     MIN_CLIMB = 5.0                   # CTL points: a climb worth reviewing
     Q_FINDING = 0.1                   # a pattern is reported when its false-discovery rate is below this
     MIX = {"tempo": "tempo_s", "sweetspot": "ss_s", "threshold": "thr_s", "vo2": "vo2_s",
            "intermittent": "intermittent_s"}
     ECHO = {"sweetspot", "threshold", "vo2", "intermittent"}    # the model's gains weigh these: its outcome echoes them
     RECOVERY = {"hrv": "hrv_z", "rhr": "rhr_z", "sleep": "sleep_h_z"}
-    FEATURES = ["per_week", "steep_4w", *MIX, "monotony", "hrv", "rhr", "sleep", "hrv_last", "rhr_last", "sleep_last"]
+    FEATURES = ["per_week", "steep_4w", "end_jump", "end_day", *MIX, "monotony", "hrv", "rhr", "sleep", "hrv_last",
+                "rhr_last", "sleep_last"]
     OUTCOMES = ["cp_per_ctl", "best5", "best20"]
-    WORDS = {"per_week": "a faster climb", "steep_4w": "a steeper 4 weeks", "tempo": "more tempo",
+    WORDS = {"per_week": "a faster climb", "steep_4w": "a steeper 4 weeks",
+             "end_jump": "a sharper last week (its CTL gain against the climb's pace)",
+             "end_day": "a bigger last ride (against a typical day of the climb)", "tempo": "more tempo",
              "sweetspot": "more sweet spot", "threshold": "more threshold work", "vo2": "more VO2 work",
              "intermittent": "more intermittent work (over-unders and the like)", "monotony": "more monotony",
              "hrv": "HRV higher through the climb", "rhr": "resting heart rate higher through the climb",
@@ -157,6 +165,7 @@ class ClimbReview:
         for k, c in self.MIX.items():
             s, _ = self.span_sum(self.mix[c].to_numpy(float), a, b) if c in self.mix else (np.full(a.size, np.nan), 0)
             out[k] = s / np.where(moving > 0, moving, np.nan) * 100
+        out["end_jump"], out["end_day"] = self.ending(a, b)
         out["monotony"] = self.span_mean("monotony", a, b)
         last = np.maximum(b - self.LAST_DAYS + 1, a)
         for k, c in self.RECOVERY.items():
@@ -174,6 +183,26 @@ class ClimbReview:
             out[k] = (after / np.where(before > 0, before, np.nan) - 1) * 100
         self.rows = out
         return out
+
+    def ending(self, a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """how each climb a..b ended: its last END_DAYS' CTL gain over its pace before them (per END_DAYS; empty
+        when that's under PACE_DAYS long or slower than PACE_MIN a week), and the biggest day's TSS in them over the
+        climb's median riding day before them."""
+        y = self.trend.ctl.to_numpy()
+        e = b - self.END_DAYS
+        span = e - a
+        ok = span >= self.PACE_DAYS
+        e0 = np.where(ok, e, a)
+        pace = (y[e0] - y[a]) / np.maximum(span, 1) * self.END_DAYS
+        jump = np.where(ok & (pace >= self.PACE_MIN * self.END_DAYS / 7), (y[b] - y[e0]) / np.where(ok, pace, 1),
+                        np.nan)
+        if "tss" not in self.daily:
+            return jump, np.full(a.size, np.nan)
+        tss = self.daily["tss"].fillna(0.0).to_numpy(float)
+        big = pd.Series(tss).rolling(self.END_DAYS, min_periods=1).max().to_numpy()[b]
+        typical = np.array([np.median(t[t > 0]) if (t := tss[i:j + 1]).any() and k else np.nan
+                            for i, j, k in zip(a, e, ok)])                   # a few climbs: loop over them
+        return jump, np.where(typical > 0, big / np.where(typical > 0, typical, 1), np.nan)
 
     def tests(self) -> pd.DataFrame:
         if self.results is None:

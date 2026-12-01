@@ -76,3 +76,21 @@ def test_findings_report_a_clear_link_and_say_so_when_there_is_none():
     assert model and "partly its own assumption" in model[0]               # the model's outcome echoes its gains
     assert all("partly" not in s for s in lines if s not in model)         # best efforts don't
     assert review(False).findings()[0].startswith("No clear pattern yet over")
+
+
+def test_a_climb_that_jumps_at_its_end():
+    """8 weeks at +1 CTL a week, then +5 in the last week with a 200-TSS day among 50-TSS days: end_jump 5 (the last
+    week against the pace), end_day 4 (the biggest day against a typical one); too short to have a pace: empty."""
+    days = pd.date_range("2030-01-01", periods=80, freq="D")
+    y = np.interp(np.arange(80), [0, 56, 63, 79], [40, 48, 53, 45])
+    tss = np.full(80, 50.0)
+    tss[61] = 200.0
+    t = LoadTrend(pd.Series(y, index=days))
+    r = ClimbReview(t, pd.DataFrame({"tss": tss}, index=days), pd.DataFrame({"date": days, "moving_s": 3600.0}))
+    jump, day = r.ending(np.array([0, 50]), np.array([63, 63]))
+    assert jump[0] == pytest.approx(5.0) and day[0] == pytest.approx(4.0)
+    assert np.isnan(jump[1]) and np.isnan(day[1])                         # 6 days before its last week: no pace
+    flat = ClimbReview(LoadTrend(pd.Series(np.r_[np.full(57, 40.0), np.linspace(40, 45, 23)], index=days)),
+                       pd.DataFrame(index=days), pd.DataFrame({"date": days, "moving_s": 3600.0}))
+    j, d = flat.ending(np.array([0]), np.array([63]))
+    assert np.isnan(j[0]) and np.isnan(d[0])                              # no pace before (flat), no TSS column

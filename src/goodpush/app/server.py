@@ -1170,12 +1170,13 @@ def _insights(res: dict) -> dict:
     cr = res.get("climb_review") or {}
     return {"gains": LoadBands.of(res) or [],                                            # fitness chart: the trend
             "climbs": {"findings": cr.get("findings") or [],
-                       "table": [_pick(c, ["start", "end", "days", "climb", "per_week", "steep_4w", "tempo",
+                       "table": [_pick(c, ["start", "end", "days", "climb", "per_week", "steep_4w", "end_jump",
+                                           "tempo",
                                            "intermittent", "threshold", "vo2", "hrv", "rhr_last", "cp_per_ctl",
                                            "best5", "best20"]) for c in cr.get("climbs") or []]},
             "falls": {"findings": (res.get("fall_review") or {}).get("findings") or [],
                       "table": [_pick(f, ["start", "end", "days", "fall", "fall_pct", "breaks", "break_days", "causes",
-                                          "unplanned", "cp_lost", "back_days", "per_week", "rhr_last"])
+                                          "unplanned", "cp_lost", "back_days", "per_week", "end_jump", "rhr_last"])
                                 for f in (res.get("fall_review") or {}).get("falls") or []]},
             "holds": {"findings": (res.get("plateau_review") or {}).get("findings") or [],
                       "table": [_pick(h, ["start", "end", "days", "ctl_min", "ctl_max", "fit_change", "fit_per_week",

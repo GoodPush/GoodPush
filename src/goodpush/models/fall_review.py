@@ -24,7 +24,7 @@ class FallReview:
     MIN_FALL = 5.0                    # CTL points: a fall worth reviewing
     BREAK_BEFORE = 3                  # a break starting this many days before the top still belongs to the fall
     UNPLANNED = {"illness", "overreaching"}
-    FEATURES = ["per_week", "steep_4w", "tempo", "sweetspot", "threshold", "vo2", "intermittent", "monotony",
+    FEATURES = ["per_week", "steep_4w", "end_jump", "end_day", "tempo", "sweetspot", "threshold", "vo2", "intermittent", "monotony",
                 "hrv", "rhr", "sleep", "hrv_last", "rhr_last", "sleep_last"]
     OUTCOMES = ["unplanned", "fall_pct", "cp_lost"]
     CLIMB_GAP_DAYS = 120              # the climb before a fall ended at most this long before its top

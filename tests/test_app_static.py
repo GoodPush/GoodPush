@@ -638,6 +638,7 @@ def test_fitness_shows_the_load_trend_and_the_climb_review():
     fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
     assert ">Trend</button>" in fit and "Load climbing" in fit
     assert "${this.climbsHtml(ins.climbs)}" in fit and "climbsHtml(c) {" in fit
+    assert fit.count("r.end_jump == null") == 2 and fit.count("<th class=\"n\">Last wk</th>") == 2      # the end jump
     assert "${this.fallsHtml(ins.falls)}" in fit and "fallsHtml(f) {" in fit and "r.unplanned ?" in fit
     assert "${this.holdsHtml(ins.holds)}" in fit and "holdsHtml(h) {" in fit and "Sliding (stall)" in fit
     assert "fitGains" not in fit and "ins.progress" not in fit                    # Biggest gains: retired (2026-12-01)

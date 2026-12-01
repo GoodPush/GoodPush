@@ -179,11 +179,13 @@ class FitnessPage extends Page {
     const pct = (v, nd = 1) => (v == null ? "–" : `${v > 0 ? "+" : ""}${fmt(v, nd)}`);
     const tr = rows.map((r) => `<tr><td>${esc(String(r.start).slice(0, 10))} → ${esc(String(r.end).slice(0, 10))}</td>
       <td class="n">+${fmt(r.climb)}</td><td class="n">${fmt(r.per_week, 1)}</td><td class="n">${fmt(r.steep_4w, 1)}</td>
+      <td class="n">${r.end_jump == null ? "–" : fmt(r.end_jump, 1) + "×"}</td>
       <td class="n">${fmt(r.intermittent, 2)}</td><td class="n">${fmt(r.tempo, 2)}</td><td class="n">${pct(r.hrv)}</td>
       <td class="n">${pct(r.rhr_last)}</td><td class="n">${pct(r.cp_per_ctl, 2)}</td><td class="n">${pct(r.best20)}</td></tr>`).join("");
-    return `<details class="fold" id="fitClimbs"><summary>Your climbs: what each brought${hint("Every stretch your load (CTL) rose by 5 or more, and what came of it.\n• CP / pt: the model's CP gain (%) per CTL point, to its high within 6 weeks of the top (gains show late)\n• Best 20′: best 20-min power in the 6 weeks after the top vs the 6 before the start (%)\n• Interm. / tempo: share of riding time (%)\n• HRV, RHR: against your baseline (SD); RHR over the last 2 weeks\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)\n• More climbs, firmer answers")}</summary>
+    return `<details class="fold" id="fitClimbs"><summary>Your climbs: what each brought${hint("Every stretch your load (CTL) rose by 5 or more, and what came of it.\n• CP / pt: the model's CP gain (%) per CTL point, to its high within 6 weeks of the top (gains show late)\n• Best 20′: best 20-min power in the 6 weeks after the top vs the 6 before the start (%)\n• Last wk: its last week's CTL gain against its pace before (1× = the same, 3× = a sharp end)
+• Interm. / tempo: share of riding time (%)\n• HRV, RHR: against your baseline (SD); RHR over the last 2 weeks\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)\n• More climbs, firmer answers")}</summary>
   <div class="card">${(c.findings || []).map((f) => `<p class="small">${esc(f)}</p>`).join("")}
-  <div class="tw"><table><thead><tr><th>Climb</th><th class="n">CTL</th><th class="n">/wk</th><th class="n">Steepest 4 wk</th><th class="n">Interm. %</th><th class="n">Tempo %</th><th class="n">HRV</th><th class="n">RHR end</th><th class="n">CP / pt %</th><th class="n">Best 20′ %</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
+  <div class="tw"><table><thead><tr><th>Climb</th><th class="n">CTL</th><th class="n">/wk</th><th class="n">Steepest 4 wk</th><th class="n">Last wk</th><th class="n">Interm. %</th><th class="n">Tempo %</th><th class="n">HRV</th><th class="n">RHR end</th><th class="n">CP / pt %</th><th class="n">Best 20′ %</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
   }
 
   fallsHtml(f) {   // each fall of your load: the breaks in it, what it cost, the climb before (models/fall_review.py)
@@ -193,10 +195,11 @@ class FitnessPage extends Page {
       <td class="n">−${fmt(r.fall)}</td><td class="n">${fmt(r.fall_pct, 0)} %</td><td class="n">${r.break_days || "–"}</td>
       <td>${r.unplanned ? `<b style="color:var(--bad)">${esc(r.causes)}</b>` : esc(r.causes || "")}</td>
       <td class="n">${r.cp_lost == null ? "–" : fmt(r.cp_lost, 1)}</td><td class="n">${r.back_days == null ? "not yet" : fmt(r.back_days, 0)}</td>
-      <td class="n">${fmt(r.per_week, 1)}</td><td class="n">${r.rhr_last == null ? "–" : fmt(r.rhr_last, 1)}</td></tr>`).join("");
-    return `<details class="fold" id="fitFalls"><summary>Your falls: what each cost${hint("Every stretch your load (CTL) fell by 5 or more.\n• Days off: training breaks inside it; cause from what the app knows (a day marked sick), else your body's readings\n• Red cause: illness or overreaching (an unplanned fall)\n• CP lost: the model's CP, top to lowest (%)\n• Back in: days until your load was back at the top\n• Climb /wk, RHR end: the climb before it\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)")}</summary>
+      <td class="n">${fmt(r.per_week, 1)}</td><td class="n">${r.end_jump == null ? "–" : fmt(r.end_jump, 1) + "×"}</td>
+      <td class="n">${r.rhr_last == null ? "–" : fmt(r.rhr_last, 1)}</td></tr>`).join("");
+    return `<details class="fold" id="fitFalls"><summary>Your falls: what each cost${hint("Every stretch your load (CTL) fell by 5 or more.\n• Days off: training breaks inside it; cause from what the app knows (a day marked sick), else your body's readings\n• Red cause: illness or overreaching (an unplanned fall)\n• CP lost: the model's CP, top to lowest (%)\n• Back in: days until your load was back at the top\n• Climb /wk, Last wk, RHR end: the climb before it (Last wk: its last week against its pace)\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)")}</summary>
   <div class="card">${(f.findings || []).map((s) => `<p class="small">${esc(s)}</p>`).join("")}
-  <div class="tw"><table><thead><tr><th>Fall</th><th class="n">CTL</th><th class="n">Depth</th><th class="n">Days off</th><th>Cause</th><th class="n">CP lost %</th><th class="n">Back in (d)</th><th class="n">Climb /wk</th><th class="n">RHR end</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
+  <div class="tw"><table><thead><tr><th>Fall</th><th class="n">CTL</th><th class="n">Depth</th><th class="n">Days off</th><th>Cause</th><th class="n">CP lost %</th><th class="n">Back in (d)</th><th class="n">Climb /wk</th><th class="n">Last wk</th><th class="n">RHR end</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
   }
 
   holdsHtml(h) {   // each hold of your load and what fitness did through it: the stall marker (models/plateau_review.py)
