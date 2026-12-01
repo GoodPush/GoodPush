@@ -36,13 +36,27 @@ const FITS_TIP = "One model (the same assumptions, the same data), fitted two wa
   + "• Ranges: thousands of plausible sets of numbers drawn from the same model (sampling). How spread out they are says how sure it is of each number. About an hour for a full run; refreshed weekly in a few minutes\n"
   + "• Backtest: a separate check of how far off its 6-week forecasts were; it follows a full run";
 const FIT_KIND = {update: "daily update", full: "full fit", fresh: "from scratch", refresh: "update, with the ranges refresh"};
-const RANGES_STATE = {none: ["Ranges: none yet", "gray"], rough: ["Ranges: rough", "amber"], ok: ["Ranges: trustworthy", "green"],
-  kept: ["Ranges: from an earlier run", "gray"]};
+// the ranges' verdict: its words and the status pill's colours (.status green / amber, or grey in utilities)
+const RANGES_STATE = {none: ["Ranges: none yet", "bg-surface2 text-ink2"], rough: ["Ranges: rough", "amber"], ok: ["Ranges: trustworthy", "green"],
+  kept: ["Ranges: from an earlier run", "bg-surface2 text-ink2"]};
 const RUN_TIP = "Rebuild ranges: a full sampling run for new 5-95 % ranges, then the backtest of the forecast error.\n"
   + "• Needed after a model change, or when the ranges fail their checks (the weekly refresh does the rest)\n"
   + "• Time: sampling usually under an hour (9 h at most), then the backtest (a few minutes); at low priority, so longer while the computer is busy\n"
   + "• Saved as it goes: stop it, and the next run goes on from there\n"
   + "• The plan is re-made after the sampling";
+
+// The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+// Its tables that turn into one card per row on a phone keep their CSS (.stacktable, .kv in styles/app.css).
+const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
+// the two fits card: two columns (one on a phone), the second set off by a line beside it (above it on a phone)
+const FITS = "grid items-start gap-x-7 gap-y-4.5 md:grid-cols-2";
+const FIT = "flex min-w-0 flex-col gap-2";
+const FIT_2ND = "flex min-w-0 flex-col gap-2 border-line max-md:border-t max-md:pt-4 md:border-l md:pl-7";
+const FIT_HEAD = "m-0 text-sm font-semibold text-ink2";             // a column's name under Details
+const FACTS = "m-0 list-none p-0 text-sm text-ink2 *:py-0.5 [&_b]:text-ink";   // a column's facts, one a line
+const LINE = "border-t border-line";                                 // a hairline above
+// the page's two groups of sections: What the model says about you, How far to trust it
+const GROUP = "mt-8.5 -mb-1.5 border-t border-line pt-3 text-xs font-semibold uppercase tracking-wider text-ink2";
 
 // the model's status (versions, fit, ranges, checks) and its full run: NUTS sampling, then the backtest (server
 // FullModelRun). While it runs the card asks /api/model_run every few seconds and redraws only itself; done() when
@@ -79,26 +93,26 @@ class ModelRunCard {
     this.state = state;
     if (!R) return "";
     if (R.stage) {
-      return `<div class="row"><span class="spin"></span><b>Step ${R.step} of ${R.steps}: ${esc(R.label)}</b>
-      <span class="small muted">${this.span(R.stage_elapsed)} (all: ${this.span(R.elapsed)})</span>
-      <span class="spacer"></span><button class="btn sm" id="mdRunStop">Stop</button></div>
+      return `<div class="${ROW}"><span class="spin"></span><b>Step ${R.step} of ${R.steps}: ${esc(R.label)}</b>
+      <span class="text-sm text-muted">${this.span(R.stage_elapsed)} (all: ${this.span(R.elapsed)})</span>
+      <span class="flex-1"></span><button class="btn sm" id="mdRunStop">Stop</button></div>
       ${R.last ? `<div class="log">${esc(R.last)}</div>` : ""}`;
     }
-    const end = R.result ? `<p class="small${R.result.ok ? "" : " muted"}" style="margin:8px 0 0">`
+    const end = R.result ? `<p class="mt-2 mb-0 text-sm${R.result.ok ? "" : " text-muted"}">`
       + `Last run: ${esc(R.result.say)}</p>` : "";
     const O = R.other;
     if (O) {             // a sampling run started elsewhere (a terminal's, the weekly refresh): its progress
       const what = O.kind === "refresh" ? "The weekly ranges refresh" : "A sampling run started outside the app";
-      return `<div class="row"><span class="spin"></span><b>${what} is going on</b>
-        <span class="small muted">${this.span(O.elapsed)} so far${O.quiet > 600 ? ` · nothing new for ${this.span(O.quiet)}` : ""}</span></div>
+      return `<div class="${ROW}"><span class="spin"></span><b>${what} is going on</b>
+        <span class="text-sm text-muted">${this.span(O.elapsed)} so far${O.quiet > 600 ? ` · nothing new for ${this.span(O.quiet)}` : ""}</span></div>
         ${O.line ? `<div class="log">${esc(O.line)}</div>` : ""}
-        <p class="small muted mt-1.5 mb-0">This page updates when it ends. Stop it where it was started.</p>`;
+        <p class="mt-1.5 mb-0 text-sm text-muted">This page updates when it ends. Stop it where it was started.</p>`;
     }
     const primary = this.state !== "ok";        // the ranges need a run: coloured; else a quiet one. Small either way
-    return `<div class="row">
+    return `<div class="${ROW}">
       <button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"${R.busy ? " disabled" : ""}>Rebuild ranges</button>
       ${hint(RUN_TIP)}
-      <span class="small muted">${esc(R.busy || "")}</span></div>${end}`;
+      <span class="text-sm text-muted">${esc(R.busy || "")}</span></div>${end}`;
   }
 
   span(s) {             // seconds as "12 min" / "2 h 5 min"
@@ -179,25 +193,25 @@ class ModelPage extends Page {
   fitsCard() {
     const D = this.model.data, F = D.fit, G = D.sampling, B = D.backtest, V = this.rangesVerdict();
     const [label, cls] = RANGES_STATE[V.state], ck = this.samplerChecks(), short = (d) => esc(niceDate(d, {day: "numeric", month: "short"}));
-    const best = `<div class="mdfit"><h3>Best fit <span class="mdsub2">your numbers today</span></h3>
-      <p class="mdsum">Updated <b>${F ? esc(this.runDate(F.made)) : short(D.day)}</b>, from your data up to ${short(D.day)}.</p>
-      <p class="small muted">Automatic after every sync or ride, in about a second.</p></div>`;
-    const ranges = `<div class="mdfit"><h3>Ranges <span class="mdsub2">how sure it is</span></h3>
-      <div class="mdv-head"><span class="status ${cls}">${label}</span><span class="small muted">${V.short}</span></div>
+    const best = `<div class="${FIT}"><h3 class="m-0">Best fit <span class="text-sm font-normal text-muted">your numbers today</span></h3>
+      <p class="m-0 text-md">Updated <b>${F ? esc(this.runDate(F.made)) : short(D.day)}</b>, from your data up to ${short(D.day)}.</p>
+      <p class="m-0 text-sm text-muted">Automatic after every sync or ride, in about a second.</p></div>`;
+    const ranges = `<div class="${FIT_2ND}"><h3 class="m-0">Ranges <span class="text-sm font-normal text-muted">how sure it is</span></h3>
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2"><span class="status ${cls}">${label}</span><span class="text-sm text-muted">${V.short}</span></div>
       ${this.runCard.inner(D, V.state)}</div>`;
     const behind = D.draws_day && D.day ? Math.round((new Date(D.day) - new Date(D.draws_day)) / 864e5) : null;
     const kind = G?.kind === "refresh" ? "weekly refresh" : G?.kind === "full" ? "full run" : "–";
     const I = G?.inputs;
-    const bestMore = `<div class="mdfit"><h4>Best fit</h4>
-      <ul class="facts">
+    const bestMore = `<div class="${FIT}"><h4 class="${FIT_HEAD}">Best fit</h4>
+      <ul class="${FACTS}">
         <li>Made <b>${F ? esc(this.runDate(F.made)) : "–"}</b> · ${F ? esc(FIT_KIND[F.kind] || F.kind) : "–"}${F?.seconds != null ? ` · ${fmt(F.seconds, F.seconds < 10 ? 1 : 0)} s` : ""}</li>
-        ${F ? `<li class="muted">${fmt(F.iterations)} optimiser steps, −log posterior ${fmt(F.neg_log_post, 1)}${F.message ? ` (${/^CONVERGENCE/.test(F.message) ? "converged" : esc(F.message)})` : ""}</li>` : ""}
+        ${F ? `<li class="text-muted">${fmt(F.iterations)} optimiser steps, −log posterior ${fmt(F.neg_log_post, 1)}${F.message ? ` (${/^CONVERGENCE/.test(F.message) ? "converged" : esc(F.message)})` : ""}</li>` : ""}
       </ul>
       ${this.inputsCard()}
-      <p class="small mdreset"><a href="#settings/data">Reset the model</a> in Settings, if its numbers look implausible.</p></div>`;
-    const rangesMore = `<div class="mdfit"><h4>Ranges</h4>
-      <p class="mdv-say">${V.say}</p>
-      <ul class="facts">
+      <p class="mt-auto mb-0 text-sm"><a href="#settings/data">Reset the model</a> in Settings, if its numbers look implausible.</p></div>`;
+    const rangesMore = `<div class="${FIT_2ND}"><h4 class="${FIT_HEAD}">Ranges</h4>
+      <p class="m-0 min-w-0 text-md text-ink2">${V.say}</p>
+      <ul class="${FACTS}">
         ${G ? `<li>Last run <b>${esc(this.runDate(G.date))}</b> · ${kind}</li>` : ""}
         ${D.draws_day ? `<li>Data up to <b>${short(D.draws_day)}</b>${behind > 0 ? `, ${fmt(behind)} day${behind === 1 ? "" : "s"} behind the best fit` : ", the same as the best fit"}</li>` : ""}
         ${I ? `<li>${fmt(I.days)} days: ${fmt(I.efforts)} best powers, ${fmt(I.readings)} threshold readings</li>` : ""}
@@ -206,10 +220,10 @@ class ModelPage extends Page {
       </ul></div>`;
     const bt = B?.date ? `Backtest of ${short(B.date)}: its 6-week forecasts of your hard days were off by ${fmt(B.mae_pct, 1)} % on average${B.n ? ` (${fmt(B.n)} days)` : ""}.`
       : "Backtest: not run yet. It follows Rebuild ranges.";
-    return `<div class="card mdfits"><div class="row"><b>One model, two fits</b>${hint(FITS_TIP)}</div>
-      <div class="grid g2">${best}${ranges}</div>
-      <details class="mdmore" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary>Details</summary>
-        <div class="grid g2">${bestMore}${rangesMore}</div><p class="small muted mdbt">${bt}</p></details></div>`;
+    return `<div class="card mb-1.5"><div class="${ROW} mb-2.5"><b>One model, two fits</b>${hint(FITS_TIP)}</div>
+      <div class="${FITS}">${best}${ranges}</div>
+      <details class="group mt-3 pt-2 ${LINE}" id="mdFitsMore"${this.fitsMore.value ? " open" : ""}><summary class="w-max py-1 text-sm font-semibold group-open:mb-2.5">Details</summary>
+        <div class="${FITS}">${bestMore}${rangesMore}</div><p class="mt-3.5 mb-0 pt-2.5 text-sm text-muted ${LINE}">${bt}</p></details></div>`;
   }
 
   // when the weekly ranges refresh is next due (server DailyRanges.schedule: /api/model's ranges_refresh)
@@ -257,8 +271,8 @@ class ModelPage extends Page {
     if (!G) return "";
     const [ok] = this.samplerChecks();
     const div = G.divergences.reduce((a, b) => a + b, 0), n = G.chains * G.draws;
-    const rows = G.slowest.map((p) => `<tr><td><code>${esc(p.name)}</code>${p.judged ? "" : ' <span class="muted">(not judged)</span>'}</td><td class="n">${p.ess}</td><td class="n">${fmt(p.r_hat, 3)}</td><td class="n small">${p.chain_means.map((v) => fmt(v, 2)).join(" · ")}</td></tr>`).join("");
-    return `<details class="fold" id="mdSampler"><summary>Sampler details: ${ok ? "passed" : "not passed yet"} <span class="small muted">(R-hat ${fmt(G.r_hat, 3)}, ESS ${fmt(G.min_ess)})</span></summary>
+    const rows = G.slowest.map((p) => `<tr><td><code>${esc(p.name)}</code>${p.judged ? "" : ' <span class="text-muted">(not judged)</span>'}</td><td class="n">${p.ess}</td><td class="n">${fmt(p.r_hat, 3)}</td><td class="n text-sm">${p.chain_means.map((v) => fmt(v, 2)).join(" · ")}</td></tr>`).join("");
+    return `<details class="fold" id="mdSampler"><summary>Sampler details: ${ok ? "passed" : "not passed yet"} <span class="text-sm text-muted">(R-hat ${fmt(G.r_hat, 3)}, ESS ${fmt(G.min_ess)})</span></summary>
     ${hint("Is the sampler's picture of the uncertainty trustworthy? Several chains from different starts: if they agree, the ranges can be believed.\n• R-hat: how much chains disagree (1.00 none; above 1.01 worth a look)\n• ESS: independent draws they're worth (a few hundred is enough)\n• Divergences: a few harmless; many in one chain = it got stuck\n• Pmax's own parameters aren't judged (sprints are outside the plan)")}
     <p class="sub">Sampling run of ${esc(this.runDate(G.date))}: ${G.chains} chains × ${G.draws} draws after ${G.warmup} warm-up steps, ${G.parameters} parameters${this.model.data.draws_day && this.model.data.day !== this.model.data.draws_day ? ` · ranges as of ${esc(niceDate(this.model.data.draws_day, {day: "numeric", month: "short"}))} (re-made about weekly); best fit up to ${esc(niceDate(this.model.data.day, {day: "numeric", month: "short"}))}` : ""}</p>
     <div class="tiles">
@@ -267,12 +281,12 @@ class ModelPage extends Page {
       ${G.divergences.length ? tile("Divergences", fmt(div), "", `${G.divergences.join(" · ")} per chain`, div <= 0.01 * n ? "up" : "down", "Steps where the sampler couldn't follow the posterior.\n• Under 1 % of draws: fine\n• Many in one chain: it explored badly") : ""}
       ${G.steps.length ? tile("Steps a draw", G.steps.join(" · "), "", `step size ${fmt(G.step_size, 3)}`, "", "Leapfrog steps per draw, per chain.\n• Alike: the chains see the same shape\n• 1023: the tree's limit") : ""}
     </div>
-    <div class="card"><div class="row"><div class="legend">${hint("Each chain along the run: its log posterior (how well it explains everything) and today's CP.\n• Well mixed: they overlap like fuzzy caterpillars\n• One apart: it hasn't found the same answer")}${Array.from({length: G.chains}, (_, c) => `<span><i style="background:var(${CHAIN_COL[c % 5]})"></i>Chain ${c + 1}</span>`).join("")}</div></div>
-      <div class="small muted" style="margin-top:6px">Log posterior</div><div id="mdTraceLp" class="chart xs"></div>
-      <div class="small muted" style="margin-top:6px">CP today</div><div id="mdTraceCp" class="chart xs"></div></div>
-    <div class="card"><div class="row"><b>Slowest parameters</b>${hint("The parameters with the fewest effective draws, with each chain's mean: one apart = where they disagree.\n• x0: starting states\n• floor / log_tau / log_effect: how training builds and fades\n• eta: week-to-week changes nothing else explains\n• bias / log_sd: each reading kind's offset and spread")}</div>
-      <div class="tw" style="margin-top:8px"><table class="small"><thead><tr><th>Parameter</th><th class="n">ESS</th><th class="n">R-hat</th><th class="n">Chain means</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="small muted" style="margin-top:10px">Effective draws, all ${G.parameters} parameters</div>${this.essBands(G)}</div>
+    <div class="card"><div class="${ROW}"><div class="legend">${hint("Each chain along the run: its log posterior (how well it explains everything) and today's CP.\n• Well mixed: they overlap like fuzzy caterpillars\n• One apart: it hasn't found the same answer")}${Array.from({length: G.chains}, (_, c) => `<span><i style="background:var(${CHAIN_COL[c % 5]})"></i>Chain ${c + 1}</span>`).join("")}</div></div>
+      <div class="mt-1.5 text-sm text-muted">Log posterior</div><div id="mdTraceLp" class="chart xs"></div>
+      <div class="mt-1.5 text-sm text-muted">CP today</div><div id="mdTraceCp" class="chart xs"></div></div>
+    <div class="card"><div class="${ROW}"><b>Slowest parameters</b>${hint("The parameters with the fewest effective draws, with each chain's mean: one apart = where they disagree.\n• x0: starting states\n• floor / log_tau / log_effect: how training builds and fades\n• eta: week-to-week changes nothing else explains\n• bias / log_sd: each reading kind's offset and spread")}</div>
+      <div class="tw mt-2"><table class="text-sm"><thead><tr><th>Parameter</th><th class="n">ESS</th><th class="n">R-hat</th><th class="n">Chain means</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="mt-2.5 text-sm text-muted">Effective draws, all ${G.parameters} parameters</div>${this.essBands(G)}</div>
     </details>`;
   }
 
@@ -292,7 +306,7 @@ class ModelPage extends Page {
     const top = Math.max(1, ...n);
     return `<div class="zbars notes">${bands.map(([, , label, what, col], i) => `<div class="zrow"><span>${label}</span>
       <div class="zb"><i style="width:${n[i] ? Math.max(1, n[i] / top * 100).toFixed(1) : 0}%;background:var(${col})"></i></div>
-      <span class="n">${fmt(n[i])}</span><span class="small muted">${what}</span></div>`).join("")}</div>`;
+      <span class="n">${fmt(n[i])}</span><span class="text-sm text-muted">${what}</span></div>`).join("")}</div>`;
   }
 
   // today over the draws: one row per quantity, its median, 5-95 % range and a bar of that range (around the median)
@@ -303,14 +317,14 @@ class ModelPage extends Page {
       const a = Math.min(q.p05, q.p50 * 0.85), b = Math.max(q.p95, q.p50 * 1.15), at = (v) => (100 * (v - a) / (b - a)).toFixed(1);
       return `<tr><td>${esc(name)}${assumed[k] ? ` <span class="chip">assumed</span>${hint(assumed[k].why)}` : ""}</td><td class="n">${fmt(q.p50, d)} ${unit}</td>
         <td class="n">${fmt(q.p05, d)}–${fmt(q.p95, d)} ${unit}</td>${this.trendCell(k)}
-        <td style="min-width:120px"><div class="rbar"><i style="left:${at(q.p05)}%;width:${(at(q.p95) - at(q.p05)).toFixed(1)}%;background:var(${MODEL_Q[k][2]})"></i><b style="left:${at(q.p50)}%"></b></div></td></tr>`;
+        <td class="min-w-30"><div class="relative h-2.5 rounded-full bg-surface2"><i class="absolute top-0 h-full rounded-full opacity-55" style="left:${at(q.p05)}%;width:${(at(q.p95) - at(q.p05)).toFixed(1)}%;background:var(${MODEL_Q[k][2]})"></i><b class="absolute -top-0.5 -ml-px h-3.5 w-0.5 bg-ink" style="left:${at(q.p50)}%"></b></div></td></tr>`;
     }).join("");
     const other = A.filter((x) => !MODEL_Q[x.name]), ck = this.samplerChecks();
-    const rough = ck && !ck[0] ? `<p class="small mt-0 mb-2 text-warn">Rough: the sampling run behind these ranges didn't pass its checks (see Sampler details).</p>` : "";
+    const rough = ck && !ck[0] ? `<p class="mt-0 mb-2 text-sm text-warn">Rough: the sampling run behind these ranges didn't pass its checks (see Sampler details).</p>` : "";
     if (!rows) return this.bestFitSection();
     return `<h2>Today, with its uncertainty${hint("Where the model puts you today: median and 5-95 % range over its draws.\n• Weeks: the best fit's change over that time\n• Bar: the range around the median (track ±15 %, wider if needed)\n• Narrow: the data pin it down · wide: anywhere in there")}</h2>
   <div class="card">${rough}<div class="tw"><table><thead><tr><th>Today</th><th class="n">Median</th><th class="n">5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}
-    ${other.length ? `<p class="small muted mt-2 mb-0">Assumed, not learned: ${other.map((x) => `<b>${esc(x.what)}</b> (${esc(x.short)})${hint(x.why)}`).join(" · ")}</p>` : ""}</div>`;
+    ${other.length ? `<p class="mt-2 mb-0 text-sm text-muted">Assumed, not learned: ${other.map((x) => `<b>${esc(x.what)}</b> (${esc(x.short)})${hint(x.why)}`).join(" · ")}</p>` : ""}</div>`;
   }
 
   // before a sampling run: today's numbers from the best fit (S.physio's last day), so the verdict's "best fit only" has
@@ -319,7 +333,7 @@ class ModelPage extends Page {
     const P = S.physio, i = P?.date ? P.date.length - 1 : -1;
     const rows = Object.entries(MODEL_Q).filter(([k]) => i >= 0 && P[k] && P[k][i] != null).map(([k, [name, unit]]) =>
       `<tr><td>${esc(name)}</td><td class="n" data-label="Best fit">${k === "w_prime" ? fmt(P[k][i] / 1000, 1) : fmt(P[k][i])} ${unit}</td>
-        <td class="muted small" data-label="5–95 %">after a sampling run</td>${this.trendCell(k)}</tr>`).join("");
+        <td class="text-sm text-muted" data-label="5–95 %">after a sampling run</td>${this.trendCell(k)}</tr>`).join("");
     return rows ? `<h2>Today, from the best fit${hint("Where the model puts you today, from its single best fit.\n• No range yet: a sampling run adds how sure it is of each number\n• Weeks: the change over that time (the model's line, not one test)\n• The same numbers as the Rider page")}</h2>
   <div class="card"><div class="tw"><table class="stacktable kv"><thead><tr><th>Today</th><th class="n">Best fit</th><th>5–95 %</th><th class="n">${TREND_DAYS / 7} weeks</th></tr></thead><tbody>${rows}</tbody></table></div>${this.movedLine()}</div>` : "";
   }
@@ -327,7 +341,7 @@ class ModelPage extends Page {
   // the best fit's change over the last TREND_DAYS (S.physio's daily line), "" where it has no line for k
   trendCell(k) {
     const P = S.physio, v = P?.[k], i = v ? v.length - 1 : -1;
-    if (i < TREND_DAYS || v[i] == null || v[i - TREND_DAYS] == null) return `<td class="n muted" data-label="${TREND_DAYS / 7} weeks"></td>`;
+    if (i < TREND_DAYS || v[i] == null || v[i - TREND_DAYS] == null) return `<td class="n text-muted" data-label="${TREND_DAYS / 7} weeks"></td>`;
     const kj = k === "w_prime", d = (v[i] - v[i - TREND_DAYS]) / (kj ? 1000 : 1), unit = MODEL_Q[k][1];
     const say = Math.abs(d) < (kj ? 0.05 : 0.5) ? `±0 ${unit}` : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d), kj ? 1 : 0)} ${unit}`;
     return `<td class="n" data-label="${TREND_DAYS / 7} weeks">${say}</td>`;
@@ -342,8 +356,8 @@ class ModelPage extends Page {
     const big = ks.filter((k) => Math.abs(B[k] / prev.best[k] - 1) > MOVED_BIG);
     const one = (k) => { const d = B[k] - prev.best[k], kj = k === "w_prime";
       return `${esc(MODEL_Q[k][0].split(" (")[0])} ${Math.abs(d) < (kj ? 0.05 : 0.5) ? "±0" : (d > 0 ? "+" : "−") + fmt(Math.abs(d), kj ? 1 : 0)} ${MODEL_Q[k][1]}`; };
-    return `<p class="small muted mt-2 mb-0">Since the fit of ${esc(niceDate(prev.day, {day: "numeric", month: "short"}))}, the latest rides moved: ${ks.map(one).join(" · ")}${hint("Today's best fit against the one before your newest rides.\n• A few watts: normal, each ride adds a little\n• More than " + MOVED_BIG * 100 + " % from a ride or two: worth checking that ride's power")}</p>`
-      + (big.length ? `<p class="small mt-1 mb-0 text-warn">${big.map((k) => esc(MODEL_Q[k][0].split(" (")[0])).join(" and ")} moved more than ${MOVED_BIG * 100} % on the latest rides: worth a look at their power (a wrong reading can be marked on the Ride page).</p>` : "");
+    return `<p class="mt-2 mb-0 text-sm text-muted">Since the fit of ${esc(niceDate(prev.day, {day: "numeric", month: "short"}))}, the latest rides moved: ${ks.map(one).join(" · ")}${hint("Today's best fit against the one before your newest rides.\n• A few watts: normal, each ride adds a little\n• More than " + MOVED_BIG * 100 + " % from a ride or two: worth checking that ride's power")}</p>`
+      + (big.length ? `<p class="mt-1 mb-0 text-sm text-warn">${big.map((k) => esc(MODEL_Q[k][0].split(" (")[0])).join(" and ")} moved more than ${MOVED_BIG * 100} % on the latest rides: worth a look at their power (a wrong reading can be marked on the Ride page).</p>` : "");
   }
 
   // what the fit was given (PhysioDiagnostics.inputs; set_aside by the server from metrics.power_check)
@@ -353,8 +367,8 @@ class ModelPage extends Page {
     const A = I.set_aside || {}, aside = (A.marked || 0) + (A["heart rate"] || 0);
     const asideSay = aside ? `Power set aside on ${[A.marked ? `${A.marked} ride${A.marked > 1 ? "s" : ""} you marked` : "", A["heart rate"] ? `${A["heart rate"]} ride${A["heart rate"] > 1 ? "s" : ""} where heart rate didn't match it` : ""].filter(Boolean).join(" and ")}.`
       : "No ride's power was set aside.";
-    return `<div class="mdused"><div class="row"><b class="small">What it used</b>${hint("What the model was fitted to.\n• Best powers: each ride's best at several durations\n• Threshold readings: alpha1, ramp tests, an FTP you entered\n• Set aside: power the power check found wrong (yours to mark on the Ride page, or Settings > Importing); those rides still count for time and heart rate")}</div>
-    <p class="small mt-1 mb-0">${fmt(I.days)} days from ${esc(niceDate(I.first_day, {day: "numeric", month: "short", year: "numeric"}))} (${fmt(I.ride_days)} with riding, ${fmt(I.hours)} h): ${fmt(I.efforts)} best powers and ${fmt(I.readings)} threshold readings. ${asideSay}</p></div>`;
+    return `<div class="pt-2 ${LINE}"><div class="${ROW}"><b class="text-sm">What it used</b>${hint("What the model was fitted to.\n• Best powers: each ride's best at several durations\n• Threshold readings: alpha1, ramp tests, an FTP you entered\n• Set aside: power the power check found wrong (yours to mark on the Ride page, or Settings > Importing); those rides still count for time and heart rate")}</div>
+    <p class="mt-1 mb-0 text-sm">${fmt(I.days)} days from ${esc(niceDate(I.first_day, {day: "numeric", month: "short", year: "numeric"}))} (${fmt(I.ride_days)} with riding, ${fmt(I.hours)} h): ${fmt(I.efforts)} best powers and ${fmt(I.readings)} threshold readings. ${asideSay}</p></div>`;
   }
 
   // how fresh each threshold's readings are, and what would add one (the readings of the last two years)
@@ -371,9 +385,9 @@ class ModelPage extends Page {
     });
     if (!last.length) return "";
     const stale = last.filter(([, n]) => n == null || n > FRESH_DAYS).map(([q]) => READ_LINE[q][0]);
-    return `<p class="small muted mt-2.5 mb-0">Latest: ${last.map(([q, n, src, d]) => n == null ? `${READ_LINE[q][0]} none in two years`
+    return `<p class="mt-2.5 mb-0 text-sm text-muted">Latest: ${last.map(([q, n, src, d]) => n == null ? `${READ_LINE[q][0]} none in two years`
       : `${READ_LINE[q][0]} ${esc(niceDate(d, {day: "numeric", month: "short"}))} (${ago(n)}, ${esc(readName(src))})`).join(" · ")}</p>`
-      + (stale.length ? `<p class="small mt-1 mb-0">No ${stale.join(" or ")} reading in the last ${FRESH_DAYS / 7} weeks: a ramp test would add a fresh one, and pins the model's ${stale.join(" and ")} more than rides do.</p>` : "");
+      + (stale.length ? `<p class="mt-1 mb-0 text-sm">No ${stale.join(" or ")} reading in the last ${FRESH_DAYS / 7} weeks: a ramp test would add a fresh one, and pins the model's ${stale.join(" and ")} more than rides do.</p>` : "");
   }
 
   // the fit's parameters bar the weekly noise (PhysioDiagnostics.parameters), folded, under plain group headings: the
@@ -383,20 +397,20 @@ class ModelPage extends Page {
     if (!P?.length) return "";
     const draws = P.some((p) => p.p05 != null);
     const moved = (p) => { const d = (p.value - p.prior) / p.prior_sd;
-      return Math.abs(d) < 0.5 ? '<span class="muted">≈ prior</span>' : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d), 1)} sd`; };
+      return Math.abs(d) < 0.5 ? '<span class="text-muted">≈ prior</span>' : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d), 1)} sd`; };
     let group = "";
     const rows = P.map((p) => {
-      const head = p.group !== group ? `<tr class="mdpgroup"><th colspan="5">${esc(p.group)}</th></tr>` : "";
+      const head = p.group !== group ? `<tr><th class="pt-3 font-semibold" colspan="5">${esc(p.group)}</th></tr>` : "";
       group = p.group;
-      return `${head}<tr><td><code>${esc(p.name)}</code>${p.of ? ` <span class="small muted">${esc(readName(p.of))}</span>` : ""}</td>
+      return `${head}<tr><td><code>${esc(p.name)}</code>${p.of ? ` <span class="text-sm text-muted">${esc(readName(p.of))}</span>` : ""}</td>
         <td class="n" data-label="Best fit">${fmt(p.value, 2)}</td>
         <td class="n" data-label="5–95 %">${p.p05 == null ? "–" : `${fmt(p.p05, 2)} – ${fmt(p.p95, 2)}`}</td>
         <td class="n" data-label="Prior">${fmt(p.prior, 2)} ± ${fmt(p.prior_sd, 2)}</td>
         <td class="n" data-label="From the prior">${moved(p)}</td></tr>`;
     }).join("");
-    return `<details class="fold" id="mdParams"><summary>Fit parameters <span class="small muted">(${fmt(P.length)}, the weekly changes left out)</span></summary>
+    return `<details class="fold" id="mdParams"><summary>Fit parameters <span class="text-sm text-muted">(${fmt(P.length)}, the weekly changes left out)</span></summary>
     ${hint("The model's own numbers, on its own scale (logs and log-odds, as the sampler works with them).\n• Best fit: the single most likely value\n• 5–95 %: over the sampling run's draws" + (draws ? "" : " (none yet)") + "\n• Prior: where the model starts (mean ± sd) before your data\n• From the prior: how far your data moved it, in prior sds (≈ prior: barely, so mostly an assumption)")}
-    <div class="card"><div class="tw"><table class="small stacktable kv"><thead><tr><th>Parameter</th><th class="n">Best fit</th><th class="n">5–95 %</th><th class="n">Prior</th><th class="n">From the prior</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="card"><div class="tw"><table class="stacktable kv text-sm"><thead><tr><th>Parameter</th><th class="n">Best fit</th><th class="n">5–95 %</th><th class="n">Prior</th><th class="n">From the prior</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     </details>`;
   }
 
@@ -408,7 +422,7 @@ class ModelPage extends Page {
     const P = S.physio;
     if (!P || !P.fatigue) return "";
     return `<h2>Fatigue${hint("Your recent hours at CP, fading over ~10 days.\n• Lowers what you can do on the day, not your fitness\n• Slows how fast training turns into fitness\n" + (this.fatigueAssumed() ? "• Its cost on the day is assumed: you ride all-out efforts fresh, so rides can't show it\n" : "• Its cost on the day is learned from your history\n") + "• The plan backs off when more fatigue costs more than it gains, and stays within 10 % above your highest so far")}</h2>
-  <div class="card"><div class="legend"><span><i style="background:var(--s2)"></i>Model fatigue</span>${this.fatiguePlanned() ? '<span><i class="dash" style="border-color:var(--s2)"></i>Planned</span>' : ""}${P.fatigue_cap ? '<span><i class="dash" style="border-color:var(--muted)"></i>Your highest so far</span>' : ""}</div>
+  <div class="card"><div class="legend"><span><i class="bg-s2"></i>Model fatigue</span>${this.fatiguePlanned() ? '<span><i class="dash border-s2"></i>Planned</span>' : ""}${P.fatigue_cap ? '<span><i class="dash border-muted"></i>Your highest so far</span>' : ""}</div>
     <div id="mdFatigue" class="chart sm"></div></div>`;
   }
 
@@ -438,22 +452,22 @@ class ModelPage extends Page {
     if (!R || !R.workouts) return "";
     const E = R.effects || {}, src = R.sources || {}, hw = src.hours_week || {}, ex = R.experience || {}, dw = riderPage.domainWatts();
     const PARTS = [["f_e", "LT1, closer to 1-h power"], ["f_t", "CP, closer to MAP"], ["map", "MAP (5-min power)"]];   // threshold order
-    const vs = (r) => r == null ? "" : `<div class="small muted">${r >= 1.5 ? `${fmt(r, 1)}× assumed` : r <= 0.67 ? `${fmt(r, 2)}× assumed` : "≈ as assumed"}</div>`;
+    const vs = (r) => r == null ? "" : `<div class="text-sm text-muted">${r >= 1.5 ? `${fmt(r, 1)}× assumed` : r <= 0.67 ? `${fmt(r, 2)}× assumed` : "≈ as assumed"}</div>`;
     const share = (d, k) => {
       const v = src[k]?.[d], r = E[d]?.trains?.[k];
-      if (v == null && r == null) return `<td class="muted small">doesn't train it</td>`;
+      if (v == null && r == null) return `<td class="text-sm text-muted">doesn't train it</td>`;
       return `<td><div class="bar sm"><i style="width:${((v || 0) * 100).toFixed(0)}%;background:var(${DOMAIN[d][0]})"></i></div>
-      <div class="small"><b>${fmt((v || 0) * 100)} %</b> of the gain</div>${vs(r)}</td>`;
+      <div class="text-sm"><b>${fmt((v || 0) * 100)} %</b> of the gain</div>${vs(r)}</td>`;
     };
-    const rows = DOMAIN_ORDER.filter((d) => E[d]).map((d) => `<tr><td>${riderPage.swatch(d)}<b>${esc(DOMAIN[d][1])}</b>${dw[d] ? `<div class="small muted">${dw[d]}</div>` : ""}</td>
-      <td class="n" data-label="Hours a week">${fmt(hw[d], 1)} h<div class="small muted">${fmt(ex[d])} h in 2 years</div></td>
+    const rows = DOMAIN_ORDER.filter((d) => E[d]).map((d) => `<tr><td>${riderPage.swatch(d)}<b>${esc(DOMAIN[d][1])}</b>${dw[d] ? `<div class="text-sm text-muted">${dw[d]}</div>` : ""}</td>
+      <td class="n" data-label="Hours a week">${fmt(hw[d], 1)} h<div class="text-sm text-muted">${fmt(ex[d])} h in 2 years</div></td>
       ${PARTS.map(([k, n]) => share(d, k).replace("<td", `<td data-label="${n}"`)).join("")}</tr>`).join("");
-    return `<h3 class="mdsub">What each kind of riding did for you (last 12 months)${hint("Each kind of riding: your hours a week and its share of each gain (how much you rode × how well it trains that part). A column adds up to 100 %.\n• Below a share: how well it trains that part vs the model's prior\n• \"≈ as assumed\": your data barely changed it (an assumption, not a finding)\n• LT1 closer to 1-h power: how high easy riding reaches\n• CP closer to MAP: how much of it you can sustain\n• MAP: 5-minute power, the ceiling")}</h3>
-  <div class="card"><div class="tw"><table class="stacktable"><thead><tr><th>Riding</th><th class="n">Hours a week</th>${PARTS.map(([, n]) => `<th style="min-width:130px">${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    return `<h3 class="mt-5.5">What each kind of riding did for you (last 12 months)${hint("Each kind of riding: your hours a week and its share of each gain (how much you rode × how well it trains that part). A column adds up to 100 %.\n• Below a share: how well it trains that part vs the model's prior\n• \"≈ as assumed\": your data barely changed it (an assumption, not a finding)\n• LT1 closer to 1-h power: how high easy riding reaches\n• CP closer to MAP: how much of it you can sustain\n• MAP: 5-minute power, the ceiling")}</h3>
+  <div class="card"><div class="tw"><table class="stacktable"><thead><tr><th>Riding</th><th class="n">Hours a week</th>${PARTS.map(([, n]) => `<th class="min-w-32.5">${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
 
   html() {
-    if (!this.model.data) { this.model.load(); return `<h1>The model</h1><p class="muted">Loading…</p>`; }
+    if (!this.model.data) { this.model.load(); return `<h1>The model</h1><p class="text-muted">Loading…</p>`; }
     if (!this.model.data.day) {
       return `<h1>The model</h1><div class="card">No model diagnostics yet: they're written with the next fit `
         + `(<code>goodpush physio</code>, or the app's next update).</div>${this.runCard.html(this.model.data)}`;
@@ -465,27 +479,27 @@ class ModelPage extends Page {
   <p class="sub">${this.versionLine()} · fitted to your data up to ${esc(niceDate(this.model.data.day, {day: "numeric", month: "short", year: "numeric"}))}. <a href="#rider">← Rider</a> · <a href="${GUIDE}model/overview.html" target="_blank" rel="noopener">How the model works ↗</a></p>
   ${this.versionWarning()}
   ${this.fitsCard()}
-  <p class="mdgroup">What the model says about you</p>
+  <p class="${GROUP}">What the model says about you</p>
   ${this.uncertaintySection()}
   ${this.fatigueSection()}
   ${this.trainingSection()}
   ${this.ridingSection()}
-  <p class="mdgroup">How far to trust it</p>
+  <p class="${GROUP}">How far to trust it</p>
   <h2>Status${hint(STATUS_TIP)}</h2>
   ${this.runCard.statusHtml(this.model.data, this.verdictSection())}
   ${this.samplerSection()}
   ${this.parametersSection()}
   <h2>Predicted vs observed${hint("The model's all-out power on the day (fatigue included) against each ride's best, last year.\n• All-out efforts: on the line · most rides: below it\n• Well above the line: efforts the model didn't think you could do\n• Easy rides hidden unless you show them")}</h2>
-  <div class="card"><div class="row"><div class="legend" id="mdKindLegend">${this.kindLegend()}</div>
-    <span class="spacer"></span><div class="seg"><button id="mdEasy" class="${this.showEasy.value ? "on" : ""}" title="Show easy rides' best powers too">Easy rides</button></div>
+  <div class="card"><div class="${ROW}"><div class="legend" id="mdKindLegend">${this.kindLegend()}</div>
+    <span class="flex-1"></span><div class="seg"><button id="mdEasy" class="${this.showEasy.value ? "on" : ""}" title="Show easy rides' best powers too">Easy rides</button></div>
     <div class="seg" id="mdDur">${[60, 300, 1200].map((d) => `<button data-s="${d}" class="${d === this.modelDur ? "on" : ""}">${d / 60} min</button>`).join("")}<button data-s="0" class="${this.modelDur === 0 ? "on" : ""}">All</button></div></div>
-    <div id="mdEffort" class="chart"></div><p id="mdEffortSay" class="small muted mt-1.5 mb-0"></p></div>
+    <div id="mdEffort" class="chart"></div><p id="mdEffortSay" class="mt-1.5 mb-0 text-sm text-muted"></p></div>
   ${used.length ? `<h2>Threshold readings${hint("Each reading (alpha1, ramp tests, heart-rate estimates, FTP you entered) next to the model's line for what it measures.\n• Each kind has its own learned offset (bias) and spread\n• Bias removed: each reading divided by its kind's offset, so it can be compared with the line\n• As read: the raw numbers\n• Ramp-test readings are caps: the threshold can sit below, not above")}</h2>
-  <div class="card"><div class="row"><div class="legend" id="mdReadLegend"></div><span class="spacer"></span>
+  <div class="card"><div class="${ROW}"><div class="legend" id="mdReadLegend"></div><span class="flex-1"></span>
     <div class="seg" id="mdReadFair"><button data-f="1" class="${this.readFair.value ? "on" : ""}">Bias removed</button><button data-f="0" class="${this.readFair.value ? "" : "on"}">As read</button></div>
     <div class="seg" id="mdReadQ">${used.map((k) => `<button data-q="${k}" class="${k === q ? "on" : ""}">${READ_LINE[k][0]}</button>`).join("")}</div></div>
     <div id="mdRead" class="chart"></div>
-    <div class="tw mt-2.5"><table class="small stacktable kv"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
+    <div class="tw mt-2.5"><table class="stacktable kv text-sm"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
   }
 
   // the model version: of the stored fit, of the code this app runs, of the code on disk (models.physio.PhysioRun)
@@ -501,12 +515,12 @@ class ModelPage extends Page {
       : V.fit != null && V.running != null && V.fit !== V.running
         ? `The stored fit is model v${V.fit}, this app runs v${V.running}: the next update refits it; ranges need a new run (goodpush physio --nuts ...).`
         : "";
-    return say ? `<div class="card" style="background:var(--warn-bg);color:var(--warn)">${esc(say)}</div>` : "";
+    return say ? `<div class="card bg-warn-bg text-warn">${esc(say)}</div>` : "";
   }
 
   kindLegend() {
-    return Object.entries(KIND_COL).filter(([k]) => k !== "easy" || this.showEasy.value).map(([, [n, c, sh]]) => `<span><b class="sym" style="color:var(${c})" aria-hidden="true">${SHAPE_GLYPH[sh]}</b>${n}</span>`).join("")
-      + '<span><i class="dash" style="border-color:var(--muted)"></i>Observed = predicted</span>';
+    return Object.entries(KIND_COL).filter(([k]) => k !== "easy" || this.showEasy.value).map(([, [n, c, sh]]) => `<span><b class="mr-1.25 text-2xs leading-none" style="color:var(${c})" aria-hidden="true">${SHAPE_GLYPH[sh]}</b>${n}</span>`).join("")
+      + '<span><i class="dash border-muted"></i>Observed = predicted</span>';
   }
 
   // the quantities with readings (LT1 | CP | MAP | FTP order), for the readings chart's buttons

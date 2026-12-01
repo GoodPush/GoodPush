@@ -19,6 +19,11 @@ const STYLE_TEXT = {
   polarized: "Polarized: easy riding plus hard work above threshold only (VO2max, over-unders, anaerobic).",
   pyramidal: "Pyramidal: one sweet-spot day early (tempo only in long rides), threshold and VO2max later.",
 };
+// The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
+const NOTE = "text-sm text-muted";                                   // a quiet line of explanation
+// an interval type's level: its name, the bar, the level picker; the level's sessions on a line under them
+const LADDER = "grid grid-cols-[96px_1fr_84px] items-center gap-x-2.5 gap-y-1 py-1.5";
 
 class PlanPage extends Page {
   editingRace = null;          // the race being edited in the race form (its id), else the form adds one
@@ -43,51 +48,51 @@ class PlanPage extends Page {
     <td>${esc(niceDate(p.start))} – ${esc(niceDate(end(p)))}</td><td class="n">${p.weeks} weeks</td><td>${recs(p)}</td>
     <td class="n">${p.hours ? fmt(p.hours, 1) + " h/week" : "your usual hours"}</td></tr>`).join("");
     const events = se.events.map((e) => `<tr><td>${esc(niceDate(e.date))}</td><td><b>${esc(e.priority)}</b></td><td>${esc(e.name)}</td>
-    <td>${esc(e.kind)}</td><td class="muted">${esc(e.series)}</td><td><button class="btn sm" data-edit-event="${esc(e.id)}">Edit</button>
+    <td>${esc(e.kind)}</td><td class="text-muted">${esc(e.series)}</td><td><button class="btn sm" data-edit-event="${esc(e.id)}">Edit</button>
       <button class="btn sm" data-del-event="${esc(e.id)}" data-what="${esc(`the race ${e.name || ""} on ${niceDate(e.date)}`)}">Delete</button></td></tr>`).join("");
     const opts = (xs, sel) => xs.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(l)}</option>`).join("");
     const ed = se.events.find((e) => e.id === this.editingRace);
     const sug = se.suggestion || [];
     const generic = sug.some((p) => p.generic);
     const sugHead = generic ? `<h3>A plan to start with</h3>
-    <p class="small muted" style="margin-top:0">No race ahead and no phases planned: a general block from next Monday.
+    <p class="mt-0 ${NOTE}">No race ahead and no phases planned: a general block from next Monday.
       Add a race any time and plan back from it instead.</p>` : `<h3>Suggested from your races</h3>
-    <p class="small muted" style="margin-top:0">Weeks your A race needs that none of your phases cover, planned back from the race.</p>`;
-    const sugBox = sug.length ? `<div class="card proposal" style="margin-bottom:12px">${sugHead}
+    <p class="mt-0 ${NOTE}">Weeks your A race needs that none of your phases cover, planned back from the race.</p>`;
+    const sugBox = sug.length ? `<div class="card proposal mb-3">${sugHead}
     <div class="tw"><table><thead><tr><th>Phase</th><th>Dates</th><th class="n">Length</th><th>Why</th></tr></thead><tbody>${sug.map((p) =>
         `<tr><td>${esc((meta.types[p.type] || {}).label || p.type)}</td><td>${esc(niceDate(p.start))} – ${esc(niceDate(end(p)))}</td>
-      <td class="n">${p.weeks} week${p.weeks > 1 ? "s" : ""}</td><td class="small">${esc(p.why)}</td></tr>`).join("")}</tbody></table></div>
-    <div class="row" style="margin-top:10px"><button class="btn primary" id="acceptphases">Add these phases</button>
+      <td class="n">${p.weeks} week${p.weeks > 1 ? "s" : ""}</td><td class="text-sm">${esc(p.why)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="${ROW} mt-2.5"><button class="btn primary" id="acceptphases">Add these phases</button>
       <button class="btn" id="dismissphases" data-sig="${esc(se.suggestion_sig || "")}">Not now</button></div></div>` : "";
-    const unlocked = seasonBlocks.dirty ? `<div class="adj" style="margin-bottom:12px">🔓 You changed the season on
+    const unlocked = seasonBlocks.dirty ? `<div class="adj mb-3">🔓 You changed the season on
       the <a href="#calendar">Calendar</a> but haven't locked it: this plan is still the old season's.</div>` : "";
     return `<h2>Phases &amp; races</h2>
   ${unlocked}${sugBox}
   <div class="card">
     <div class="tw"><table>${phases ? "<thead><tr><th>Phase</th><th>Dates</th><th class=\"n\">Length</th>"
       + "<th>Recovery weeks</th><th class=\"n\">Hours</th></tr></thead>" : ""}
-      <tbody>${phases || '<tr><td class="muted">No phases: nothing is planned.</td></tr>'}</tbody></table></div>
-    <p class="small muted">Build and change your season on the <a href="#calendar">Calendar</a> (click a phase to open
+      <tbody>${phases || '<tr><td class="text-muted">No phases: nothing is planned.</td></tr>'}</tbody></table></div>
+    <p class="${NOTE}">Build and change your season on the <a href="#calendar">Calendar</a> (click a phase to open
       it there): drag Base, Build, Specialty and Recovery blocks onto the chart, then lock 🔒 it to re-plan, or
       auto-plan it from your races.</p>
-    <h3 style="margin-top:16px">Races</h3>
+    <h3 class="mt-4">Races</h3>
     <div class="tw"><table>${events ? "<thead><tr><th>Date</th><th>Priority</th><th>Name</th><th>Type</th><th>Series</th><th></th></tr></thead>" : ""}
-      <tbody>${events || '<tr><td class="muted">No races yet.</td></tr>'}</tbody></table></div>
-    ${ed ? `<p class="small" style="margin:10px 0 0"><b>Editing ${esc(ed.name)}</b> (${esc(niceDate(ed.date))})</p>` : ""}
-    <div class="grid g3" style="margin-top:10px" id="ev-form">
+      <tbody>${events || '<tr><td class="text-muted">No races yet.</td></tr>'}</tbody></table></div>
+    ${ed ? `<p class="mt-2.5 mb-0 text-sm"><b>Editing ${esc(ed.name)}</b> (${esc(niceDate(ed.date))})</p>` : ""}
+    <div class="mt-2.5 grid gap-3 md:grid-cols-3 *:mt-0" id="ev-form">
       <label class="f">Date<input type="date" id="ev-date" value="${esc(ed?.date || "")}"></label>
       <label class="f">Priority<select id="ev-pr">${opts([["A", "A – peak for it"], ["B", "B – short taper"], ["C", "C – train through"]], ed?.priority || "B")}</select></label>
       <label class="f">Type<select id="ev-kind">${opts(meta.kinds.map((k) => [k, k]), ed?.kind || "road")}</select></label>
       <label class="f">Name<input type="text" id="ev-name" value="${esc(ed?.name || "")}"></label>
       <label class="f">Series (optional)<input type="text" id="ev-series" value="${esc(ed?.series || "")}"></label>
-      <div class="row" style="align-self:end"><button class="btn primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
+      <div class="${ROW} self-end"><button class="btn primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
         ${ed ? '<button class="btn" id="canceledit">Cancel</button>' : ""}</div>
     </div>
-    <details id="ev-paste" style="margin-top:10px"><summary class="small">Paste several races</summary>
+    <details id="ev-paste" class="mt-2.5"><summary class="text-sm">Paste several races</summary>
       <textarea class="snip" id="ev-text" placeholder="2026-11-08, B, crit, Race name&#10;2026-11-15, A, road, Final"></textarea>
-      <div class="row"><input type="text" id="ev-tseries" placeholder="Series (optional)" style="max-width:240px">
+      <div class="${ROW}"><input type="text" id="ev-tseries" placeholder="Series (optional)" class="max-w-60">
         <button class="btn sm primary" id="addevents">Add all</button>
-        <span class="small muted">One per line: date, priority, type, name (priority / type / name optional)</span></div></details>
+        <span class="${NOTE}">One per line: date, priority, type, name (priority / type / name optional)</span></div></details>
   </div>`;
   }
 
@@ -111,30 +116,30 @@ class PlanPage extends Page {
     const lad = Object.entries(S.ladders || {}).sort(([a], [b]) => rank(a) - rank(b)).map(([k, steps]) => {
       const lv = Math.min((S.levels || {})[k] || 0, steps.length - 1), off = polar && !POLAR.includes(k);
       const opts = steps.map((s, i) => `<option value="${i}" title="${esc(s)}"${i === lv ? " selected" : ""}>${i + 1} / ${steps.length}</option>`).join("");
-      return `<div class="ladder${off ? " unused" : ""}"><div>${TYPE_LABEL[k] || k}${off ? '<div class="small muted">not used (polarized)</div>' : ""}</div><div class="bar"><i style="width:${((lv + 1) / steps.length * 100).toFixed(0)}%"></i></div>
-      <select data-level="${esc(k)}" aria-label="${esc(TYPE_LABEL[k] || k)} level">${opts}</select><div class="small muted lv">${esc(steps[lv])}</div></div>`;
+      return `<div class="${LADDER}${off ? " opacity-55" : ""}"><div>${TYPE_LABEL[k] || k}${off ? `<div class="${NOTE}">not used (polarized)</div>` : ""}</div><div class="bar"><i style="width:${((lv + 1) / steps.length * 100).toFixed(0)}%"></i></div>
+      <select data-level="${esc(k)}" aria-label="${esc(TYPE_LABEL[k] || k)} level">${opts}</select><div class="col-span-full ${NOTE}">${esc(steps[lv])}</div></div>`;
     }).join("");
     return `
   <h1>Plan</h1>
   <p class="sub">FTP for targets <b>${fmt(pl.ftp)} W</b> (${esc(pl.ftp_source || "")}) · load (CTL) ${fmt(pl.ctl_now)} → ${fmt(pl.ctl_end)} by the end of this plan${pl.need_test ? " · FTP test due" : ""}</p>
-  <div class="tiles weeks">${weeks}</div>
-  <p class="small muted">The whole plan is on the <a href="#calendar">Calendar</a>.</p>
+  <div class="tiles grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">${weeks}</div>
+  <p class="${NOTE}">The whole plan is on the <a href="#calendar">Calendar</a>.</p>
   ${this.seasonCard()}
-  <div class="grid g2" style="margin-top:12px">
-    <div class="card"><div class="row"><h3>Interval progression</h3><span class="spacer"></span>
+  <div class="mt-3 grid items-start gap-3 md:grid-cols-2 *:mt-0">
+    <div class="card"><div class="${ROW}"><h3>Interval progression</h3><span class="flex-1"></span>
       <div class="seg" id="intensityseg" title="What the hard days are (also in Settings)">
         ${[["model", "Model"], ["polarized", "Polarized"], ["pyramidal", "Pyramidal"]].map(([v, t]) =>
           `<button data-v="${v}"${style === v ? ' class="on"' : ""}>${t}</button>`).join("")}</div></div>
-      <div class="small muted" style="margin-bottom:6px">${STYLE_TEXT[style] || ""}${this.mixText(pl.session_mix)}
+      <div class="mb-1.5 ${NOTE}">${STYLE_TEXT[style] || ""}${this.mixText(pl.session_mix)}
         Each type moves up a step when you complete it; pick a level yourself if it's off. The formats take turns week by week.</div>${lad}</div>
     <div class="card"><h3>Record an FTP test</h3>
-      <div class="small muted">Enter the average power of your 20-minute effort; targets use 95 % of it.</div>
-      <div class="row" style="margin-top:10px"><input type="number" id="p20" min="80" max="600" placeholder="20-min avg W" style="max-width:160px"><button class="btn primary" id="savetest">Save</button></div>
-      <h3 style="margin-top:18px">Calendar</h3>
+      <div class="${NOTE}">Enter the average power of your 20-minute effort; targets use 95 % of it.</div>
+      <div class="${ROW} mt-2.5"><input type="number" id="p20" min="80" max="600" placeholder="20-min avg W" class="max-w-40"><button class="btn primary" id="savetest">Save</button></div>
+      <h3 class="mt-4.5">Calendar</h3>
       <a class="btn sm" href="/files/plan.ics" download>Download plan.ics</a>
     </div>
   </div>
-  <p class="small muted" style="margin-top:16px">Hours per week, rest / key / long-ride days and FTP override are in <a href="#settings/plan">Settings</a>.</p>
+  <p class="mt-4 ${NOTE}">Hours per week, rest / key / long-ride days and FTP override are in <a href="#settings/plan">Settings</a>.</p>
 `;
   }
 

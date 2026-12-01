@@ -142,7 +142,6 @@ code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radiu
 .athitem:hover:not(:disabled) { background:var(--surface2) }
 .athitem:disabled { cursor:default }
 .athitem.on { font-weight:600 }
-.athitem .small { margin-left:auto }
 .athcheck { width:14px; color:var(--accent) }
 .athrow { display:flex; align-items:center; gap:2px }
 .athrow .athitem { flex:1; min-width:0 }
@@ -152,7 +151,6 @@ code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radiu
 .athnote { padding:4px 10px 8px }
 .athadd { border-top:1px solid var(--grid); margin-top:4px; padding:8px 10px 6px }
 .athadd summary { cursor:pointer; color:var(--accent); font-weight:550 }
-.athadd label { display:block; margin-top:8px }
 .athadd .btn { margin-top:10px }
 .tabs { display:flex; gap:4px; min-width:0 }
 .tabs a, .morebtn { display:flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px; border:0; background:none;
@@ -168,10 +166,6 @@ code { font-size:13px; background:var(--surface2); padding:1px 5px; border-radiu
 .betachip:hover { filter:brightness(1.08) }
 .guidelink { font-size:13px; color:var(--ink2); text-decoration:none; white-space:nowrap }
 .guidelink:hover { color:var(--ink); text-decoration:underline }
-/* Help & feedback */
-.helpacts .helprow { display:grid; grid-template-columns:240px 1fr; align-items:center; gap:14px; padding:8px 0; border-bottom:1px solid var(--line) }
-@media (max-width:640px) { .helpacts .helprow { grid-template-columns:1fr; gap:6px } }
-.helplinks { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px }
 .themebtn { color:var(--ink2) }
 .themebtn svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 .themebtn:hover { color:var(--ink) }
@@ -228,23 +222,13 @@ h1 { font-size:24px; margin:4px 0 2px; letter-spacing:-.01em }
 h2 { font-size:17px; margin:28px 0 10px }
 h3 { font-size:15px; margin:0 0 8px }
 .sub { color:var(--ink2); font-size:13.5px; margin:0 0 16px }
-.muted { color:var(--muted) }
-.small { font-size:13px }
-.g2, .g3 { display:grid; gap:12px }   /* the markup also says grid (Tailwind's): "grid g2" */
-.g2 { grid-template-columns:1fr 1fr } .g3 { grid-template-columns:repeat(3,1fr) }
+/* the layout helpers (.row, .spacer, .small, .muted, .g2, .g3) are gone: every page says them with utilities
+   (flex flex-wrap items-center gap-2.5, flex-1, text-sm, text-muted, grid gap-3 md:grid-cols-2 *:mt-0) */
 .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px }
-@media (max-width:760px) { .g2, .g3 { grid-template-columns:1fr } .tiles { grid-template-columns:1fr 1fr } }
+@media (max-width:760px) { .tiles { grid-template-columns:1fr 1fr } }
 .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px }
 .card + .card { margin-top:12px }
-.g2 > .card, .g3 > .card { margin-top:0 }
-.g2 { align-items:start }
-.tiles.weeks { grid-template-columns:repeat(auto-fill,minmax(250px,1fr)) }
 td.n { white-space:nowrap }
-.steps li.rep { flex-direction:column; gap:2px }
-.steps li.rep > ul { margin:0 0 0 18px; padding:0; border-left:2px solid var(--grid); padding-left:10px }
-.steps li.rep > ul li { border-top:0; padding:3px 0 }
-.row { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-.spacer { flex:1 }
 
 /* tiles */
 .tile { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:11px 13px; min-width:0 }
@@ -259,12 +243,7 @@ td.n { white-space:nowrap }
 .status.green { background:var(--good-bg); color:var(--good) }
 .status.amber { background:var(--warn-bg); color:var(--warn) }
 .status.red { background:var(--bad-bg); color:var(--bad) }
-.mornings { margin-top:10px; font-size:13px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; color:var(--ink2) }
-.mdots { display:inline-flex; gap:5px }
-.mdot7 { width:22px; height:10px; border-radius:999px; box-shadow:inset 0 0 0 1px var(--mring); background:var(--line) }
-.mdot7.green { background:var(--good) } .mdot7.amber { background:var(--warn) } .mdot7.red { background:var(--bad) }
 .status.sm { padding:2px 8px; font-size:11.5px; font-weight:600 }
-.signs { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:10px }
 .reasons { margin:10px 0 0; padding-left:18px; color:var(--ink2) } .reasons li { margin:2px 0 }
 
 /* buttons & controls */
@@ -316,30 +295,13 @@ textarea { font:inherit; color:var(--ink); border:1px solid var(--line); border-
 .steps li:first-child { border-top:0 }
 .steps .w { margin-left:auto; font-variant-numeric:tabular-nums; color:var(--ink2); white-space:nowrap }
 .why { color:var(--ink2); font-size:13.5px; margin-top:10px }
-.row.adjust { margin-top:10px; gap:8px }
 .adj { margin-top:10px; padding:8px 10px; border-radius:9px; background:var(--warn-bg); color:var(--ink); font-size:13.5px }
 .chip { display:inline-block; font-size:11.5px; font-weight:650; padding:2px 8px; border-radius:999px; background:var(--surface2); color:var(--ink2) }
 .chip.done { background:var(--good-bg); color:var(--good) }
 .chip.missed, .chip.skipped { background:var(--bad-bg); color:var(--bad) }
 .chip.today { background:var(--accent); color:var(--accent-ink) }
 
-/* day list */
-.daylist { display:flex; flex-direction:column; gap:8px }
-.day { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden }
-.day > summary { list-style:none; display:grid; grid-template-columns:52px 1fr auto; gap:10px; align-items:center; padding:11px 13px; cursor:pointer }
-.day > summary::-webkit-details-marker { display:none }
-.day .dd { text-align:center; line-height:1.1 }
-.day .dd b { display:block; font-size:18px } .day .dd span { font-size:11.5px; color:var(--ink2); text-transform:uppercase }
-.day .tt { min-width:0 } .day .tt div:first-child { font-weight:600 }
-.day .mini { width:110px; height:28px }
-.day .body { padding:0 13px 13px }
-.day.rest > summary { opacity:.7 }
-.day.istoday { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset }
-@media (max-width:760px) { .day .mini { width:70px } }
-
-/* ladders */
-.ladder { display:grid; grid-template-columns:96px 1fr 84px; gap:4px 10px; align-items:center; padding:6px 0 }
-.ladder .lv { grid-column:1 / -1 }
+/* a bar: a level, a share */
 .bar { height:8px; background:var(--surface2); border-radius:999px; overflow:hidden }
 .bar i { display:block; height:100%; background:var(--accent); border-radius:999px }
 .bar.sm { height:6px }
@@ -363,7 +325,6 @@ td.n, th.n { text-align:right; font-variant-numeric:tabular-nums }
 .legend i.dot { width:9px; height:9px; border-radius:50% }
 .legend i.band { height:9px; opacity:.35 }
 .legend i.dash { height:0; border-top:2px dashed; background:none !important; border-radius:0 }
-.chart-note { font-size:12.5px; color:var(--muted); margin-top:4px }
 
 .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
   background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:14px; transition:.2s; max-width:90vw; z-index:20 }
@@ -371,7 +332,6 @@ td.n, th.n { text-align:right; font-variant-numeric:tabular-nums }
 @media (max-width:760px) { .toast { bottom:calc(var(--nav-h) + 20px) } }
 .log { font:12px/1.4 ui-monospace,Consolas,monospace; background:var(--surface2); border-radius:8px; padding:8px 10px; max-height:160px; overflow:auto; white-space:pre-wrap; margin-top:10px }
 textarea.snip { width:100%; height:90px; font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-radius:8px; background:var(--surface2); padding:8px }
-.ol { margin:6px 0 0; padding-left:20px } .ol li { margin:4px 0 }
 .chart { position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
 .chart svg { display:block; overflow:visible }
 /* chart tooltips: half-transparent background so the plot shows through; text stays solid */
@@ -379,61 +339,31 @@ textarea.snip { width:100%; height:90px; font:12px ui-monospace,Consolas,monospa
 .tip { position:absolute; pointer-events:none; background:color-mix(in srgb, var(--surface) 50%, transparent);
   border:1px solid var(--line); border-radius:9px; padding:6px 9px; font-size:12.5px; white-space:nowrap; z-index:2 }
 .tip .th, .etip .th { color:var(--ink2); font-size:11.5px; margin-bottom:2px }
-.ladder.unused { opacity:.55 }
-.proftip { position:fixed; z-index:50; background:var(--surface); box-shadow:0 4px 16px rgba(0,0,0,.15) }   /* solid; above modals (40) */
-.proftip .muted { margin-left:6px }
-.profile rect, .mini rect, .calprof rect { cursor:default }
-.profile rect:hover, .mini rect:hover, .calprof rect:hover { filter:brightness(1.15) }
+.profile rect, .calprof rect { cursor:default }
+.profile rect:hover, .calprof rect:hover { filter:brightness(1.15) }
 .tip i, .etip i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px }
 .tip b, .etip b { font-variant-numeric:tabular-nums; margin-left:4px }
 
 .chart.xs { height:150px }
 tr.click { cursor:pointer }
-tr.pick { cursor:pointer }
-tr.pick:hover td { background:var(--surface2) }
 /* charts on the left, the selection's numbers on the right (SelectionPanel; below on narrow screens): ride, fitness */
 .selgrid { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:16px; align-items:start }
-.ridegrid .chart.sm { height:175px }
-.ridegrid .chart.xs { height:110px }
-@media (min-width:1001px) { .selgrid.ridegrid { grid-template-columns:minmax(0,1fr) 340px } }
-.map.side { height:280px; margin-bottom:12px }
-/* power / HR with the time at each value on the right (sideHist), on the chart's own y axis */
-.withhist { display:grid; grid-template-columns:minmax(0,1fr) 90px; gap:6px }
-.sidehist { position:relative; border-left:1px solid var(--grid) }
-.sidehist .histtip { right:calc(100% + 6px); left:auto }
-.sidehist svg { display:block; overflow:visible }
 .selpanel { position:sticky; top:72px; border-left:1px solid var(--line); padding-left:14px; min-height:60px }
 @media (max-width:1000px) { .selgrid { grid-template-columns:1fr } .selpanel { position:static; border-left:0; padding-left:0 } }
 .selpanel .tiles { grid-template-columns:1fr 1fr; gap:6px; margin-top:10px }
 .selpanel .tile { padding:7px 9px } .selpanel .tile .v { font-size:17px }
 tr.click:hover td { background:var(--surface2) }
 tr.click a { color:var(--ink); text-decoration:none; font-weight:550 }
-.map { width:100%; height:320px; background:var(--surface2); border-radius:10px }
-.map svg { display:block }
 .zbars { display:flex; flex-direction:column; gap:7px; font-size:13px }
 .zrow { display:grid; grid-template-columns:104px 1fr 56px 38px; gap:8px; align-items:center }
 .zbars.notes .zrow { grid-template-columns:104px minmax(0,1fr) 56px minmax(0,13em) }
 @media (max-width:600px) { .zbars.notes .zrow { grid-template-columns:90px minmax(0,1fr) 48px } .zbars.notes .zrow > :last-child { display:none } }
 .zb { height:12px; background:var(--surface2); border-radius:4px; overflow:hidden }
 .zb i { display:block; height:100%; border-radius:4px }
-#rbody td:first-child, .tw td:first-child { white-space:nowrap }
+.tw td:first-child { white-space:nowrap }
 
-.mtab th.dcol, .mtab td.dcol { text-align:center; padding:6px 2px; width:24px }
-.mdot { display:inline-block; width:12px; height:12px; border-radius:50%; background:var(--good-bg); border:1.5px solid var(--good); vertical-align:middle }
-.mdot.fired { background:var(--bad); border-color:var(--bad) }
-.mdot.nodata { background:none; border:1.5px dashed var(--line) }
-details:not(.day) > summary { cursor:pointer; color:var(--accent) }
-@media (max-width:760px) { .mtab .old { display:none } }
-
-.cchip { display:inline-flex; align-items:center; gap:6px; font-weight:600 }
-.cchip i { width:10px; height:10px; border-radius:3px; display:inline-block }
-.dip > summary { grid-template-columns:52px 1fr auto }
-.dipslist { margin-top:12px }
-.dipslist > summary { cursor:pointer }
-.dip .dd span:last-child { font-size:10.5px }
-select[data-dip] { max-width:260px }
+details > summary { cursor:pointer; color:var(--accent) }
 .seg.small button { min-height:34px; padding:5px 10px; font-size:13px }
-#dipfilt { flex-wrap:wrap }
 
 /* a hint: the bulb by a title, its text in a tooltip (widgets.js hint) */
 .hint { display:inline-block; cursor:help; font-size:14px; margin-left:6px; vertical-align:middle; font-weight:400; border-radius:4px }
@@ -442,9 +372,6 @@ select[data-dip] { max-width:260px }
   border:1px solid var(--line); border-radius:9px; padding:8px 10px; box-shadow:0 4px 18px rgba(0,0,0,.18) }
 #hintTip p { margin:0 0 4px } #hintTip p:last-child { margin-bottom:0 } #hintTip p.head { font-weight:600; margin-top:6px }
 #hintTip ul { margin:2px 0 6px; padding-left:16px } #hintTip ul:last-child { margin-bottom:0 } #hintTip li { margin:1px 0 }
-/* the Sources page's cards (pages/sources.js); a setting's days of the week (pages/settings.js) */
-.card.sources { margin-bottom:10px } .card.sources h3 { margin:0 0 2px } .card.sources ul { margin:6px 0 0; padding-left:20px; font-size:13px } .card.sources li { margin:3px 0 }
-.avail { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; margin-top:4px }
 
 /* Calendar (calendar/*.js): Tailwind utilities in its markup, and CSS for the parts below, whose looks follow states
    set from JS (dragging, pasting, the hovered or focused day, a session's lock) and the workout type's colour (--c):
@@ -516,7 +443,8 @@ select[data-dip] { max-width:260px }
 .modal { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:16px;
   background:color-mix(in srgb, var(--ink) 35%, transparent) }
 .modal-box.wide { width:min(1000px, 100%) }
-.b-palette { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 }
+/* the workout builder (builder.js): utilities in its markup; CSS for the timeline, its bars and handles (placed from
+   JS), and the palette's chips (also the Calendar's season chips) */
 .b-chip { padding:4px 10px; border-radius:999px; border:1px solid var(--line); border-left:6px solid var(--c);
   background:var(--surface); cursor:grab; user-select:none; font-size:13px; touch-action:none }
 .b-ghost { position:fixed; z-index:100; pointer-events:none; opacity:.85 }
@@ -533,11 +461,6 @@ select[data-dip] { max-width:260px }
 .b-rep.sel { border-color:var(--accent); color:var(--accent); font-weight:600 }
 .b-ftp { position:absolute; left:0; right:0; border-top:1px dashed var(--muted); pointer-events:none }
 .b-ftp span { position:absolute; right:4px; top:-15px; font-size:10px; color:var(--muted) }
-.b-sum { margin-top:8px }
-.b-fields { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin-top:10px }
-.b-fields input[type=number] { width:70px }
-.b-text { width:100%; min-height:230px; font-family:ui-monospace, Consolas, monospace; font-size:13px; margin-top:10px }
-.b-errs { color:var(--bad); margin:6px 0; padding-left:18px }
 .modal-box { position:relative; width:min(560px, 100%); max-height:calc(100vh - 32px); overflow-y:auto;
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px 18px 16px;
   box-shadow:0 12px 40px rgba(0,0,0,.25) }
@@ -581,17 +504,7 @@ dialog.ask[open] { animation:ask-in .14s ease-out }
   .ws { padding:4px; font-size:10px } .ws b { font-size:13px } .ws span:not(:first-of-type):not(.hrlim):not(.pushwk):not(.ramp-fast):not(.ramp-slow) { display:none }
 }
 
-.card.upd { margin-bottom:14px }
-.card.upd.stale { border-color:var(--warn); box-shadow:0 0 0 1px var(--warn) inset }
-.steps3 { display:grid; grid-template-columns:auto 1.6fr auto; gap:10px 16px; align-items:center; margin-top:8px }
-.steps3 > div { display:flex; align-items:center; gap:8px }
-.steps3 .num { width:22px; height:22px; border-radius:50%; background:var(--surface2); display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex:none }
-@media (max-width:760px) { .steps3 { grid-template-columns:1fr } }
-.ph-dates { white-space:nowrap } .ph-dates input { width:auto; min-height:34px; padding:3px 8px; font-size:13px }
-.ivsets { list-style:none; padding:0; margin:0 0 8px; display:flex; flex-direction:column; gap:4px; font-variant-numeric:tabular-nums }
 .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:baseline }
-.chk.smooth input { width:110px; height:auto; accent-color:var(--s1) } .chk.smooth span { min-width:56px }
-.chk { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer } .chk input { width:16px; height:16px; margin:0 }
 .btn[hidden] { display:none }
 .cal.pasting .cd.fut, .cal.pasting .cd.today { cursor:copy }
 .cal.pasting .cd.fut:hover, .cal.pasting .cd.today:hover { box-shadow:inset 0 0 0 2px var(--accent) }
@@ -615,7 +528,6 @@ body.dropping::after { content:"Drop your Garmin or Strava export (.zip) to impo
 .popmenu { position:fixed; z-index:40; min-width:220px; padding:10px; border-radius:12px; background:var(--surface);
   border:1px solid var(--line); box-shadow:0 8px 28px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:3px }
 .popmenu .th { font-weight:650 }
-.popmenu .small { margin-bottom:6px }
 .popmenu button { display:flex; align-items:center; gap:8px; text-align:left; padding:6px 8px; border:0; border-radius:8px;
   background:transparent; cursor:pointer; color:var(--ink) }
 .popmenu button:hover { background:var(--surface2) }
@@ -623,12 +535,6 @@ body.dropping::after { content:"Drop your Garmin or Strava export (.zip) to impo
 .popmenu button i { width:10px; height:10px; border-radius:3px; flex:none }
 details.fold { margin-top:14px } details.fold > summary { font-weight:600; font-size:15px; padding:4px 0 }
 details.fold[open] > summary { margin-bottom:8px }
-.rbar { position:relative; height:10px; background:var(--surface2); border-radius:999px }
-.rbar i { position:absolute; top:0; height:100%; border-radius:999px; opacity:.55 }
-.rbar b { position:absolute; top:-2px; width:2px; height:14px; margin-left:-1px; background:var(--ink) }
-.pos { color:var(--good) } .neg { color:var(--bad) }
-.tip .tipnote, .etip .tipnote { white-space:normal; max-width:320px; margin-top:2px }
-.tip .tipnote b, .etip .tipnote b { margin-left:0 }
 /* the Calendar's season band on the TSS chart (calendar/season.js) */
 #seasonBand .sb { cursor:grab }
 #seasonBand .sb-rec { cursor:grab }
@@ -691,99 +597,21 @@ details.fold[open] > summary { margin-bottom:8px }
 
 /* Today (pages/today.js): Tailwind utilities in its markup, no CSS of its own */
 
-/* Sync (pages/sync.js) */
-.card.flush { padding:0 }
-.tablewrap { overflow-x:auto; margin:12px 0 }
-.synctable { width:100%; min-width:680px; border-collapse:collapse; font-size:13.5px }
-.synctable th, .synctable td { text-align:left; vertical-align:top; padding:10px 14px; border-top:1px solid var(--grid) }
-.synctable thead th { border-top:0; font-size:12px; font-weight:650; letter-spacing:.05em; text-transform:uppercase; color:var(--muted) }
-.synctable td.num { font-variant-numeric:tabular-nums; white-space:nowrap }
-.stline { display:inline-flex; align-items:baseline; gap:7px }
-.stline .led { transform:translateY(-1px) }
+/* Sync (pages/sync.js), Settings (pages/settings.js, diagnostics.js), Help (pages/help.js) and Sources
+   (pages/sources.js): Tailwind utilities in their markup, no CSS of their own */
 
-/* Settings: groups of collapsible sections; a closed one keeps its title and a one-line status */
-.sethead { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap }
-.sethead .sub { flex:1; min-width:240px }
-h2.setgroup { font-size:13px; font-weight:650; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:28px 0 8px }
-details.setsec { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius) }
-details.setsec + details.setsec { margin-top:8px }
-details.setsec > summary { list-style:none; display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; min-height:52px;
-  padding:12px 44px 12px 16px; position:relative; cursor:pointer; color:var(--ink); border-radius:var(--radius) }
-details.setsec > summary::-webkit-details-marker { display:none }
-details.setsec > summary::after { content:""; position:absolute; right:18px; top:50%; width:8px; height:8px; margin-top:-6px;
-  border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg); transition:transform .15s }
-details.setsec[open] > summary::after { transform:rotate(-135deg); margin-top:-2px }
-details.setsec > summary:hover { background:color-mix(in srgb, var(--surface2) 60%, transparent) }
-details.setsec[open] > summary { border-bottom:1px solid var(--grid); border-radius:var(--radius) var(--radius) 0 0 }
-.settitle { font-weight:650; font-size:16px; display:flex; align-items:center; gap:6px }
-.setstat { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-.setdirty { color:var(--warn); background:var(--warn-bg); border-radius:999px; padding:1px 8px; font-weight:600 }
-.setdirty[hidden] { display:none }
-.setbody > .card { border:0; background:none; border-radius:0 }
-.maint { display:grid; grid-template-columns:max-content 1fr; gap:10px 16px; align-items:center }
-.maint p { margin:0 }
-.maint .btn { width:100% }
-@media (max-width:640px) { .maint { grid-template-columns:1fr; gap:4px } .maint p { margin-bottom:10px } }
-
-
-
-
-
-/* Model page: one model, two fits at the top - the best fit beside the ranges (stacked on a phone: .g2), each a column
-   of facts; the ranges' verdict and Run button in the second, the backtest under both */
-.mdfits { margin-bottom:6px }
-.mdfits > .row { margin-bottom:10px }
-.mdfits .g2 { gap:18px 28px }
-.mdfit { min-width:0; display:flex; flex-direction:column; gap:8px }
-.mdfit h3 { margin:0 }
-.mdfit h4 { margin:0; font-size:13px; font-weight:650; color:var(--ink2) }
-.mdsub2 { font-weight:400; font-size:13px; color:var(--muted) }
-.mdsum { margin:0; font-size:14px }
-.mdfit .small.muted { margin:0 }
-/* the card's Details: a quiet toggle under both columns, the facts in the same two columns when open */
-.mdmore { margin-top:12px; border-top:1px solid var(--line); padding-top:8px }
-.mdmore > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--ink2); padding:4px 0; width:max-content }
-.mdmore[open] > summary { margin-bottom:10px }
-.mdfit .facts { margin:0; padding:0; list-style:none; font-size:13px; color:var(--ink2) }
-.mdfit .facts li { padding:2px 0 }
-.mdfit .facts b { color:var(--ink) }
-.mdused { padding-top:8px; border-top:1px solid var(--line) }
-.mdreset { margin:auto 0 0 }
-.mdbt { margin:14px 0 0; padding-top:10px; border-top:1px solid var(--line) }
-@media (min-width:761px) { .mdfit + .mdfit { border-left:1px solid var(--line); padding-left:28px } }
-@media (max-width:760px) { .mdfit + .mdfit { border-top:1px solid var(--line); padding-top:16px } }
-.mdv-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px }
-.mdv-say { color:var(--ink2); font-size:14px; margin:0; min-width:0 }
-.mdpgroup th { text-align:left; padding-top:12px; color:var(--ink2); font-weight:650 }
-.status.gray { background:var(--surface2); color:var(--ink2) }
-/* Model page: its two groups of sections, the riding table's heading, the legend's shaped marks */
-.mdgroup { margin:34px 0 -6px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; font-weight:650;
-  letter-spacing:.06em; text-transform:uppercase; color:var(--ink2) }
-.mdsub { font-size:15px; margin:22px 0 8px }
-.legend .sym { font-size:11px; line-height:1; margin-right:5px }
-/* a table that becomes one card per row on a phone: each cell with its column's name (data-label) */
+/* Model page (pages/model.js): Tailwind utilities in its markup, and CSS for its tables that become one card per row
+   on a phone (.stacktable: the header hidden, each cell under its column's name, data-label; .kv: short values, each
+   beside its column's name), which every cell of those tables would otherwise repeat as utilities */
 @media (max-width:640px) {
   table.stacktable thead { display:none }
   table.stacktable, table.stacktable tbody, table.stacktable tr, table.stacktable td { display:block; width:100% }
   table.stacktable tr { padding:8px 0; border-bottom:1px solid var(--line) }
   table.stacktable td { border:0; padding:3px 0; text-align:left }
   table.stacktable td[data-label]::before { content:attr(data-label); display:block; font-size:11.5px; color:var(--ink2); margin-bottom:1px }
-  table.stacktable td[style*="min-width"] { min-width:0 !important }
-}
-@media (max-width:760px) { .seg button { min-height:44px } }
-@media (max-width:640px) {   /* .kv: short values, each beside its column's name */
   table.stacktable.kv td[data-label] { display:flex; justify-content:space-between; gap:12px }
   table.stacktable.kv td[data-label]::before { display:inline; margin:0 }
 }
-
-/* Settings > Diagnostics (js/diagnostics.js) */
-.diaggrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px 28px }
-.diaggrid h3 { margin:0 0 4px }
-.diaggrid > .wide { grid-column:1 / -1 }
-.diaggrid > .wide td:first-child { width:30% }
-.diaggrid td { padding:5px 6px }
-.diaggrid td:first-child { white-space:normal; color:var(--ink2); width:45% }
-.diagpath { font:12px ui-monospace,Consolas,monospace; overflow-wrap:anywhere }
-.log.tall { max-height:420px; overflow-wrap:anywhere }
+@media (max-width:760px) { .seg button { min-height:44px } }
 
 }   /* @layer utilities.app */

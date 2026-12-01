@@ -20,6 +20,18 @@ const STAMINA_TIP = "What you had left as the ride went:\n"
   + "• An estimate from published models (Sources), not a measurement";
 const izoneOf = (IV, w) => IV.zones[Math.max(0, IV.zone_floors.findLastIndex((f) => f <= w))];
 
+// The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
+const PAIR = "mt-3 grid items-start gap-3 md:grid-cols-2 *:mt-0";   // two cards side by side, stacked on a phone
+const NOTE = "mt-1.5 mb-0 text-sm text-muted";                      // a small note under a card's tiles or table
+const CHECK = "inline-flex cursor-pointer items-center gap-1.5 text-sm";   // a label around its input
+// the ride's charts, stacked on one time axis (175 / 110 px), each with the time at each value on its right
+const CHART = "chart h-43.75";
+const CHART_XS = "chart h-27.5";
+const WITH_HIST = "grid grid-cols-[minmax(0,1fr)_90px] gap-1.5";
+const SIDE_HIST = "relative border-l border-grid";
+const MAP = "w-full rounded-field bg-surface2";                     // the route (ride_map.js draws it)
+
 class RidePage extends Page {
   RIDE = null;
   rideSmooth = 0;                        // power smoothing window (s), 0 = raw
@@ -246,10 +258,10 @@ class RidePage extends Page {
 
   // why this ride's power is set aside (metrics.power_check), and the way back
   powerNote(a) {
-    if (a.power_ignored === "marked") return `<div class="card small row">You marked this ride's power as wrong: it counts as a ride without power (load from heart rate, no best powers).
-      <span class="spacer"></span><button class="btn sm" data-rpower="">Use its power again</button></div>`;
-    if (a.power_ignored === "heart rate") return `<div class="card small row">Its best powers are set aside: minutes far above your usual while heart rate stayed under threshold – most likely a power meter glitch. Its time and load still count.
-      <span class="spacer"></span><button class="btn sm" data-rpower="keep">They're real – keep them</button><button class="btn sm" data-rpower="bad">All its power is wrong</button></div>`;
+    if (a.power_ignored === "marked") return `<div class="card ${ROW} text-sm">You marked this ride's power as wrong: it counts as a ride without power (load from heart rate, no best powers).
+      <span class="flex-1"></span><button class="btn sm" data-rpower="">Use its power again</button></div>`;
+    if (a.power_ignored === "heart rate") return `<div class="card ${ROW} text-sm">Its best powers are set aside: minutes far above your usual while heart rate stayed under threshold – most likely a power meter glitch. Its time and load still count.
+      <span class="flex-1"></span><button class="btn sm" data-rpower="keep">They're real – keep them</button><button class="btn sm" data-rpower="bad">All its power is wrong</button></div>`;
     return "";
   }
 
@@ -281,28 +293,28 @@ class RidePage extends Page {
     const a = this.RIDE, st = a.streams;
     const zoneBars = (secs, names, colors) => {
       const tot = secs.reduce((p, v) => p + (v || 0), 0);
-      if (!tot) return '<div class="muted small">No data</div>';
-      return `<div class="zbars">${secs.map((v, i) => `<div class="zrow"><span>${names[i]}</span><div class="zb"><i style="width:${(v / tot * 100).toFixed(1)}%;background:var(${colors ? colors[i] : `--z${i + 1}`})"></i></div><span class="n">${mmss(v || 0)}</span><span class="n muted">${Math.round((v || 0) / tot * 100)}%</span></div>`).join("")}</div>`;
+      if (!tot) return '<div class="text-sm text-muted">No data</div>';
+      return `<div class="zbars">${secs.map((v, i) => `<div class="zrow"><span>${names[i]}</span><div class="zb"><i style="width:${(v / tot * 100).toFixed(1)}%;background:var(${colors ? colors[i] : `--z${i + 1}`})"></i></div><span class="n">${mmss(v || 0)}</span><span class="n text-muted">${Math.round((v || 0) / tot * 100)}%</span></div>`).join("")}</div>`;
     };
     const IV = a.intervals || {intervals: [], sets: []}, ZN = Object.fromEntries(Object.entries(IZONE).map(([k, v]) => [k, v[0]]));
     const zc = (z) => `var(${IZONE[z]?.[1] || "--muted"})`;
     const zoneRange = (i) => `${IV.zone_floors[i]}${i + 1 < IV.zone_floors.length ? `–${IV.zone_floors[i + 1]}` : "+"} W`;
     const setLines = IV.sets.map((x) => `<li><span class="sw" style="background:${zc(x.zone)}"></span><b>${x.count > 1 ? `${x.count} × ` : ""}${mmss(x.seconds)}</b> @ ${x.watts_hi - x.watts_lo < 6 ? x.watts_lo : `${x.watts_lo}–${x.watts_hi}`} W
-    <span class="muted">${ZN[x.zone] || x.zone}${x.rest ? ` · ${mmss(x.rest)} between at ${x.rest_watts} W (${(ZN[x.rest_zone] || "").toLowerCase()})` : ""}</span></li>`).join("");
-    const eff = IV.intervals.map((e, i) => `<tr class="pick" data-a="${this.rideT(e.start) / 60}" data-b="${this.rideT(e.end) / 60}" title="Select this interval"><td class="n">${i + 1}</td><td class="n">${mmss(this.rideT(e.start))}</td><td class="n">${mmss(e.seconds)}</td><td class="n"><b>${fmt(e.watts)}</b> W</td><td class="n">${fmt(e.pct_cp)} %</td><td><span class="sw" style="background:${zc(e.zone)}"></span>${ZN[e.zone] || e.zone}</td><td class="small muted">${e.steps.map(([t, w]) => `${mmss(t)} @ ${w}`).join(" · ")}</td>${IV.w_prime ? `<td class="n">${e.w_prime_used > 0 ? fmt(e.w_prime_used) + " %" : "–"}</td>` : ""}<td class="n">${fmt(e.avg_hr)}</td><td class="n">${fmt(e.max_hr)}</td><td class="n">${e.hrr_60 != null ? `−${fmt(e.hrr_60)} <span class="small muted">at ${fmt(e.rec_watts)} W</span>` : "–"}</td><td class="n">${e.hrr_share != null ? `${fmt(e.hrr_share * 100)} %` : "–"}</td></tr>`).join("");
+    <span class="text-muted">${ZN[x.zone] || x.zone}${x.rest ? ` · ${mmss(x.rest)} between at ${x.rest_watts} W (${(ZN[x.rest_zone] || "").toLowerCase()})` : ""}</span></li>`).join("");
+    const eff = IV.intervals.map((e, i) => `<tr class="pick cursor-pointer hover:*:bg-surface2" data-a="${this.rideT(e.start) / 60}" data-b="${this.rideT(e.end) / 60}" title="Select this interval"><td class="n">${i + 1}</td><td class="n">${mmss(this.rideT(e.start))}</td><td class="n">${mmss(e.seconds)}</td><td class="n"><b>${fmt(e.watts)}</b> W</td><td class="n">${fmt(e.pct_cp)} %</td><td><span class="sw" style="background:${zc(e.zone)}"></span>${ZN[e.zone] || e.zone}</td><td class="text-sm text-muted">${e.steps.map(([t, w]) => `${mmss(t)} @ ${w}`).join(" · ")}</td>${IV.w_prime ? `<td class="n">${e.w_prime_used > 0 ? fmt(e.w_prime_used) + " %" : "–"}</td>` : ""}<td class="n">${fmt(e.avg_hr)}</td><td class="n">${fmt(e.max_hr)}</td><td class="n">${e.hrr_60 != null ? `−${fmt(e.hrr_60)} <span class="text-sm text-muted">at ${fmt(e.rec_watts)} W</span>` : "–"}</td><td class="n">${e.hrr_share != null ? `${fmt(e.hrr_share * 100)} %` : "–"}</td></tr>`).join("");
     const kmh = a.distance_m && a.moving_s ? a.distance_m / a.moving_s * 3.6 : null;
-    const notes = [a.description, a.private_note].filter((x) => x).map((x) => `<p style="margin:6px 0 0">${esc(x)}</p>`).join("");
+    const notes = [a.description, a.private_note].filter((x) => x).map((x) => `<p class="mt-1.5 mb-0">${esc(x)}</p>`).join("");
     return `
-  <div class="row"><a href="#rides">← Rides</a><span class="spacer"></span>
+  <div class="${ROW}"><a href="#rides">← Rides</a><span class="flex-1"></span>
     ${a.prev ? `<a class="btn sm" href="#ride/${encodeURIComponent(a.prev)}">← Older</a>` : ""}${a.next ? `<a class="btn sm" href="#ride/${encodeURIComponent(a.next)}">Newer →</a>` : ""}
     ${this.stravaMissing(a) ? `<button class="btn sm" id="rstrava" title="Opens Strava's upload page and a folder with this ride's file (drag it onto the page) and a picture of the workout (add it to the activity as a photo); its title goes on the clipboard">Send to Strava</button>` : ""}
     ${a.sport === "ride" && !a.power_ignored && a.avg_power ? `<button class="btn sm" data-rpower="bad" title="A broken power meter: this ride counts as one without power (load from heart rate; no best powers, no FTP from it)">Power is wrong</button>` : ""}
     <button class="btn sm danger" id="rdel">Delete</button></div>
-  <h1 style="margin-top:12px">${esc(a.name || "Ride")}</h1>
+  <h1 class="mt-3">${esc(a.name || "Ride")}</h1>
   <p class="sub">${this.rideLine(a)}</p>
-  ${notes ? `<div class="card small">${notes}</div>` : ""}
+  ${notes ? `<div class="card text-sm">${notes}</div>` : ""}
   ${this.powerNote(a)}
-  <div class="tiles" style="margin-top:12px">
+  <div class="tiles mt-3">
     ${tile("Time", mmss(a.duration_s || 0), "", a.moving_s && a.moving_s < a.duration_s - 60 ? `moving ${mmss(a.moving_s)}` : "")}
     ${a.distance_m ? tile("Distance", fmt(a.distance_m / 1000, 1), "km", kmh ? `${fmt(kmh, 1)} km/h` : "") : ""}
     ${a.elev_gain ? tile("Climbing", fmt(a.elev_gain), "m", "") : ""}
@@ -316,39 +328,39 @@ class RidePage extends Page {
   ${st ? `
   <h2>Power and heart rate</h2>
   <div class="card">
-    <div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>Power</span><span><i style="background:var(--muted)"></i>FTP</span>${a.plan ? `<span title="The planned targets in their zone colours, lined up with the reps the ride was scored on"><i style="background:${this.ridePlanColor(a)};opacity:.4"></i>Planned: <a href="#calendar">${esc(a.plan.title)}</a></span>${a.plan.steps.some((s) => s[4] === 2) ? `<span><i style="background:${this.ridePlanColor(a)};opacity:.15"></i>Missed rep (fainter)</span>` : ""}` : ""}</div><span class="spacer"></span>
-      <label class="chk smooth" title="Average the power over a moving window">Smoothing <input type="range" id="smooth" min="0" max="120" step="5" value="${this.rideSmooth}"> <span id="smoothv">${this.smoothLabel(this.rideSmooth)}</span></label>
+    <div class="${ROW}"><div class="legend"><span><i style="background:var(--s1)"></i>Power</span><span><i style="background:var(--muted)"></i>FTP</span>${a.plan ? `<span title="The planned targets in their zone colours, lined up with the reps the ride was scored on"><i class="opacity-40" style="background:${this.ridePlanColor(a)}"></i>Planned: <a href="#calendar">${esc(a.plan.title)}</a></span>${a.plan.steps.some((s) => s[4] === 2) ? `<span><i class="opacity-15" style="background:${this.ridePlanColor(a)}"></i>Missed rep (fainter)</span>` : ""}` : ""}</div><span class="flex-1"></span>
+      <label class="${CHECK}" title="Average the power over a moving window">Smoothing <input type="range" id="smooth" min="0" max="120" step="5" class="m-0 h-auto w-27.5 accent-(--s1)" value="${this.rideSmooth}"> <span id="smoothv" class="min-w-14">${this.smoothLabel(this.rideSmooth)}</span></label>
       <div class="seg" id="rzoom"><button data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button data-z="left" title="Earlier" aria-label="Earlier">◀</button><button data-z="right" title="Later" aria-label="Later">▶</button><button data-z="fit">Whole ride</button></div>
-      ${(a.intervals?.intervals || []).length ? `<label class="chk"><input type="checkbox" id="rivshow" ${this.rideIv.value ? "checked" : ""}> Highlight intervals</label>` : ""}</div>
-    <div class="small muted" style="margin:4px 0 2px"><span id="rview">Whole ride</span> · drag across a chart to select a stretch, drag its edges to adjust · Ctrl + wheel or pinch to zoom, Shift + drag to move along</div>
-    <div class="selgrid ridegrid"><div>
-    <div class="withhist"><div id="rpow" class="chart sm"></div><div id="rpowH" class="sidehist"></div></div>
-    <div class="legend stack"><span><i style="background:var(--s2)"></i>Heart rate</span>${a.lthr ? '<span><i style="background:var(--muted)"></i>Threshold HR</span>' : ""}<span class="spacer"></span><span class="small muted">right: time at each value, in the stretch shown</span></div>
-    <div class="withhist"><div id="rhr2" class="chart sm"></div><div id="rhr2H" class="sidehist"></div></div>
+      ${(a.intervals?.intervals || []).length ? `<label class="${CHECK}"><input type="checkbox" id="rivshow" class="m-0 size-4" ${this.rideIv.value ? "checked" : ""}> Highlight intervals</label>` : ""}</div>
+    <div class="mt-1 mb-0.5 text-sm text-muted"><span id="rview">Whole ride</span> · drag across a chart to select a stretch, drag its edges to adjust · Ctrl + wheel or pinch to zoom, Shift + drag to move along</div>
+    <div class="selgrid lg:grid-cols-[minmax(0,1fr)_340px]"><div>
+    <div class="${WITH_HIST}"><div id="rpow" class="${CHART}"></div><div id="rpowH" class="${SIDE_HIST}"></div></div>
+    <div class="legend stack"><span><i style="background:var(--s2)"></i>Heart rate</span>${a.lthr ? '<span><i style="background:var(--muted)"></i>Threshold HR</span>' : ""}<span class="flex-1"></span><span class="text-sm text-muted">right: time at each value, in the stretch shown</span></div>
+    <div class="${WITH_HIST}"><div id="rhr2" class="${CHART}"></div><div id="rhr2H" class="${SIDE_HIST}"></div></div>
     ${st.stamina ? `<div class="legend stack">
       <span><i style="background:var(--s3)"></i>Stamina${hint(STAMINA_TIP)}</span>
       <span><i class="dash" style="border-color:var(--muted)"></i>Potential</span></div>
-    <div class="withhist"><div id="rsta" class="chart xs"></div><div id="rstaH" class="sidehist"></div></div>` : ""}
-    ${(st.altitude || []).some((v) => v != null) && !a.indoor ? `<div class="legend stack"><span><i style="background:var(--s3)"></i>Elevation</span></div><div id="ralt" class="chart xs"></div>` : ""}
-    ${(st.cadence || []).some((v) => v) ? `<div class="legend stack"><span><i style="background:var(--s7)"></i>Cadence</span></div><div class="withhist"><div id="rcad" class="chart xs"></div><div id="rcadH" class="sidehist"></div></div>` : ""}
-    ${a.alpha ? `<div class="legend stack"><span><i style="background:var(--s4)"></i>Alpha1</span><span><i class="dash" style="border-color:var(--muted)"></i>0.75 aerobic threshold · 0.5 second threshold</span></div><div class="withhist"><div id="ra1" class="chart xs"></div><div id="ra1H" class="sidehist"></div></div>` : ""}
-    </div><aside class="selpanel">${this.hasMap(a) ? `<div id="rmap" class="map side"></div>` : ""}<div id="rsel"></div></aside></div>
-  </div>` : `<div class="card muted" style="margin-top:12px">No second-by-second data for this activity yet. If it was just imported, press <b>Rebuild everything</b> on the Today page (or run <code>goodpush run</code>) so the ride file gets read.</div>`}
+    <div class="${WITH_HIST}"><div id="rsta" class="${CHART_XS}"></div><div id="rstaH" class="${SIDE_HIST}"></div></div>` : ""}
+    ${(st.altitude || []).some((v) => v != null) && !a.indoor ? `<div class="legend stack"><span><i style="background:var(--s3)"></i>Elevation</span></div><div id="ralt" class="${CHART_XS}"></div>` : ""}
+    ${(st.cadence || []).some((v) => v) ? `<div class="legend stack"><span><i style="background:var(--s7)"></i>Cadence</span></div><div class="${WITH_HIST}"><div id="rcad" class="${CHART_XS}"></div><div id="rcadH" class="${SIDE_HIST}"></div></div>` : ""}
+    ${a.alpha ? `<div class="legend stack"><span><i style="background:var(--s4)"></i>Alpha1</span><span><i class="dash" style="border-color:var(--muted)"></i>0.75 aerobic threshold · 0.5 second threshold</span></div><div class="${WITH_HIST}"><div id="ra1" class="${CHART_XS}"></div><div id="ra1H" class="${SIDE_HIST}"></div></div>` : ""}
+    </div><aside class="selpanel">${this.hasMap(a) ? `<div id="rmap" class="${MAP} mb-3 h-70"></div>` : ""}<div id="rsel"></div></aside></div>
+  </div>` : `<div class="card mt-3 text-muted">No second-by-second data for this activity yet. If it was just imported, press <b>Rebuild everything</b> on the Today page (or run <code>goodpush run</code>) so the ride file gets read.</div>`}
   ${a.ramp ? this.rampCard(a) : ""}
   ${a.lsct ? this.lsctCard(a) : ""}
   ${a.alpha ? this.alphaCard(a) : ""}
-  <div class="grid g2" style="margin-top:12px">
-    ${this.hasMap(a) && !st ? `<div class="card"><h3>Route</h3><div id="rmap" class="map"></div></div>` : ""}
+  <div class="${PAIR}">
+    ${this.hasMap(a) && !st ? `<div class="card"><h3>Route</h3><div id="rmap" class="${MAP} h-80"></div></div>` : ""}
     <div class="card"><h3>Power curve</h3><div class="legend"><span><i style="background:var(--s1)"></i>This ride</span><span><i style="background:var(--muted)"></i>Your best, last 90 days</span></div><div id="rpdc" class="chart sm"></div></div>
   </div>
-  <div class="grid g2" style="margin-top:12px">
-    ${IV.zone_seconds ? `<div class="card"><h3>Time in power zones</h3><p class="small muted" style="margin-top:0">From your thresholds that day (the interval zones).</p>
-      ${zoneBars(IV.zone_seconds, IV.zones.map((z, i) => `${ZN[z]} <span class="muted">${zoneRange(i)}</span>`), IV.zones.map((z) => IZONE[z][1]))}</div>`
+  <div class="${PAIR}">
+    ${IV.zone_seconds ? `<div class="card"><h3>Time in power zones</h3><p class="mt-0 text-sm text-muted">From your thresholds that day (the interval zones).</p>
+      ${zoneBars(IV.zone_seconds, IV.zones.map((z, i) => `${ZN[z]} <span class="text-muted">${zoneRange(i)}</span>`), IV.zones.map((z) => IZONE[z][1]))}</div>`
         : `<div class="card"><h3>Time in power zones</h3>${zoneBars(a.zones_power || [], ZONE_NAMES)}</div>`}
     <div class="card"><h3>Time in heart-rate zones</h3>${zoneBars(a.zones_hr || [], HR_ZONE_NAMES)}</div>
   </div>
-  ${eff ? `<h2>Intervals</h2><div class="card"><ul class="ivsets">${setLines}</ul>
-    <p class="small muted">Found where the power steps up or down${IV.bursty ? " (on 30-s power: this ride's power is bursty, so short surges don't count)" : ""}; tempo and harder.
+  ${eff ? `<h2>Intervals</h2><div class="card"><ul class="mt-0 mb-2 flex list-none flex-col gap-1 p-0 tabular-nums">${setLines}</ul>
+    <p class="text-sm text-muted">Found where the power steps up or down${IV.bursty ? " (on 30-s power: this ride's power is bursty, so short surges don't count)" : ""}; tempo and harder.
       Zones from your thresholds that day${IV.anchors ? ` (LT1 ${IV.anchors.lt1} W, CP ${IV.anchors.cp} W, MAP ${IV.anchors.map} W${IV.w_prime ? `, W′ ${fmt(IV.w_prime / 1000, 1)} kJ` : ""})` : ""}, as in your plan: threshold at CP, VO2max between CP and MAP, anaerobic above MAP.
       ${IV.w_prime ? "W′ used: the most of your W′ spent by the end of the interval (W′ balance, as in the stamina chart). " : ""}Click one to select it in the charts.</p>
     <div class="tw"><table><thead><tr><th class="n">#</th><th class="n">At</th><th class="n">Duration</th><th class="n">Avg power</th><th class="n">of CP</th><th>Zone</th><th>Steps</th>${IV.w_prime ? '<th class="n">W′ used</th>' : ""}<th class="n">Avg HR</th><th class="n">Max HR</th><th class="n" title="How far your heart rate fell in the minute after the interval, and your average power in that minute (– when the next interval came sooner)">HR drop 1 min</th><th class="n" title="How much of the way down to your steady heart rate at that recovery power your heart rate fell in the minute: comparable across recovery powers. Steady heart rate: a straight line from your resting HR to your LTHR at CP">Recovered</th></tr></thead><tbody>${eff}</tbody></table></div></div>` : ""}`;
@@ -363,7 +375,7 @@ class RidePage extends Page {
       (higher ? ` <button class="btn sm" data-maxhr="${R.max_hr}">Use ${fmt(R.max_hr)} as my max HR</button>` : "");
     const atTile = (k, tip) => tile(`HR at ${k}`, at[k]?.hr != null ? fmt(at[k].hr) : "–", at[k]?.hr != null ? "bpm" : "",
       at[k]?.w ? `at ${fmt(at[k].w)} W (your ${k} now)` : `no ${k} yet`, "", tip);
-    const steps = (R.steps || []).map((s) => `<tr${s.held ? "" : ' class="muted"'}><td>${esc(s.name)}${s.held ? "" : " (stopped)"}</td>
+    const steps = (R.steps || []).map((s) => `<tr${s.held ? "" : ' class="text-muted"'}><td>${esc(s.name)}${s.held ? "" : " (stopped)"}</td>
     <td class="n">${fmt(s.target_w)} W</td><td class="n">${s.power != null ? `${fmt(s.power)} W` : "–"}</td><td class="n">${mmss(s.seconds)}</td>
     <td class="n">${fmt(s.hr_end)}</td><td class="n">${fmt(s.hr_max)}</td><td class="n">${fmt(s.cadence)}</td></tr>`).join("");
     const hist = (R.history || []).slice().reverse().map((h) => `<tr class="${h.this ? "" : "click"}" ${h.this ? "" : `data-href="#ride/${encodeURIComponent(h.id)}"`}>
@@ -393,13 +405,13 @@ class RidePage extends Page {
       ${atTile("FTP", "Heart rate at your FTP's power, from this test's steps.")}
       ${atTile("LT2", "Heart rate at your second threshold's power, from this test's steps.")}
     </div>
-    ${alpha ? "" : `<p class="small muted" style="margin:6px 0 0">No alpha1 on this ride, so LT1 / LT2 are read from your heart rate instead (they read high). For the validated ones, record the ride with the alphaHRV field on your Garmin too: goodpush takes its alpha1 for this ride.</p>`}
-    <h3 style="margin-top:14px">Steps</h3>
+    ${alpha ? "" : `<p class="${NOTE}">No alpha1 on this ride, so LT1 / LT2 are read from your heart rate instead (they read high). For the validated ones, record the ride with the alphaHRV field on your Garmin too: goodpush takes its alpha1 for this ride.</p>`}
+    <h3 class="mt-3.5">Steps</h3>
     <div class="tw"><table><thead><tr><th>Step</th><th class="n">Target</th><th class="n">Your power</th><th class="n">Time</th><th class="n">HR at end</th><th class="n">Max HR</th><th class="n">Cadence</th></tr></thead><tbody>${steps}</tbody></table></div>
-    <h3 style="margin-top:14px">Your ramp tests${hint(`Heart rate at ${R.ftp_w ? `${R.ftp_w} W (your FTP now)` : "your FTP"} in each test.\n• Same watts at a lower heart rate = fitter\n• LT1 / LT2 from alpha1 where recorded, else (≈) from heart rate`)}</h3>
+    <h3 class="mt-3.5">Your ramp tests${hint(`Heart rate at ${R.ftp_w ? `${R.ftp_w} W (your FTP now)` : "your FTP"} in each test.\n• Same watts at a lower heart rate = fitter\n• LT1 / LT2 from alpha1 where recorded, else (≈) from heart rate`)}</h3>
     <div class="tw"><table><thead><tr><th>Date</th><th class="n">Top</th><th class="n">HR at ${R.ftp_w ? `${fmt(R.ftp_w)} W` : "FTP"}</th><th class="n">Recovery 1 min</th><th class="n">Max HR</th><th class="n">LT1</th><th class="n">LT2</th></tr></thead><tbody>${hist}</tbody></table></div>
-    ${(R.history || []).length < 2 ? `<p class="small muted" style="margin:6px 0 0">Your next ramp test shows up here next to this one.</p>` : ""}
-    <p class="small muted" style="margin:6px 0 0">How these are worked out, and the papers: <a href="#sources">Sources</a>.</p>
+    ${(R.history || []).length < 2 ? `<p class="${NOTE}">Your next ramp test shows up here next to this one.</p>` : ""}
+    <p class="${NOTE}">How these are worked out, and the papers: <a href="#sources">Sources</a>.</p>
   </div>`;
   }
 
@@ -421,11 +433,11 @@ class RidePage extends Page {
       ${tile("Heart-rate recovery", L.recovery_60 != null ? `−${fmt(L.recovery_60)}` : "–", "bpm", "in the first minute sitting still", "",
           "How far heart rate fell in the first minute after the last stage. A bigger fall goes with better fitness, but heavy fatigue can speed it up too: read it with the stage powers.")}
     </div>
-    <h3 style="margin-top:14px">Stages</h3>
+    <h3 class="mt-3.5">Stages</h3>
     <div class="tw"><table><thead><tr><th>Stage</th><th class="n">Power</th><th class="n">Heart rate</th><th class="n">Time</th></tr></thead><tbody>${stages}</tbody></table></div>
-    <h3 style="margin-top:14px">Your LSCTs</h3>
+    <h3 class="mt-3.5">Your LSCTs</h3>
     <div class="tw"><table><thead><tr><th>Date</th><th class="n">60 %</th><th class="n">80 %</th><th class="n">90 %</th><th class="n">Recovery 1 min</th></tr></thead><tbody>${hist}</tbody></table></div>
-    ${(L.history || []).length < 2 ? `<p class="small muted" style="margin:6px 0 0">Your next LSCT (each recovery week) shows up here next to this one.</p>` : ""}
+    ${(L.history || []).length < 2 ? `<p class="${NOTE}">Your next LSCT (each recovery week) shows up here next to this one.</p>` : ""}
   </div>`;
   }
 
@@ -437,7 +449,7 @@ class RidePage extends Page {
       const hz = c[`a1_${name}_hr_z`];
       return `<div class="tile"><div class="l">${label}</div><div class="v">${fmt(v, 2)}<small>α1</small></div>
       <div class="s">at ${fmt(c[`a1_${name}_p`])} W, HR ${fmt(c[`a1_${name}_hr`])}${c[`a1_${name}_exp`] != null ? ` · your normal ≈ ${fmt(c[`a1_${name}_exp`], 2)}` : ""}</div>
-      <div style="margin-top:4px">${markers.chipFor(cls, "alpha1 " + txt)}${hz != null && Math.abs(hz) >= 2 ? " " + markers.chipFor(hz > 0 ? "missed" : "amber", hz > 0 ? "HR high for the power" : "HR low for the power") : ""}</div></div>`;
+      <div class="mt-1">${markers.chipFor(cls, "alpha1 " + txt)}${hz != null && Math.abs(hz) >= 2 ? " " + markers.chipFor(hz > 0 ? "missed" : "amber", hz > 0 ? "HR high for the power" : "HR low for the power") : ""}</div></div>`;
     };
     return `<h2>DFA alpha1 (${a.alpha_source === "own" ? "goodpush, from your strap's beat intervals" : "alphaHRV"})${hint(a.alpha_source === "own"
       ? "Worked out by goodpush from your chest strap's beat-to-beat intervals:\n• Odd beats found against the local spread; missed or extra beats repaired (never invented)\n• Slow heart-rate drift taken out\n• DFA over 4-16-beat boxes in the last 2 minutes, every 5 s\nIndoor rides use this; outdoor rides your Garmin's alphaHRV."
@@ -448,7 +460,7 @@ class RidePage extends Page {
       ${c.ramp_top_w != null && !a.ramp ? tile("Ramp test: LT1", c.ramp_lt1_w != null ? fmt(c.ramp_lt1_w) : "–", "W", c.ramp_lt1_hr != null ? `at ${fmt(c.ramp_lt1_hr)} bpm · alpha1 0.75` : "alpha1 didn't cross 0.75") +
           tile("Ramp test: LT2", c.ramp_lt2_w != null ? fmt(c.ramp_lt2_w) : "–", "W", (c.ramp_lt2_hr != null ? `at ${fmt(c.ramp_lt2_hr)} bpm · alpha1 0.5` : "alpha1 didn't cross 0.5") + (c.ramp_lt2_loose ? ` · only a loose cap: ${c.ramp_lt2_loose}` : "")) +
           tile("Ramp top", fmt(c.ramp_top_w), "W", `${fmt(c.ramp_min)} min ramp · max HR ${fmt(c.ramp_max_hr)}`) : ""}</div>
-    <p class="small muted" style="margin:6px 0 0">How alpha1 is worked out, and the papers: <a href="#sources">Sources</a>. The alpha1 chart is with the power chart above. Only steady stretches (2 minutes at a similar power) with clean data count for the checks; your normal comes from your last 6 weeks of rides at the same power. Alpha1 well below or above normal in the warm-up tends to go with a flat or tired day.</p>
+    <p class="${NOTE}">How alpha1 is worked out, and the papers: <a href="#sources">Sources</a>. The alpha1 chart is with the power chart above. Only steady stretches (2 minutes at a similar power) with clean data count for the checks; your normal comes from your last 6 weeks of rides at the same power. Alpha1 well below or above normal in the warm-up tends to go with a flat or tired day.</p>
   </div>`;
   }
 
@@ -483,7 +495,7 @@ class RidePage extends Page {
     const r = this.rideSel.range, s = this.rideSelStats;
     this.selPanel ??= new SelectionPanel("rsel", "ride", this.rideSel, "Drag across a chart to see the numbers for that stretch.");
     if (!r) { this.selPanel.draw(null); return; }
-    const body = !s || s.loading ? '<div class="muted small">Working it out…</div>' : s.error ? `<div class="muted small">${esc(s.error)}</div>` : `<div class="tiles">
+    const body = !s || s.loading ? '<div class="text-sm text-muted">Working it out…</div>' : s.error ? `<div class="text-sm text-muted">${esc(s.error)}</div>` : `<div class="tiles">
     ${tile("Avg power", fmt(s.avg_power), "W", `${fmt(s.pct_ftp)} % of FTP · max ${fmt(s.max_power)} W`)}
     ${tile("Normalized power", fmt(s.np), "W", `IF ${fmt(s.if, 2)}`)}
     ${tile("Training load", fmt(s.tss), "TSS", `${fmt(s.work_kj)} kJ`)}
@@ -492,7 +504,7 @@ class RidePage extends Page {
     ${s.distance_m ? tile("Distance", fmt(s.distance_m / 1000, 1), "km", s.speed_kmh ? `${fmt(s.speed_kmh, 1)} km/h` : "") : ""}
     ${s.climb_m ? tile("Climbing", fmt(s.climb_m), "m", "") : ""}
     ${s.alpha1 != null ? tile("Alpha1", fmt(s.alpha1, 2), "avg", `${fmt(s.alpha1_min, 2)} – ${fmt(s.alpha1_max, 2)}`) : ""}</div>`;
-    this.selPanel.draw(`<b>${mmss(r[0] * 60)} – ${mmss(r[1] * 60)}</b> <span class="muted">(${mmss((r[1] - r[0]) * 60)})</span>`, body);
+    this.selPanel.draw(`<b>${mmss(r[0] * 60)} – ${mmss(r[1] * 60)}</b> <span class="text-muted">(${mmss((r[1] - r[0]) * 60)})</span>`, body);
   }
 
   // time at each value beside a chart (#<id>H), on that chart's y axis: bars of `bin` wide, length = time (each
@@ -507,14 +519,14 @@ class RidePage extends Page {
     for (const v of vals) { const k = Math.floor(v / bin) - k0; if (k >= 0 && k < n) t[k] += secs; }
     const top = Math.max(...t) || 1, all = t.reduce((p, q) => p + q, 0) || 1;
     const fy = (v) => Y.top + (1 - (v - Y.y0) / (Y.y1 - Y.y0)) * (Y.bottom - Y.top);
-    const svg = el("svg", {width: W, height: Y.H, viewBox: `0 0 ${W} ${Y.H}`}, box);
+    const svg = el("svg", {width: W, height: Y.H, viewBox: `0 0 ${W} ${Y.H}`, class: "block overflow-visible"}, box);
     const bars = t.map((s, k) => {
       if (!s) return null;
       const lo = (k + k0) * bin, y = fy(lo + bin), h = Math.max(fy(lo) - y - 0.5, 0.5);
       return el("rect", {x: 0, y, width: Math.max(s / top * (W - 4), 1), height: h, fill: colour, "fill-opacity": 0.75}, svg);
     });
     const tip = document.createElement("div");
-    tip.className = "tip histtip"; tip.hidden = true; box.appendChild(tip);
+    tip.className = "tip right-[calc(100%+6px)] left-auto"; tip.hidden = true; box.appendChild(tip);   // left of the bars
     let on = -1;
     const show = (k) => {                            // k: the bin under the pointer, -1 none
       if (k === on) return;

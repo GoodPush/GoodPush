@@ -54,8 +54,12 @@ and check every page in light and dark at laptop and phone widths.
   * Corners: daisyUI's `rounded-box` (cards), `rounded-field` (inputs, buttons), `rounded-selector`, and
     `rounded-full`. Shadows: `shadow-pop` (menus, popups), `shadow-modal` (dialogs).
 * **Focus**: one `:focus-visible` ring (2 px, `--accent`) for everything keyboard-reachable. Don't remove outlines.
-* The rest of `app.css` is the app's own component CSS (cards, tiles, calendar, charts...), written with the theme
-  variables. It is being moved to Tailwind utilities and daisyUI components one page at a time: spacing and layout
-  go in the markup as utilities, not as `style="margin..."` (`tests/test_app_static.py` counts those, and the count
-  only goes down), and a page's own CSS goes once its markup no longer uses it. Inline styles stay for values the
+* **Pages are styled with utilities**: every page's layout, spacing, type and colour is in its markup. There's no
+  page CSS and no inline `style="margin..."` / `"padding..."` (`tests/test_app_static.py` checks both); the old
+  layout helpers (`.row`, `.spacer`, `.small`, `.muted`, `.g2`, `.g3`) are gone. Inline styles stay for values the
   code works out (a bar's width, a series colour).
+* The rest of `app.css` is the app's own component CSS, written with the theme variables: the shared components
+  (cards, tiles, chips, status pills, buttons, the segmented control, inputs, tables, charts and their tooltips, the
+  dialogs, the top bar and its menus) and what follows states set from JS (the calendar's week grid and dragging,
+  the workout builder's canvas, a model table that stacks on a phone). Moving the shared components to daisyUI's is
+  the next step.

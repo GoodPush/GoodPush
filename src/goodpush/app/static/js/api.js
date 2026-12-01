@@ -89,7 +89,7 @@ class JobWatch {
         chip.hidden = false;
         const st = j.step, pct = st ? Math.round(st.done / st.total * 100) : 0;
         chip.innerHTML = `<span class="spin"></span>${esc(j.name)}…` + (st ? `<span class="jbar"><i style="width:${pct}%"></i></span>
-        <span class="small">${esc(st.label)} ${st.done}/${st.total}</span>` : "") + (j.queued ? `<span class="small muted">then: ${esc(j.queued)}</span>` : "");
+        <span class="text-sm">${esc(st.label)} ${st.done}/${st.total}</span>` : "") + (j.queued ? `<span class="text-sm text-muted">then: ${esc(j.queued)}</span>` : "");
         const lg = $("#joblog");
         if (lg) { lg.hidden = false; lg.textContent = j.log.join("\n"); lg.scrollTop = 1e6; }
         this.jobTimer = setTimeout(() => this.pollJob(), 300);

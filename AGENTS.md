@@ -135,9 +135,13 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
   bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),
   daisyUI's corners and 2 shadows. Tailwind's own colour palette is off.
-* Moving to utilities and daisyUI goes one page at a time. In markup you touch, spacing and layout are utilities,
-  not `style="margin..."` (a test counts those and the count may only go down); inline styles stay for values the
-  code works out. Delete a page's CSS once nothing uses it.
+* Every page is on utilities: layout, spacing, type and colour go in the markup (`flex flex-wrap items-center
+  gap-2.5`, `text-sm text-muted`, `grid gap-3 md:grid-cols-2`), never `style="margin..."` (a test allows none) or
+  new page CSS. A long repeated class string is a named `const` in its module (`ROW`, `NOTE`). Inline styles stay
+  only for values the code works out (a bar's width, a series colour). Tokens only: no `text-[13.5px]`; the accent
+  is `text-(--accent)`. CSS stays for the shared components (`.card`, `.tile`, `.chip`, `.status`, `.btn`, `.seg`,
+  inputs, tables, charts, the dialogs, the top bar) and for looks that follow states set from JS (the calendar's
+  grid, dragging): moving those to daisyUI components is the next step.
 * Keep the global `:focus-visible` ring; don't add `outline:none`.
 * Check a style change in light and dark mode at laptop and phone widths (the phone bottom bar has Today, Calendar,
   Fitness, Plan and More).

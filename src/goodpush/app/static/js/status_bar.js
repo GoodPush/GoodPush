@@ -86,12 +86,12 @@ class SyncStatus {
     const lv = this.level(), G = S.garmin_api || {}, peers = this.peers();
     return `<div class="stpop" role="dialog" aria-label="Sync status"><h4>${LEVEL_LABEL[lv]}</h4>
       <div class="strows">${this.rows().map(([s, k, w]) => `<div class="strow"><span class="led ${s}"></span><span>${esc(k)}</span><span class="when">${esc(w)}</span></div>`).join("")}</div>
-      <div class="small muted">${this.note()}</div>
-      <div class="row">${G.configured
+      <div class="text-sm text-muted">${this.note()}</div>
+      <div class="flex flex-wrap items-center gap-2.5">${G.configured
         ? `<button class="btn sm primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
         : '<a class="btn sm primary" href="#settings/keys">Connect Garmin</a>'}
         ${peers.length && LOCAL ? `<button class="btn sm" data-st="peer_sync_all">Sync other computer</button>` : ""}
-        <span class="spacer"></span><a class="small" href="#sync">All sync details →</a></div></div>`;
+        <span class="flex-1"></span><a class="text-sm" href="#sync">All sync details →</a></div></div>`;
   }
 }
 export const syncStatus = new SyncStatus();

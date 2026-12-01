@@ -12,6 +12,8 @@ import {ZOOM_HELP} from "./fitness.js";
 import {EChart, tail} from "../charts.js";
 
 const NIGHTS = 7;                 // the HRV chart's bold line: the mean of this many nights' medians
+// Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";         // two columns from md, one on a phone
 
 class RecoveryPage extends Page {
   breaksOpen = false;             // the history folds keep their state while the page is redrawn
@@ -26,12 +28,12 @@ class RecoveryPage extends Page {
   ${markers.status()}
   ${markers.status("overreaching")}
   <h2>Body signs${hint("The charts share one time axis: zoom or scroll one, the others follow.\n" + ZOOM_HELP)}</h2>
-  <div class="card"><h3>Overnight HRV</h3><div class="legend"><span><i style="background:var(--s1);height:3px"></i>${NIGHTS}-night mean</span><span><i style="background:var(--s1)"></i>Each night (median of its 5-min readings)</span><span><i class="band" style="background:var(--s1)"></i>Middle half of the night's readings</span><span><i class="band" style="background:var(--muted)"></i>Your normal range</span></div><div id="hrv" class="chart sm"></div></div>
-  <div class="grid g2" style="margin-top:12px">
-    <div class="card"><h3>Resting heart rate</h3><div class="legend"><span><i style="background:var(--s2)"></i>Resting HR</span><span><i style="background:var(--muted)"></i>6-week baseline</span></div><div id="rhr" class="chart sm"></div></div>
-    <div class="card"><h3>Sleep</h3><div class="legend"><span><i style="background:var(--s7)"></i>Hours asleep</span><span><i style="background:var(--muted)"></i>Your usual</span></div><div id="sleep" class="chart sm"></div></div>
+  <div class="card"><h3>Overnight HRV</h3><div class="legend"><span><i class="bg-s1"></i>${NIGHTS}-night mean</span><span><i class="bg-s1"></i>Each night (median of its 5-min readings)</span><span><i class="band bg-s1"></i>Middle half of the night's readings</span><span><i class="band bg-muted"></i>Your normal range</span></div><div id="hrv" class="chart sm"></div></div>
+  <div class="${G2} mt-3">
+    <div class="card"><h3>Resting heart rate</h3><div class="legend"><span><i class="bg-s2"></i>Resting HR</span><span><i class="bg-muted"></i>6-week baseline</span></div><div id="rhr" class="chart sm"></div></div>
+    <div class="card"><h3>Sleep</h3><div class="legend"><span><i class="bg-s7"></i>Hours asleep</span><span><i class="bg-muted"></i>Your usual</span></div><div id="sleep" class="chart sm"></div></div>
   </div>
-  ${alpha ? `<div class="card" style="margin-top:12px"><h3>Warm-up alpha1 vs your normal${hint("DFA alpha1 (chest strap, e.g. the alphaHRV field) in each warm-up, against your normal at that power (in SD).\n• Below the band: low (fatigue, illness coming on)\n• Above: unusually high\n• Whether it warns for you: How your markers were chosen")}</h3><div class="legend"><span><i class="dot" style="background:var(--s7)"></i>Each ride (SD from normal at that power)</span><span><i class="band" style="background:var(--muted)"></i>±2 SD</span></div><div id="a1z" class="chart sm"></div></div>` : ""}
+  ${alpha ? `<div class="card mt-3"><h3>Warm-up alpha1 vs your normal${hint("DFA alpha1 (chest strap, e.g. the alphaHRV field) in each warm-up, against your normal at that power (in SD).\n• Below the band: low (fatigue, illness coming on)\n• Above: unusually high\n• Whether it warns for you: How your markers were chosen")}</h3><div class="legend"><span><i class="dot bg-s7"></i>Each ride (SD from normal at that power)</span><span><i class="band bg-muted"></i>±2 SD</span></div><div id="a1z" class="chart sm"></div></div>` : ""}
   ${S.markers ? `<h2>History</h2>
   <details class="fold" id="recBreaks" ${this.breaksOpen ? "open" : ""}><summary>Training breaks</summary>${dips.html()}</details>
   ${stats ? `<details class="fold" id="recStats" ${this.statsOpen ? "open" : ""}><summary>How your markers were chosen</summary>${stats}</details>` : ""}` : ""}`;

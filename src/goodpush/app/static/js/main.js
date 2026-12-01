@@ -134,7 +134,7 @@ class Router {
     if (same) main.style.minHeight = main.offsetHeight + "px";
     statusBar.render();
     athleteMenu.label();
-    main.innerHTML = (S.code_stale ? `<div class="card proposal" style="margin-bottom:12px"><b>goodpush was updated since this app started.</b>
+    main.innerHTML = (S.code_stale ? `<div class="card proposal"><b>goodpush was updated since this app started.</b>
     Restart it (stop it, then <code>goodpush app</code>) to use the new version; until then the app, rides started
     from it and the plan run the old one.</div>` : "") + (p !== "settings" ? this.peerAsk("card proposal") : "") + PAGES[p].html();
     forms.restoreForm(form);
@@ -147,10 +147,10 @@ class Router {
   // a computer that knew the pairing code waits for your OK: at the top of every page, on Settings next to the list
   peerAsk(cls) {
     const who = S.peer_waiting || S.peers?.waiting;
-    return who ? `<div class="${cls}" style="margin:0 0 12px">
+    return who ? `<div class="${cls} mt-0 mb-3">
     <b>${esc(who)} wants to sync with this computer.</b> Allow it only if that's your other computer joining
     with the code shown here: it will read and change your training data.
-    <div class="row" style="margin-top:8px"><button class="btn primary" data-peer-allow="1">Allow</button>
+    <div class="mt-2 flex flex-wrap items-center gap-2.5"><button class="btn primary" data-peer-allow="1">Allow</button>
       <button class="btn" data-peer-allow="0">Deny</button></div></div>` : "";
   }
 

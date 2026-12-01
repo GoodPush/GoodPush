@@ -119,7 +119,7 @@ class TodayPage extends Page {
     const st = rd.status || "green", reasons = rd.reasons || [];
     const basis = age === 0 ? "From this morning's sleep and HRV" : `From ${morningLabel(S.today.wellness_date)}'s data · this morning isn't in yet`;
     const more = `${signsRow(rd)}${morningsStrip(rd)}
-      ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="muted">${esc(r)}</li>`).join("")}</ul>` : ""}
+      ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="text-muted">${esc(r)}</li>`).join("")}</ul>` : ""}
       ${markers.illWatchLine()}${markers.overWatchLine()}${markers.alphaLine()}`;
     return this.verdictColumn(st, ICON[st] || "", esc(STATUS_LABEL[st] || st), basis,
       esc(reasons[0] || "Nothing flagged in sleep, HRV, resting HR or load."),
@@ -135,7 +135,7 @@ class TodayPage extends Page {
   session(d) {
     const td = today(), pl = S.plan || {};
     const proposal = d === td && pl.proposal?.length ? `<div class="flex flex-wrap items-center gap-2 rounded-field bg-surface2 px-2.5 py-2 text-sm">
-      <b>Plan update proposed</b><span class="muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
+      <b>Plan update proposed</b><span class="text-muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
       <a class="ml-auto" href="#calendar">Review</a></div>` : "";
     const label = d === td ? "Today's session" : d < td ? "What you rode" : "Planned";
     const s = sessionOn(d);
@@ -223,7 +223,7 @@ class TodayPage extends Page {
 
   html() {
     const td = today();
-    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card muted">No data yet. Connect Garmin
+    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card text-muted">No data yet. Connect Garmin
       (the sync icon at the top: two arrows) or drop your Garmin or Strava export (.zip) anywhere on this page.</div>`;
     const d = this.day();
     return `${this.header(d)}

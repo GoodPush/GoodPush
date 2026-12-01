@@ -39,6 +39,11 @@ const POWER_S = [[3600, "1 h"],[1200, "20 min"], [300, "5 min"], [60, "1 min"]];
 const POWER_TIP = "• Predicted (line): the most the model says you could hold this long, fresh\n• Observed (points): your best that day; most rides aren't all-out, so they sit below\n• Filled: a test or heart rate shows it was all-out\n• Clearly above the line: the model is too low\n• Dashed: the forecast, if you ride the plan\n• Click a point for its ride\n";
 const CONFIRMED = ["test", "maxed"];       // effort kinds (physio KINDS) known to be all-out
 const KIND_WORDS = {easy: "an easy ride", hard: "a hard workout or race", test: "a test", maxed: "all-out: heart rate reached your maximum"};
+// Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
+const SEG_SMALL = "seg text-sm *:min-h-8.5 *:px-2.5 *:py-1.25";    // a smaller row of buttons
+const SWATCH = "mr-1.5 inline-block size-2.25 rounded-xs align-baseline";   // a colour before a word
+const HEAD_LINK = "ml-2.5 text-sm font-normal";                    // a link after a heading
 
 class RiderPage extends Page {
   showParts = new Pref("rider_parts", false);   // the response table's LT1 / CP / MAP columns
@@ -100,12 +105,11 @@ class RiderPage extends Page {
     if (!S.physio) return "";
     this.power.load();
     const on = this.powerSecs();
-    const picks = POWER_S.map(([s, n]) => `<button data-s="${s}" class="${on.includes(s) ? "on" : ""}"><span class="sw" style="background:${this.powerColour(s)}"></span>${n}</button>`).join("");
-    const ink = "var(--ink2)";
-    return `<h2>Power over time${hint(POWER_TIP + ZOOM_HELP)} <a class="small" href="#model" style="margin-left:10px;font-weight:400">How it was tested →</a></h2>
-  <div class="card"><div class="row"><div class="seg" id="powerS" title="Show one or more durations">${picks}</div>
-    <div class="legend"><span><i style="background:${ink}"></i>Predicted</span><span><i class="dash" style="border-color:${ink}"></i>Forecast</span><span><i class="dot" style="background:${ink}"></i>Observed, all-out</span><span><i class="dot" style="background:none;border:1.5px solid ${ink}"></i>Observed</span></div>
-    <span class="spacer"></span><div class="seg" id="powerRange"><button data-d="90">3 m</button><button data-d="365" class="on">1 y</button><button data-d="0">All</button></div></div>
+    const picks = POWER_S.map(([s, n]) => `<button data-s="${s}" class="${on.includes(s) ? "on" : ""}"><span class="${SWATCH}" style="background:${this.powerColour(s)}"></span>${n}</button>`).join("");
+    return `<h2>Power over time${hint(POWER_TIP + ZOOM_HELP)} <a class="${HEAD_LINK}" href="#model">How it was tested →</a></h2>
+  <div class="card"><div class="${ROW}"><div class="seg" id="powerS" title="Show one or more durations">${picks}</div>
+    <div class="legend"><span><i class="bg-ink2"></i>Predicted</span><span><i class="dash border-ink2"></i>Forecast</span><span><i class="dot bg-ink2"></i>Observed, all-out</span><span><i class="dot border-[1.5px] border-ink2 bg-transparent"></i>Observed</span></div>
+    <span class="flex-1"></span><div class="seg" id="powerRange"><button data-d="90">3 m</button><button data-d="365" class="on">1 y</button><button data-d="0">All</button></div></div>
     <div id="powerChart" class="chart"></div></div>`;
   }
 
@@ -153,9 +157,9 @@ class RiderPage extends Page {
         const bad = O.bad && O.bad[q] >= 50;     // the model's odds it was a broken power meter's reading
         const odds = bad ? " · probably a bad reading: the model sets it aside"
           : O.all_out && !CONFIRMED.includes(O.kind[q]) ? ` · ${fmt(O.all_out[q])} % likely all-out` : "";
-        return `<div class="small">${this.powerName(s)}: ${fmt(100 * O.w[q] / pred)} % of predicted · ${esc(KIND_WORDS[O.kind[q]] || O.kind[q])}${odds}</div>`;
+        return `<div class="text-sm">${this.powerName(s)}: ${fmt(100 * O.w[q] / pred)} % of predicted · ${esc(KIND_WORDS[O.kind[q]] || O.kind[q])}${odds}</div>`;
       }).join("");
-      return rows ? rows + '<div class="small muted">click for the ride</div>' : "";
+      return rows ? rows + '<div class="text-sm text-muted">click for the ride</div>' : "";
     };
     const onPick = (x) => {           // the ride of the first duration shown with an effort that day
       const d = dayAt(x);
@@ -179,7 +183,7 @@ class RiderPage extends Page {
     }).join("");
     const ramps = (T.ramps || []).slice().reverse().map((r) => `<tr class="click" data-href="#ride/${encodeURIComponent(r.id)}">
     <td>${esc(r.date)}</td><td><a href="#ride/${encodeURIComponent(r.id)}">${esc(r.name || "Ride")}</a></td>
-    <td class="n">${fmt(r.lt1_w)} W · ${fmt(r.lt1_hr)}</td><td class="n">${fmt(r.lt2_w)} W · ${fmt(r.lt2_hr)}${r.lt2_loose ? `<div class="small muted">only a loose cap: ${esc(r.lt2_loose)}</div>` : ""}</td><td class="n">${fmt(r.top_w)} W</td></tr>`).join("");
+    <td class="n">${fmt(r.lt1_w)} W · ${fmt(r.lt1_hr)}</td><td class="n">${fmt(r.lt2_w)} W · ${fmt(r.lt2_hr)}${r.lt2_loose ? `<div class="text-sm text-muted">only a loose cap: ${esc(r.lt2_loose)}</div>` : ""}</td><td class="n">${fmt(r.top_w)} W</td></tr>`).join("");
     return `<h2>Best efforts${hint(BEST_TIP)}</h2>
   <div class="tiles">${tiles}</div>
   ${ramps ? `<details class="fold"><summary>Ramp tests</summary><div class="card">${hint("Rides where the power stepped up until you couldn't go on.\n• LT1 and LT2 come from them for 8 weeks (ahead of ordinary rides)\n• Top: the last step you finished")}
@@ -197,14 +201,14 @@ class RiderPage extends Page {
     this.curve.load();
     const views = [["measured", "Observed (6-week best)"], ["model", "Predicted"], ["percent", "Observed ÷ predicted"]];
     return `<h2>Your power curve over time${hint("Durations 5 s to 2 h (down) over the weeks (across). Hover for the watts; grey: nothing that long ridden.\n• Observed: your best in the 6 weeks around that week\n• Predicted: the model's all-out curve, fresh\n• In these two, colour is per duration (5-95 % of the span shown)\n• Observed ÷ predicted: white = 100 %, blue below (most riding), red above = model too low\n" + ZOOM_HELP)}</h2>
-  <div class="card"><div class="row"><div class="seg" id="curveView">${views.map(([v, n]) => `<button data-v="${v}" class="${this.curveView === v ? "on" : ""}">${n}</button>`).join("")}</div>
-    <span class="spacer"></span><div class="seg" id="curveSpan">${[[365, "1 y"], [1095, "3 y"], [0, "All"]].map(([d, n]) => `<button data-d="${d}" class="${d === this.curveSpan ? "on" : ""}">${n}</button>`).join("")}</div></div>
-    <div id="curveHeat" class="chart" style="margin-top:8px"></div>
-    <div class="row small muted" id="curveKey" style="margin-top:6px">${this.curveKey()}</div></div>`;
+  <div class="card"><div class="${ROW}"><div class="seg" id="curveView">${views.map(([v, n]) => `<button data-v="${v}" class="${this.curveView === v ? "on" : ""}">${n}</button>`).join("")}</div>
+    <span class="flex-1"></span><div class="seg" id="curveSpan">${[[365, "1 y"], [1095, "3 y"], [0, "All"]].map(([d, n]) => `<button data-d="${d}" class="${d === this.curveSpan ? "on" : ""}">${n}</button>`).join("")}</div></div>
+    <div id="curveHeat" class="chart mt-2"></div>
+    <div class="${ROW} mt-1.5 text-sm text-muted" id="curveKey">${this.curveKey()}</div></div>`;
   }
 
   curveKey() {      // the colour key under the heatmap, for the view shown
-    const bar = (ramp) => `<span style="flex:0 0 160px;height:8px;margin:0 8px;border-radius:4px;background:linear-gradient(90deg,${ramp.join(",")})"></span>`;
+    const bar = (ramp) => `<span class="mx-2 h-2 w-40 flex-none rounded-sm" style="background:linear-gradient(90deg,${ramp.join(",")})"></span>`;
     return this.curveView === "percent"
       ? `<span>${PERCENT.lo} % or less</span>${bar(PERCENT_RAMP)}<span>${PERCENT.hi} % or more · white = 100 %</span>`
       : `<span>lower</span>${bar(HEAT_RAMP)}<span>higher</span>`;
@@ -260,16 +264,16 @@ class RiderPage extends Page {
   <div id="riderNumbers">${this.numbersSection()}</div>
   ${this.powerSection()}
   ${this.effortsSection()}
-  ${S.physio ? `<h2>Physiology (model)<a class="small" href="#model" style="margin-left:10px;font-weight:400">How sure is the model? →</a>${hint("A model of your body, fitted to all your rides, tests and readings: what you could do fresh and all-out each day.\n• MAP: about your best 5 minutes\n• CP: the most you can hold without tiring quickly\n• LT1: the top of easy riding\n• Band: the 5-95 % range · dashed: if you ride the plan\n" + ZOOM_HELP)}</h2>
+  ${S.physio ? `<h2>Physiology (model)<a class="${HEAD_LINK}" href="#model">How sure is the model? →</a>${hint("A model of your body, fitted to all your rides, tests and readings: what you could do fresh and all-out each day.\n• MAP: about your best 5 minutes\n• CP: the most you can hold without tiring quickly\n• LT1: the top of easy riding\n• Band: the 5-95 % range · dashed: if you ride the plan\n" + ZOOM_HELP)}</h2>
   <div class="card">
     ${S.physio.cp_p05 ? this.rangesAge() : ""}
-    <div class="row"><div class="legend">${PHYSIO_LINES.map(([, c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("")}${S.physio.cp_p05 ? `<span><i class="band" style="background:var(${INTENSITY_COL.cp})"></i>5–95 % range</span>` : ""}<span><i class="dash" style="border-color:var(--muted)"></i>If you ride the plan</span></div><span class="spacer"></span>
+    <div class="${ROW}"><div class="legend">${PHYSIO_LINES.map(([, c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("")}${S.physio.cp_p05 ? `<span><i class="band" style="background:var(${INTENSITY_COL.cp})"></i>5–95 % range</span>` : ""}<span><i class="dash border-muted"></i>If you ride the plan</span></div><span class="flex-1"></span>
     <div class="seg" id="phyrange"><button data-d="90">3 m</button><button data-d="365" class="on">1 y</button><button data-d="0">All</button></div></div>
     <div id="phycap" class="chart"></div>
   </div>` : ""}
   ${this.curveSection()}
   <div id="riderResponse">${this.responseSection()}</div>
-  <p class="small muted" style="margin-top:16px">Where these models come from: <a href="#sources">Sources</a>.</p>`;
+  <p class="mt-4 text-sm text-muted">Where these models come from: <a href="#sources">Sources</a>.</p>`;
   }
 
   domainWatts() {
@@ -279,14 +283,14 @@ class RiderPage extends Page {
     return {z1: `below ${l} W`, z2: `${l}–${c} W`, z3: `${c}–${m} W`, z4: `above ${m} W`};
   }
 
-  swatch(d) { return `<span class="sw" style="background:var(${DOMAIN[d][0]})"></span>`; }
+  swatch(d) { return `<span class="${SWATCH}" style="background:var(${DOMAIN[d][0]})"></span>`; }
 
   domainMix(shares) {      // which kinds of riding a session works: a labelled bar and the main parts in words
     const parts = DOMAIN_ORDER.filter((d) => shares[d] > 0.005).map((d) => [d, shares[d]]);
     const words = parts.slice().sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.1)
       .map(([d, v]) => `${this.swatch(d)}${esc(DOMAIN[d][1])} ${fmt(v * 100)} %`).join(" · ");
     return `<div class="stack lab">${parts.map(([d, v]) => `<i style="width:${(v * 100).toFixed(1)}%;background:var(${DOMAIN[d][0]});color:var(${DOMAIN[d][2]})" title="${esc(DOMAIN[d][1])}: ${fmt(v * 100)} %">${v >= 0.18 ? fmt(v * 100) + " %" : ""}</i>`).join("")}</div>
-    <div class="small" style="margin-top:3px">${words}</div>`;
+    <div class="mt-0.75 text-sm">${words}</div>`;
   }
 
   responseSection() {
@@ -295,24 +299,24 @@ class RiderPage extends Page {
     const main = (w) => Object.entries(w.domains).sort((a, b) => b[1] - a[1])[0]?.[0];
     const top = Math.max(...R.workouts.map((w) => w.gain.p20), 0.01);
     const pct = (v) => (v > 0 ? "+" : "") + fmt(v, 1) + " %";
-    const rng = (w, k) => w.range ? ` <span class="small muted">(${fmt(w.range[k][0], 1)} – ${fmt(w.range[k][1], 1)})</span>` : "";
+    const rng = (w, k) => w.range ? ` <span class="text-sm text-muted">(${fmt(w.range[k][0], 1)} – ${fmt(w.range[k][1], 1)})</span>` : "";
     // hardest first; "long" only in a response saved before long rides counted as endurance (2026-11-13)
     const rows = R.workouts.filter((w) => w.key !== "long").sort((a, b) => b.watts - a.watts).map((w) => {
       const guess = E[main(w)]?.prior_like;
-      return `<tr${guess ? ' class="muted"' : ""}><td><b>${esc(w.label)}</b><div class="small muted">${esc(w.session)} · ${fmt(w.watts)} W</div></td>
-      <td style="min-width:200px">${this.domainMix(w.domains)}</td>
-      <td style="min-width:150px"><div class="bar"><i style="width:${Math.max(0, w.gain.p20 / top * 100).toFixed(0)}%"></i></div>
-        <div class="small">${pct(w.gain.p20)}${rng(w, "p20")}${guess ? " · assumed" : ""}</div></td>
+      return `<tr${guess ? ' class="text-muted"' : ""}><td><b>${esc(w.label)}</b><div class="text-sm text-muted">${esc(w.session)} · ${fmt(w.watts)} W</div></td>
+      <td class="min-w-50">${this.domainMix(w.domains)}</td>
+      <td class="min-w-37.5"><div class="bar"><i style="width:${Math.max(0, w.gain.p20 / top * 100).toFixed(0)}%"></i></div>
+        <div class="text-sm">${pct(w.gain.p20)}${rng(w, "p20")}${guess ? " · assumed" : ""}</div></td>
       ${parts ? `<td class="n">${pct(w.gain.lt1)}</td><td class="n">${pct(w.gain.cp)}</td><td class="n">${pct(w.gain.map)}</td>` : ""}</tr>`;
     }).join("");
-    const legend = DOMAIN_ORDER.filter((d) => d !== "sprint").map((d) => `<span><i style="background:var(${DOMAIN[d][0]})"></i>${DOMAIN[d][1]}${dw[d] ? ` <span class="muted">${dw[d]}</span>` : ""}</span>`).join("");
+    const legend = DOMAIN_ORDER.filter((d) => d !== "sprint").map((d) => `<span><i style="background:var(${DOMAIN[d][0]})"></i>${DOMAIN[d][1]}${dw[d] ? ` <span class="text-muted">${dw[d]}</span>` : ""}</span>`).join("");
     return `
   <h2>What training does for you${hint("How you respond to each kind of riding, as the model learned it.\n• From your own rides only: good bets to test, not facts\n• Changes as new rides come in\n• How each kind did for you: Model page")}</h2>
-  <div class="legend" style="margin:0 0 8px">${legend}</div>
+  <div class="legend mb-2">${legend}</div>
   <div class="card">
-    <div class="row"><h3 style="margin:0">Where your gains are${hint(`One more session a week for ${R.weeks} weeks, on top of your last ${R.weeks}: what it would add to your 20-minute power (fresh, at the end).\n• LT1 · CP · MAP: the gain in each threshold\n• What it works: how the session splits over the kinds of riding, at today's watts\n• Greyed, "assumed": your rides barely moved the model's assumption\n• Brackets: the likely range`)}</h3><span class="spacer"></span>
-      <div class="seg small"><button id="riderParts" class="${parts ? "on" : ""}" title="Show what each session adds to LT1, CP and MAP">LT1 · CP · MAP</button></div></div>
-    ${R.draws ? this.rangesAge() : `<p class="small muted" style="margin:0 0 8px">Single best-fit numbers; ranges come with a full model run (goodpush physio --nuts --samples 2500 --ess 400 --max-minutes 540).</p>`}
+    <div class="${ROW}"><h3 class="m-0">Where your gains are${hint(`One more session a week for ${R.weeks} weeks, on top of your last ${R.weeks}: what it would add to your 20-minute power (fresh, at the end).\n• LT1 · CP · MAP: the gain in each threshold\n• What it works: how the session splits over the kinds of riding, at today's watts\n• Greyed, "assumed": your rides barely moved the model's assumption\n• Brackets: the likely range`)}</h3><span class="flex-1"></span>
+      <div class="${SEG_SMALL}"><button id="riderParts" class="${parts ? "on" : ""}" title="Show what each session adds to LT1, CP and MAP">LT1 · CP · MAP</button></div></div>
+    ${R.draws ? this.rangesAge() : `<p class="mt-0 mb-2 text-sm text-muted">Single best-fit numbers; ranges come with a full model run (goodpush physio --nuts --samples 2500 --ess 400 --max-minutes 540).</p>`}
     <div class="tw"><table><thead><tr><th>Add one a week</th><th>What it works</th><th>20-min power after ${R.weeks} weeks</th>${parts ? '<th class="n">LT1</th><th class="n">CP</th><th class="n">MAP</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
   }
@@ -320,7 +324,7 @@ class RiderPage extends Page {
   rangesAge() {     // the date of the run the 5-95 % ranges come from (models.physio: draws_day; re-made about weekly)
     const P = S.physio || {}, last = (P.date || [])[(P.date || []).length - 1], d = x => esc(niceDate(x, {day: "numeric", month: "short"}));
     return P.draws_day && last && P.draws_day < last
-      ? `<p class="small muted" style="margin:0 0 8px">Ranges as of ${d(P.draws_day)} (they move slowly and are re-made about weekly); best-fit numbers up to ${d(last)}.</p>` : "";
+      ? `<p class="mt-0 mb-2 text-sm text-muted">Ranges as of ${d(P.draws_day)} (they move slowly and are re-made about weekly); best-fit numbers up to ${d(last)}.</p>` : "";
   }
 
   chartPhysio(days) {   // the model's LT1, CP and MAP, then the plan's forecast (dashed)

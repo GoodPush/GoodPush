@@ -19,17 +19,17 @@ class AthleteMenu {
     const a = S.athletes, list = a.athletes.map((x) => `<div class="athrow"><button type="button" class="athitem${x.name === a.current ? " on" : ""}"
       data-athlete="${esc(x.name)}" ${x.name === a.current || x.missing || !LOCAL ? "disabled" : ""} title="${esc(x.folder)}">
       <span class="athcheck">${x.name === a.current ? "✓" : ""}</span><span>${esc(x.name)}</span>
-      ${x.missing ? '<span class="small muted">folder missing</span>' : x.name === a.default ? '<span class="small muted">default</span>' : ""}</button>
+      ${x.missing ? '<span class="ml-auto text-sm text-muted">folder missing</span>' : x.name === a.default ? '<span class="ml-auto text-sm text-muted">default</span>' : ""}</button>
       ${LOCAL ? `<button type="button" class="athdel" data-folder="${esc(x.name)}" title="${x.missing ? `Where is ${esc(x.name)}'s folder now?` : `Move ${esc(x.name)}'s folder (now ${esc(x.folder)})`}" aria-label="${esc(x.name)}'s folder">📁</button>` : ""}
       ${LOCAL && x.name !== a.current ? `<button type="button" class="athdel" data-remove="${esc(x.name)}" title="Remove ${esc(x.name)} from this computer" aria-label="Remove ${esc(x.name)}">×</button>` : ""}</div>`).join("");
-    if (!LOCAL) return `<div class="athhead">Athlete</div>${list}<div class="small muted athnote">Switch or add athletes on the computer running goodpush.</div>`;
+    if (!LOCAL) return `<div class="athhead">Athlete</div>${list}<div class="athnote text-sm text-muted">Switch or add athletes on the computer running goodpush.</div>`;
     return `<div class="athhead">Athlete</div>
-    ${list || `<div class="small muted athnote">Only this folder so far: ${esc(a.name || "unnamed")}.</div>`}
+    ${list || `<div class="athnote text-sm text-muted">Only this folder so far: ${esc(a.name || "unnamed")}.</div>`}
     <div class="athadd" id="athmove" hidden></div>
     <details class="athadd"><summary>+ Add athlete</summary>
-      <label class="small">Name <input type="text" id="athname" placeholder="e.g. alex" autocomplete="off" spellcheck="false"></label>
-      <label class="small">Folder <input type="text" id="athfolder" placeholder="${esc(this.folderFor("name"))}" spellcheck="false"></label>
-      <div class="small muted">A new folder gets its own settings; the athlete signs in to Garmin etc. under Settings.</div>
+      <label class="mt-2 block text-sm">Name <input type="text" id="athname" placeholder="e.g. alex" autocomplete="off" spellcheck="false"></label>
+      <label class="mt-2 block text-sm">Folder <input type="text" id="athfolder" placeholder="${esc(this.folderFor("name"))}" spellcheck="false"></label>
+      <div class="text-sm text-muted">A new folder gets its own settings; the athlete signs in to Garmin etc. under Settings.</div>
       <button type="button" class="btn sm primary" id="athaddbtn">Add and switch</button>
     </details>`;
   }
@@ -62,10 +62,10 @@ class AthleteMenu {
   folderForm(name) {
     const x = S.athletes.athletes.find((a) => a.name === name), box = $("#athmove");
     box.hidden = false;
-    box.innerHTML = `<div class="small"><b>${x.missing ? `Where is ${esc(name)}'s folder now?` : `Move ${esc(name)}'s folder`}</b></div>
-      <div class="small muted">${x.missing ? `It isn't at ${esc(x.folder)} any more: give the folder it's in now (the one with their goodpush.toml).`
+    box.innerHTML = `<div class="text-sm"><b>${x.missing ? `Where is ${esc(name)}'s folder now?` : `Move ${esc(name)}'s folder`}</b></div>
+      <div class="text-sm text-muted">${x.missing ? `It isn't at ${esc(x.folder)} any more: give the folder it's in now (the one with their goodpush.toml).`
         : `Now in ${esc(x.folder)}. Pick a new or empty folder; on another drive it's copied and checked, then the old one is deleted.`}</div>
-      <label class="small">Folder <input type="text" id="athmovepath" value="${esc(x.missing ? "" : x.folder)}" spellcheck="false"></label>
+      <label class="mt-2 block text-sm">Folder <input type="text" id="athmovepath" value="${esc(x.missing ? "" : x.folder)}" spellcheck="false"></label>
       <button type="button" class="btn sm primary" id="athmovebtn">${x.missing ? "Use this folder" : "Move"}</button>`;
     $("#athmovebtn").addEventListener("click", () => this.move(name));
     $("#athmovepath").focus();
