@@ -227,7 +227,7 @@ class CalendarPage extends Page {
 
   html() {
     if (!this.CAL || this.calKey !== this.calKeyNow()) this.loadCal();
-    if (!this.CAL) return '<h1>Calendar</h1><div class="loading">Loading…</div>';
+    if (!this.CAL) return '<h1>Calendar</h1><div class="py-10 text-center text-muted">Loading…</div>';
     if (!this.CAL.tss) return '<h1>Calendar</h1><div class="card">Couldn\'t load the calendar. Run <code>goodpush run</code> first.</div>';
     return `
   <div class="${ROW}"><h1>Calendar</h1>${hint(CAL_HELP)}</div>
@@ -240,15 +240,15 @@ class CalendarPage extends Page {
     ${seasonBlocks.tools()}
   </div>
   ${sessionModal.proposalCard()}
-  <div class="${BAR} ${POP} [&[hidden]]:hidden" id="awaybar" role="dialog" aria-label="Days away picked" hidden><span class="mr-auto" id="awaysel"></span><button class="btn sm primary" id="awayrm">Remove</button><button class="btn sm" id="awaynone">Cancel</button></div>
-  ${sessionMoves.CLIP ? `<div class="${BAR} ${COPIED}"><span class="mr-auto">📋 <b>${esc(sessionMoves.CLIP.title)}</b> copied · click a day to paste it (or Cmd / Ctrl+V over a day); hold Shift to paste on more days</span><button class="btn sm" id="clipdone">Done</button></div>` : ""}
+  <div class="${BAR} ${POP} [&[hidden]]:hidden" id="awaybar" role="dialog" aria-label="Days away picked" hidden><span class="mr-auto" id="awaysel"></span><button class="btn btn-sm btn-primary" id="awayrm">Remove</button><button class="btn btn-sm" id="awaynone">Cancel</button></div>
+  ${sessionMoves.CLIP ? `<div class="${BAR} ${COPIED}"><span class="mr-auto">📋 <b>${esc(sessionMoves.CLIP.title)}</b> copied · click a day to paste it (or Cmd / Ctrl+V over a day); hold Shift to paste on more days</span><button class="btn btn-sm" id="clipdone">Done</button></div>` : ""}
   <div class="mt-2.5 flex flex-wrap items-center gap-2">
-    <button class="btn sm" id="caltoday">Today</button>
-    <label class="flex items-center gap-1.5 text-sm text-ink2">Go to <input class="min-h-8.5 w-auto px-2 py-0.75" type="date" id="calgoto" min="${this.CAL.start}" max="${addDays(this.CAL.start, this.calModel().n - 1)}" value="${this.calFocus != null ? this.calModel().dates[this.calFocus * 7] : this.CAL.today}"></label>
-    <button class="btn sm" id="calaway" title="Days you can't ride (travel, work): the plan works around them">Days away</button>
-    <button class="btn sm mr-auto" id="calclear" title="Your changes from today on that aren't locked go back to the plan">
+    <button class="btn btn-sm" id="caltoday">Today</button>
+    <label class="flex items-center gap-1.5 text-sm text-ink2">Go to <input class="input h-8.5 w-auto px-2" type="date" id="calgoto" min="${this.CAL.start}" max="${addDays(this.CAL.start, this.calModel().n - 1)}" value="${this.calFocus != null ? this.calModel().dates[this.calFocus * 7] : this.CAL.today}"></label>
+    <button class="btn btn-sm" id="calaway" title="Days you can't ride (travel, work): the plan works around them">Days away</button>
+    <button class="btn btn-sm mr-auto" id="calclear" title="Your changes from today on that aren't locked go back to the plan">
       Clear my changes</button>
-    <button class="btn sm" id="calnew" title="Build your own workout: drag blocks or write it as text">New workout</button>
+    <button class="btn btn-sm" id="calnew" title="Build your own workout: drag blocks or write it as text">New workout</button>
   </div>
   <div class="cal${sessionMoves.CLIP ? " pasting" : ""} ${CAL_BOX}" id="cal">
     <div class="${CAL_HEAD}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Week"].map((d) => `<div class="${CAL_HEAD_DAY}">${d}</div>`).join("")}</div>

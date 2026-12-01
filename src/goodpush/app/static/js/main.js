@@ -150,7 +150,7 @@ class Router {
     return who ? `<div class="${cls} mt-0 mb-3">
     <b>${esc(who)} wants to sync with this computer.</b> Allow it only if that's your other computer joining
     with the code shown here: it will read and change your training data.
-    <div class="mt-2 flex flex-wrap items-center gap-2.5"><button class="btn primary" data-peer-allow="1">Allow</button>
+    <div class="mt-2 flex flex-wrap items-center gap-2.5"><button class="btn btn-primary" data-peer-allow="1">Allow</button>
       <button class="btn" data-peer-allow="0">Deny</button></div></div>` : "";
   }
 

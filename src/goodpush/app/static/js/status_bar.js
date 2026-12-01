@@ -15,6 +15,11 @@ export const syncIcon = (level) => `<svg viewBox="0 0 24 24" aria-hidden="true">
 const LEVEL_LABEL = {ok: "Up to date", warn: "Garmin is behind", bad: "Last update had a problem", off: "Garmin not connected",
   run: "Updating…"};
 
+// a Setup task's needed / optional mark (daisyUI's badge; whole class names here, so the build finds them)
+const TAG = "ml-1.5 badge h-auto rounded-full border-0 px-1.75 py-px align-baseline text-2xs font-semibold";
+// a light for a sync source (daisyUI's status dot): ok, warn, bad, or grey
+const LED = {ok: "bg-good", warn: "bg-warn", bad: "bg-bad"};
+export const led = (s, cls = "") => `<span class="status size-2.25 flex-none ${LED[s] || "bg-muted"}${cls ? " " + cls : ""}"></span>`;
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
 // days between today and the newest morning (sleep / HRV) goodpush has; null: none at all
 export function wellnessAge() {
@@ -85,12 +90,12 @@ class SyncStatus {
   popover() {
     const lv = this.level(), G = S.garmin_api || {}, peers = this.peers();
     return `<div class="stpop" role="dialog" aria-label="Sync status"><h4>${LEVEL_LABEL[lv]}</h4>
-      <div class="strows">${this.rows().map(([s, k, w]) => `<div class="strow"><span class="led ${s}"></span><span>${esc(k)}</span><span class="when">${esc(w)}</span></div>`).join("")}</div>
+      <div class="strows">${this.rows().map(([s, k, w]) => `<div class="strow">${led(s)}<span>${esc(k)}</span><span class="when">${esc(w)}</span></div>`).join("")}</div>
       <div class="text-sm text-muted">${this.note()}</div>
       <div class="flex flex-wrap items-center gap-2.5">${G.configured
-        ? `<button class="btn sm primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
-        : '<a class="btn sm primary" href="#settings/keys">Connect Garmin</a>'}
-        ${peers.length && LOCAL ? `<button class="btn sm" data-st="peer_sync_all">Sync other computer</button>` : ""}
+        ? `<button class="btn btn-sm btn-primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
+        : '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect Garmin</a>'}
+        ${peers.length && LOCAL ? `<button class="btn btn-sm" data-st="peer_sync_all">Sync other computer</button>` : ""}
         <span class="flex-1"></span><a class="text-sm" href="#sync">All sync details →</a></div></div>`;
   }
 }
@@ -107,15 +112,15 @@ class SetupTasks {
     const G = S.garmin_api || {}, P = S.physio, C = P?.full_run_cores, I = S.intervals_icu || {}, inc = S.incyclist || {};
     return [
       {key: "garmin", title: "Connect Garmin", text: "Your Personal API key, once. Sleep, HRV and rides then come in by themselves.",
-        done: G.configured || wellnessAge() != null, act: '<a class="btn sm primary" href="#settings/keys">Connect</a>', required: true},
+        done: G.configured || wellnessAge() != null, act: '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect</a>', required: true},
       {key: "history", title: "Bring in your whole history",
         text: `goodpush started with your last 90 days${S.import_guide?.first ? ` (rides from ${esc(niceDate(S.import_guide.first))})` : ""}. Your account export makes fitness, thresholds and the plan much better: <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">ask Garmin for it</a> (or Strava: Settings → My Account → Download your archive), then drop the .zip anywhere in the app.`,
-        done: !S.import_guide?.show, act: '<label class="btn sm">Choose the .zip<input type="file" id="setupzip" accept=".zip,application/zip" hidden></label>'},
+        done: !S.import_guide?.show, act: '<label class="btn btn-sm">Choose the .zip<input type="file" id="setupzip" accept=".zip,application/zip" hidden></label>'},
       {key: "model", title: "Run the full model",
         text: `Your thresholds and the plan's sessions come from a quick best fit with no ranges. The full run takes about an hour (2 h at most)${C ? ` and keeps ${C.chains} of ${C.all} cores busy` : ""} at low priority: best started overnight.`,
-        done: !P || !!P.cp_p05, act: '<a class="btn sm" href="#model">Model page</a>'},
+        done: !P || !!P.cp_p05, act: '<a class="btn btn-sm" href="#model">Model page</a>'},
       {key: "rideapp", title: "Send your plan to a ride app", text: "intervals.icu or Incyclist get each planned session with its steps.",
-        done: !!I.configured || !!inc.sync, act: '<a class="btn sm" href="#settings/icu">Settings</a>', optional: true},
+        done: !!I.configured || !!inc.sync, act: '<a class="btn btn-sm" href="#settings/icu">Settings</a>', optional: true},
     ];
   }
 
@@ -140,9 +145,9 @@ class SetupTasks {
     const T = this.shown(), first = T.find((t) => !t.done);
     return `<div class="stpop" role="dialog" aria-label="Setup"><h4>Finish setting up</h4>
       ${T.map((t) => `<div class="task${t.done ? " done" : ""}"><span class="chk">${t.done ? "✓" : ""}</span><div>
-        <b>${esc(t.title)}</b>${!t.done && t.required ? '<span class="tag">needed</span>' : !t.done && t.optional ? '<span class="tag opt">optional</span>' : ""}
-        ${t.done ? "" : `<p>${t.text}</p><div class="acts">${t === first ? t.act.replace('class="btn sm"', 'class="btn sm primary"') : t.act}
-          ${t.required ? "" : `<button class="btn sm ghost" data-later="${t.key}">Later</button><button class="btn sm ghost" data-hide="${t.key}">Don't show</button>`}</div>`}
+        <b>${esc(t.title)}</b>${!t.done && t.required ? `<span class="${TAG} bg-warn-bg text-warn">needed</span>` : !t.done && t.optional ? `<span class="${TAG} bg-surface2 text-muted">optional</span>` : ""}
+        ${t.done ? "" : `<p>${t.text}</p><div class="acts">${t === first ? t.act.replace('class="btn btn-sm"', 'class="btn btn-sm btn-primary"') : t.act}
+          ${t.required ? "" : `<button class="btn btn-sm btn-ghost" data-later="${t.key}">Later</button><button class="btn btn-sm btn-ghost" data-hide="${t.key}">Don't show</button>`}</div>`}
       </div></div>`).join("")}</div>`;
   }
 }
@@ -166,7 +171,7 @@ class StatusBar {
     box.innerHTML = `${showSetup ? `<button class="setuppill" id="setupbtn" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "setup"}"
         title="Setup: ${done} of ${T.length} done">${this.ring(done, T.length)}<span class="lbl">Setup</span><span class="n">${done}/${T.length}</span></button>` : ""}
       <span class="syncwrap${this.open === "sync" ? " open" : ""}">
-        <button class="btn sm ghost circle syncicon s-${lv}" id="syncicon" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "sync"}"
+        <button class="btn btn-sm btn-ghost btn-circle syncicon s-${lv}" id="syncicon" type="button" aria-haspopup="dialog" aria-expanded="${this.open === "sync"}"
           aria-label="Sync status: ${esc(tip)}">${syncIcon(lv)}<i class="dot"></i></button>
         <span class="sttip" role="tooltip">${esc(tip)}</span></span>
       ${this.open === "sync" ? syncStatus.popover() : this.open === "setup" ? setupTasks.popover() : ""}`;

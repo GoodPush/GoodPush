@@ -33,8 +33,8 @@ class DiagnosticsCard {
     if (!D) return `<p class="${NOTE} m-0">${this.loading ? "Loading…" : "Open this section to see the details."}</p>`;
     return `
     <div class="${ROW} mb-3">
-      <button class="btn sm" id="diagcopy" type="button">Copy for a bug report</button>
-      <button class="btn sm" id="diagreload" type="button">Refresh</button>
+      <button class="btn btn-sm" id="diagcopy" type="button">Copy for a bug report</button>
+      <button class="btn btn-sm" id="diagreload" type="button">Refresh</button>
       <span class="${NOTE}">As of ${esc(D.made || "")}</span></div>
     <p class="${NOTE} mt-0 mb-3.5">The copy leaves out your folders, names and sign-ins, so it can go in a
       public bug report. Folders and logs below stay on this computer.</p>
@@ -57,7 +57,7 @@ class DiagnosticsCard {
   }
 
   folder(f) {
-    return `<code class="font-[ui-monospace,Consolas,monospace] text-xs leading-[normal] wrap-anywhere">${esc(f.value)}</code>${LOCAL ? ` <button class="btn sm" type="button" data-reveal-folder="${esc(f.folder)}">Show</button>` : ""}`;
+    return `<code class="font-[ui-monospace,Consolas,monospace] text-xs leading-[normal] wrap-anywhere">${esc(f.value)}</code>${LOCAL ? ` <button class="btn btn-sm" type="button" data-reveal-folder="${esc(f.folder)}">Show</button>` : ""}`;
   }
 
   logPicker() {
@@ -71,13 +71,13 @@ class DiagnosticsCard {
     const app = logs.filter((l) => l.where === "app"), runs = logs.filter((l) => l.where === "run");
     return `<div class="${ROW}">
       <label class="f min-w-55 flex-1">Log
-        <select id="diaglog">${app.length ? `<optgroup label="The app">${app.map(opt).join("")}</optgroup>` : ""}
+        <select class="select" id="diaglog">${app.length ? `<optgroup label="The app">${app.map(opt).join("")}</optgroup>` : ""}
           ${runs.length ? `<optgroup label="Runs (fits, refreshes, rides)">${runs.map(opt).join("")}</optgroup>` : ""}</select></label>
       <label class="f max-w-35">Last
-        <select id="diaglines">${LOG_LINES.map((n) => `<option value="${n}"${n === this.lines ? " selected" : ""}>${n} lines</option>`).join("")}</select></label>
-      <button class="btn sm self-end" id="diaglogload" type="button">Reload log</button>
-      <button class="btn sm self-end" id="diaglogcopy" type="button">Copy log</button>
-      ${LOCAL ? '<button class="btn sm self-end" id="diaglogshow" type="button">Show file</button>' : ""}</div>`;
+        <select class="select" id="diaglines">${LOG_LINES.map((n) => `<option value="${n}"${n === this.lines ? " selected" : ""}>${n} lines</option>`).join("")}</select></label>
+      <button class="btn btn-sm self-end" id="diaglogload" type="button">Reload log</button>
+      <button class="btn btn-sm self-end" id="diaglogcopy" type="button">Copy log</button>
+      ${LOCAL ? '<button class="btn btn-sm self-end" id="diaglogshow" type="button">Show file</button>' : ""}</div>`;
   }
 
   logText() {

@@ -3,7 +3,7 @@ import {ask, Pref} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S, toast} from "../api.js";
 import {$, boxSigma, css, expSmooth, esc, fmt, hhmm, mmss} from "../util.js";
-import {hint, niceDate, tile, zoneVar} from "../widgets.js";
+import {BADGE, hint, niceDate, tile, tone, zoneVar} from "../widgets.js";
 import {router} from "../main.js";
 import {markers} from "../markers.js";
 import {HR_ZONE_NAMES, ZONE_NAMES} from "./rides.js";
@@ -149,8 +149,8 @@ class RidePage extends Page {
     const day = niceDate(a.date, {weekday: "long", day: "numeric", month: "long", year: "numeric"});
     const time = a.start && a.start.length > 10 ? " · " + esc(a.start.slice(11)) : "";
     const kind = `${esc(a.type || "")}${a.indoor ? " (indoor)" : ""}`;
-    const workout = a.workout ? ` · <span class="chip">${esc(a.type_name || a.workout)}</span>` : "";
-    const source = `<span class="chip" title="Where this ride's data comes from">${this.rideSource(a)}</span>`;
+    const workout = a.workout ? ` · <span class="${BADGE} ${tone()}">${esc(a.type_name || a.workout)}</span>` : "";
+    const source = `<span class="${BADGE} ${tone()}" title="Where this ride's data comes from">${this.rideSource(a)}</span>`;
     return `${source}${this.rideAlso(a)} ${day}${time} · ${kind}${workout}`;
   }
 
@@ -161,7 +161,7 @@ class RidePage extends Page {
     const names = [...new Set(ids.map((x) => x.startsWith("goodpush_") ? "goodpush"
       : x.startsWith("garmin_") ? "Garmin" : "Strava"))].join(" and ");
     const tip = "The copies were merged: its time, TSS and hours count once";
-    return ` <span class="chip" title="${tip}">also recorded by ${names}</span>`;
+    return ` <span class="${BADGE} ${tone()}" title="${tip}">also recorded by ${names}</span>`;
   }
 
   // goodpush's own recording that Strava doesn't have yet (Strava's ids are plain numbers)
@@ -259,9 +259,9 @@ class RidePage extends Page {
   // why this ride's power is set aside (metrics.power_check), and the way back
   powerNote(a) {
     if (a.power_ignored === "marked") return `<div class="card ${ROW} text-sm">You marked this ride's power as wrong: it counts as a ride without power (load from heart rate, no best powers).
-      <span class="flex-1"></span><button class="btn sm" data-rpower="">Use its power again</button></div>`;
+      <span class="flex-1"></span><button class="btn btn-sm" data-rpower="">Use its power again</button></div>`;
     if (a.power_ignored === "heart rate") return `<div class="card ${ROW} text-sm">Its best powers are set aside: minutes far above your usual while heart rate stayed under threshold – most likely a power meter glitch. Its time and load still count.
-      <span class="flex-1"></span><button class="btn sm" data-rpower="keep">They're real – keep them</button><button class="btn sm" data-rpower="bad">All its power is wrong</button></div>`;
+      <span class="flex-1"></span><button class="btn btn-sm" data-rpower="keep">They're real – keep them</button><button class="btn btn-sm" data-rpower="bad">All its power is wrong</button></div>`;
     return "";
   }
 
@@ -287,7 +287,7 @@ class RidePage extends Page {
         TimeWindow.of("ride").view = null;
         router.render();
       }).catch(() => {});
-      return `<p><a href="#rides">← Rides</a></p><div class="loading">Loading ride…</div>`;
+      return `<p><a href="#rides">← Rides</a></p><div class="py-10 text-center text-muted">Loading ride…</div>`;
     }
     if (this.RIDE.error) return `<p><a href="#rides">← Rides</a></p><div class="card">${esc(this.RIDE.error)}</div>`;
     const a = this.RIDE, st = a.streams;
@@ -306,10 +306,10 @@ class RidePage extends Page {
     const notes = [a.description, a.private_note].filter((x) => x).map((x) => `<p class="mt-1.5 mb-0">${esc(x)}</p>`).join("");
     return `
   <div class="${ROW}"><a href="#rides">← Rides</a><span class="flex-1"></span>
-    ${a.prev ? `<a class="btn sm" href="#ride/${encodeURIComponent(a.prev)}">← Older</a>` : ""}${a.next ? `<a class="btn sm" href="#ride/${encodeURIComponent(a.next)}">Newer →</a>` : ""}
-    ${this.stravaMissing(a) ? `<button class="btn sm" id="rstrava" title="Opens Strava's upload page and a folder with this ride's file (drag it onto the page) and a picture of the workout (add it to the activity as a photo); its title goes on the clipboard">Send to Strava</button>` : ""}
-    ${a.sport === "ride" && !a.power_ignored && a.avg_power ? `<button class="btn sm" data-rpower="bad" title="A broken power meter: this ride counts as one without power (load from heart rate; no best powers, no FTP from it)">Power is wrong</button>` : ""}
-    <button class="btn sm danger" id="rdel">Delete</button></div>
+    ${a.prev ? `<a class="btn btn-sm" href="#ride/${encodeURIComponent(a.prev)}">← Older</a>` : ""}${a.next ? `<a class="btn btn-sm" href="#ride/${encodeURIComponent(a.next)}">Newer →</a>` : ""}
+    ${this.stravaMissing(a) ? `<button class="btn btn-sm" id="rstrava" title="Opens Strava's upload page and a folder with this ride's file (drag it onto the page) and a picture of the workout (add it to the activity as a photo); its title goes on the clipboard">Send to Strava</button>` : ""}
+    ${a.sport === "ride" && !a.power_ignored && a.avg_power ? `<button class="btn btn-sm" data-rpower="bad" title="A broken power meter: this ride counts as one without power (load from heart rate; no best powers, no FTP from it)">Power is wrong</button>` : ""}
+    <button class="btn btn-sm btn-error btn-outline" id="rdel">Delete</button></div>
   <h1 class="mt-3">${esc(a.name || "Ride")}</h1>
   <p class="sub">${this.rideLine(a)}</p>
   ${notes ? `<div class="card text-sm">${notes}</div>` : ""}
@@ -329,9 +329,9 @@ class RidePage extends Page {
   <h2>Power and heart rate</h2>
   <div class="card">
     <div class="${ROW}"><div class="legend"><span><i style="background:var(--s1)"></i>Power</span><span><i style="background:var(--muted)"></i>FTP</span>${a.plan ? `<span title="The planned targets in their zone colours, lined up with the reps the ride was scored on"><i class="opacity-40" style="background:${this.ridePlanColor(a)}"></i>Planned: <a href="#calendar">${esc(a.plan.title)}</a></span>${a.plan.steps.some((s) => s[4] === 2) ? `<span><i class="opacity-15" style="background:${this.ridePlanColor(a)}"></i>Missed rep (fainter)</span>` : ""}` : ""}</div><span class="flex-1"></span>
-      <label class="${CHECK}" title="Average the power over a moving window">Smoothing <input type="range" id="smooth" min="0" max="120" step="5" class="m-0 h-auto w-27.5 accent-(--s1)" value="${this.rideSmooth}"> <span id="smoothv" class="min-w-14">${this.smoothLabel(this.rideSmooth)}</span></label>
-      <div class="seg" id="rzoom"><button data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button data-z="left" title="Earlier" aria-label="Earlier">◀</button><button data-z="right" title="Later" aria-label="Later">▶</button><button data-z="fit">Whole ride</button></div>
-      ${(a.intervals?.intervals || []).length ? `<label class="${CHECK}"><input type="checkbox" id="rivshow" class="m-0 size-4" ${this.rideIv.value ? "checked" : ""}> Highlight intervals</label>` : ""}</div>
+      <label class="${CHECK}" title="Average the power over a moving window">Smoothing <input type="range" id="smooth" min="0" max="120" step="5" class="range range-xs m-0 w-27.5 text-(--s1)" value="${this.rideSmooth}"> <span id="smoothv" class="min-w-14">${this.smoothLabel(this.rideSmooth)}</span></label>
+      <div class="join" id="rzoom"><button class="btn join-item" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button class="btn join-item" data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button class="btn join-item" data-z="left" title="Earlier" aria-label="Earlier">◀</button><button class="btn join-item" data-z="right" title="Later" aria-label="Later">▶</button><button class="btn join-item" data-z="fit">Whole ride</button></div>
+      ${(a.intervals?.intervals || []).length ? `<label class="${CHECK}"><input type="checkbox" id="rivshow" class="checkbox checkbox-xs checkbox-primary m-0" ${this.rideIv.value ? "checked" : ""}> Highlight intervals</label>` : ""}</div>
     <div class="mt-1 mb-0.5 text-sm text-muted"><span id="rview">Whole ride</span> · drag across a chart to select a stretch, drag its edges to adjust · Ctrl + wheel or pinch to zoom, Shift + drag to move along</div>
     <div class="selgrid lg:grid-cols-[minmax(0,1fr)_340px]"><div>
     <div class="${WITH_HIST}"><div id="rpow" class="${CHART}"></div><div id="rpowH" class="${SIDE_HIST}"></div></div>
@@ -372,7 +372,7 @@ class RidePage extends Page {
     const R = a.ramp, rec = R.recovery || {}, at = R.hr_at || {};
     const higher = R.max_hr != null && R.max_hr > (R.max_hr_set || R.max_hr_now || 0);
     const maxSub = `${R.max_hr_set ? `your setting: ${fmt(R.max_hr_set)}` : `in use: ${fmt(R.max_hr_now)} (from your rides)`}` +
-      (higher ? ` <button class="btn sm" data-maxhr="${R.max_hr}">Use ${fmt(R.max_hr)} as my max HR</button>` : "");
+      (higher ? ` <button class="btn btn-sm" data-maxhr="${R.max_hr}">Use ${fmt(R.max_hr)} as my max HR</button>` : "");
     const atTile = (k, tip) => tile(`HR at ${k}`, at[k]?.hr != null ? fmt(at[k].hr) : "–", at[k]?.hr != null ? "bpm" : "",
       at[k]?.w ? `at ${fmt(at[k].w)} W (your ${k} now)` : `no ${k} yet`, "", tip);
     const steps = (R.steps || []).map((s) => `<tr${s.held ? "" : ' class="text-muted"'}><td>${esc(s.name)}${s.held ? "" : " (stopped)"}</td>

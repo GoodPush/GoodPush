@@ -1,6 +1,7 @@
 // Days away: pick days, add a note, remove (AwayDays).
 import {api, toast} from "../api.js";
 import {$, addDays, esc} from "../util.js";
+import {MODAL, MODAL_BOX, MODAL_X} from "../controls.js";
 import {hint, niceDate} from "../widgets.js";
 import {router} from "../main.js";
 import {calendarPage, EDIT_ROW, ROW} from "./calendar.js";
@@ -53,17 +54,17 @@ class AwayDays {
     const span = (a, b) => a === b ? niceDate(a) : `${niceDate(a)} – ${niceDate(b)}`;
     const list = this.awayRanges().filter((r) => r[1] >= calendarPage.CAL.today);
     const el = document.createElement("div");
-    el.className = "modal";
-    el.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-label="Days away">
-    <button class="modal-x" aria-label="Close">×</button>
+    el.className = MODAL;
+    el.innerHTML = `<div class="${MODAL_BOX} max-w-140" role="dialog" aria-modal="true" aria-label="Days away">
+    ${MODAL_X}
     <div class="sess-head"><div class="sess-title">Days away</div>${hint("Days you can't ride.\n• No session goes on them\n• Key sessions and the long ride move to the days around\n• The week's hours shrink with them")}</div>
     ${list.length ? `<div>${list.map(([a, b, n]) => `<div class="${ROW} border-b border-grid py-1.25"><span class="mr-auto">✈ ${esc(span(a, b))}${n ? ` · <span class="text-muted">${esc(n)}</span>` : ""}</span>
-      <button class="btn sm" data-from="${a}" data-to="${b}">Remove</button></div>`).join("")}</div>` : '<p class="text-sm text-muted">None planned.</p>'}
+      <button class="btn btn-sm" data-from="${a}" data-to="${b}">Remove</button></div>`).join("")}</div>` : '<p class="text-sm text-muted">None planned.</p>'}
     <div class="${EDIT_ROW} mt-3">
-      <label class="f">From<input type="date" id="aw-from" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
-      <label class="f">To<input type="date" id="aw-to" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
-      <label class="f">Note<input type="text" id="aw-note" maxlength="80" placeholder="e.g. work trip"></label>
-      <button class="btn sm primary" id="aw-add">Add</button>
+      <label class="f">From<input class="input" type="date" id="aw-from" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
+      <label class="f">To<input class="input" type="date" id="aw-to" min="${calendarPage.CAL.today}" value="${calendarPage.CAL.today}"></label>
+      <label class="f">Note<input class="input" type="text" id="aw-note" maxlength="80" placeholder="e.g. work trip"></label>
+      <button class="btn btn-sm btn-primary" id="aw-add">Add</button>
     </div></div>`;
     const close = () => { el.remove(); document.removeEventListener("keydown", esc_); };
     const esc_ = (e) => { if (e.key === "Escape") close(); };
@@ -72,7 +73,7 @@ class AwayDays {
       calendarPage.CAL._m = null; close(); router.render();
       api.action({action: "away", from, to, note, remove}, remove ? "Days away removed – updating the plan…" : "Days away added – updating the plan…");
     };
-    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".modal-x")) close(); });
+    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-close]")) close(); });
     document.addEventListener("keydown", esc_);
     el.querySelector("#aw-from").addEventListener("change", (e) => { const t = el.querySelector("#aw-to"); if (t.value < e.target.value) t.value = e.target.value; });
     el.querySelectorAll("[data-from]").forEach((b) => b.addEventListener("click", () => set(b.dataset.from, b.dataset.to, "", true)));

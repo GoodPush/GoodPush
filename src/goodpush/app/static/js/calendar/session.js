@@ -1,8 +1,8 @@
 // A day's session in the calendar: details, proposals, accept / decline (SessionModal).
 import {api, S, toast} from "../api.js";
 import {esc, fmt, hhmm, mmss} from "../util.js";
-import {ask} from "../controls.js";
-import {adjustRow, niceDate, profileSVG, rideable, rideButton, rideIt, stepsList, today, TYPE_LABEL}
+import {ask, MODAL, MODAL_BOX, MODAL_X} from "../controls.js";
+import {adjustRow, BADGE, niceDate, profileSVG, rideable, rideButton, rideIt, stepsList, today, tone, TYPE_LABEL}
   from "../widgets.js";
 import {router} from "../main.js";
 import {markers} from "../markers.js";
@@ -73,7 +73,7 @@ class SessionModal {
     const tip = c.minutes != null ? `rode ${hhmm(c.minutes)} of ${hhmm(p.minutes)}` + (c.ride_workout ? ` (${c.ride_workout})` : "") :
       c.ratio != null ? `${hhmm(c.on_s / 60)} of ${hhmm(c.planned_s / 60)} on target` +
       (c.avg_pct ? `, efforts at ${Math.round(c.avg_pct * 100)}% of the target middle` : "") : (c.ride_workout ? `rode: ${c.ride_workout}` : "");
-    return ` <span class="chip ${cls}" title="${esc(tip)}">${txt}${pct}</span>`;
+    return ` <span class="${BADGE} ${tone(cls)}" title="${esc(tip)}">${txt}${pct}</span>`;
   }
 
   calProposed(ds) {
@@ -101,31 +101,31 @@ class SessionModal {
     } else if (r) {
       went = `<div class="card sm text-sm">Linked: <a href="#ride/${encodeURIComponent(r.id)}">${esc(r.name || "ride")}</a> – scoring it…</div>`;
     }
-    const files = [p.fit ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(p.fit)}" download>Workout (.fit)</a>` : "",
-      p.zwo ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(p.zwo)}" download>Zwift / Incyclist (.zwo)</a>` : "",
-      p.icu ? `<a class="btn sm" href="/files/workouts/${encodeURIComponent(p.icu)}" download title="Paste into an intervals.icu workout">intervals.icu (.txt)</a>` : ""].join("");
+    const files = [p.fit ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(p.fit)}" download>Workout (.fit)</a>` : "",
+      p.zwo ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(p.zwo)}" download>Zwift / Incyclist (.zwo)</a>` : "",
+      p.icu ? `<a class="btn btn-sm" href="/files/workouts/${encodeURIComponent(p.icu)}" download title="Paste into an intervals.icu workout">intervals.icu (.txt)</a>` : ""].join("");
     const future = !past;
     const edit = !future ? "" : `<div class="${EDIT_ROW} mt-2.5">
-    ${p.type !== "rest" ? `<label class="f">Duration (min)<input type="number" id="sm-min" min="20" max="480" step="5" value="${esc(Math.round(p.minutes || 0))}"></label>
-      <button class="btn sm" id="sm-setmin">Set duration</button>` : ""}
-    ${p.type !== "rest" ? `<label class="f">Add to day<input type="date" id="sm-day" min="${calendarPage.CAL.today}" value="${ds}"></label>
-      <button class="btn sm" id="sm-move">Move there</button>` : ""}
+    ${p.type !== "rest" ? `<label class="f">Duration (min)<input class="input" type="number" id="sm-min" min="20" max="480" step="5" value="${esc(Math.round(p.minutes || 0))}"></label>
+      <button class="btn btn-sm" id="sm-setmin">Set duration</button>` : ""}
+    ${p.type !== "rest" ? `<label class="f">Add to day<input class="input" type="date" id="sm-day" min="${calendarPage.CAL.today}" value="${ds}"></label>
+      <button class="btn btn-sm" id="sm-move">Move there</button>` : ""}
     </div>
     <div class="${ROW} mt-2">
-      ${p.type !== "rest" ? '<button class="btn sm danger" id="sm-del">Delete</button>' : ""}
-      ${p.type !== "rest" ? '<button class="btn sm" id="sm-build">Edit in the builder</button>' : '<button class="btn sm" id="sm-build">Build a workout for this day</button>'}
-      ${p.custom && key === ds ? `<button class="btn sm" id="sm-reset">Back to the plan's version</button>` : ""}</div>`;
+      ${p.type !== "rest" ? '<button class="btn btn-sm btn-error btn-outline" id="sm-del">Delete</button>' : ""}
+      ${p.type !== "rest" ? '<button class="btn btn-sm" id="sm-build">Edit in the builder</button>' : '<button class="btn btn-sm" id="sm-build">Build a workout for this day</button>'}
+      ${p.custom && key === ds ? `<button class="btn btn-sm" id="sm-reset">Back to the plan's version</button>` : ""}</div>`;
     const marks = p.type === "rest" || !(past || today) ? "" : `
-    <button class="btn sm" data-do="done">${p.status === "done" && !p.ride ? "✓ Done (undo)" : "Mark done"}</button>
-    <button class="btn sm" data-do="skipped">${p.status === "skipped" ? "Skipped (undo)" : "Skipped"}</button>
-    ${p.ride || p.compliance?.ride ? '<button class="btn sm" data-do="unlink">Unlink ride</button>' : ""}`;
+    <button class="btn btn-sm" data-do="done">${p.status === "done" && !p.ride ? "✓ Done (undo)" : "Mark done"}</button>
+    <button class="btn btn-sm" data-do="skipped">${p.status === "skipped" ? "Skipped (undo)" : "Skipped"}</button>
+    ${p.ride || p.compliance?.ride ? '<button class="btn btn-sm" data-do="unlink">Unlink ride</button>' : ""}`;
     const el = document.createElement("div");
     const tune = new SessionTune(el, key, p, s);
-    el.className = "modal";
-    el.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-label="${esc(p.title)}">
-    <button class="modal-x" aria-label="Close">×</button>
+    el.className = MODAL;
+    el.innerHTML = `<div class="${MODAL_BOX} max-w-140" role="dialog" aria-modal="true" aria-label="${esc(p.title)}">
+    ${MODAL_X}
     <div class="text-sm text-muted">${esc(niceDate(ds, {weekday: "long", day: "numeric", month: "long"}))}${today ? " · today" : ""}</div>
-    <div class="sess-head"><div class="sess-title">${esc(p.type === "rest" ? "Rest day" : p.title)}</div>${p.type !== "rest" ? `<span class="chip">${esc(TYPE_LABEL[p.type] || p.type)}</span>` : ""}</div>
+    <div class="sess-head"><div class="sess-title">${esc(p.type === "rest" ? "Rest day" : p.title)}</div>${p.type !== "rest" ? `<span class="${BADGE} ${tone()}">${esc(TYPE_LABEL[p.type] || p.type)}</span>` : ""}</div>
     ${p.type !== "rest" ? `<div class="meta">${tune.meta(p)}</div>` : ""}
     <div class="sm-wk">${p.steps?.length ? profileSVG(s) : ""}
     ${p.blocks?.length ? stepsList(s) : p.workout ? `<p class="text-sm">${esc(p.workout)}</p>` : ""}</div>
@@ -135,8 +135,8 @@ class SessionModal {
     ${went}
     ${prop ? `<div class="card proposal sm"><b>Proposed instead:</b> ${this.sessionLine(prop.to, prop.from)}
       <div class="text-sm text-muted">${esc(prop.why)}</div>
-      <div class="${ROW} mt-2"><button class="btn sm primary" data-decide="accept" data-key="${key}">Accept</button><button class="btn sm" data-decide="reject" data-key="${key}">Reject</button></div></div>` : ""}
-    ${files || marks || p.type !== "rest" ? `<div class="${ROW} mt-3">${files}${marks}${p.type !== "rest" ? '<button class="btn sm" id="sm-copy" title="Then click a day to paste it (Shift+click: more days)">Copy</button>' : ""}${rideable(p, ds) ? rideButton(key) : ""}</div>` : ""}
+      <div class="${ROW} mt-2"><button class="btn btn-sm btn-primary" data-decide="accept" data-key="${key}">Accept</button><button class="btn btn-sm" data-decide="reject" data-key="${key}">Reject</button></div></div>` : ""}
+    ${files || marks || p.type !== "rest" ? `<div class="${ROW} mt-3">${files}${marks}${p.type !== "rest" ? '<button class="btn btn-sm" id="sm-copy" title="Then click a day to paste it (Shift+click: more days)">Copy</button>' : ""}${rideable(p, ds) ? rideButton(key) : ""}</div>` : ""}
     ${edit ? `<details class="mt-3"${p.custom ? " open" : ""}><summary class="text-sm">Change this session</summary>${edit}</details>` : ""}
     ${p.locked ? '<p class="mt-2.5 mb-0 text-sm text-muted">🔒 Locked: the plan keeps it exactly as it is.</p>'
       : p.custom ? `<p class="mt-2.5 mb-0 text-sm text-muted">You changed this day (blue 🔓): the plan starts
@@ -144,7 +144,7 @@ class SessionModal {
   </div>`;
     const close = () => { el.remove(); document.removeEventListener("keydown", esc_); tune.save(); };
     const esc_ = (e) => { if (e.key === "Escape") close(); };
-    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".modal-x")) close(); });
+    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-close]")) close(); });
     document.addEventListener("keydown", esc_);
     el.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => { close(); this.decide(b.dataset.decide, b.dataset.key); }));
     el.querySelectorAll("[data-do]").forEach((b) => b.addEventListener("click", async () => {
@@ -183,7 +183,7 @@ class SessionModal {
       api.action({action: "edit_session", key, reset: true}, "Back to the plan's version – updating…").then((ok) => ok || calendarPage.calPending(key, null));
     });
     document.body.appendChild(el);
-    el.querySelector(".modal-x").focus();
+    el.querySelector("[data-close]").focus();
   }
 
   sessionLine(s, other) {                     // name · time · TSS; the parts that differ from `other` in bold
@@ -211,12 +211,12 @@ class SessionModal {
         : ["group cursor-pointer", ` data-goto="${esc(c.date.slice(0, 10))}" title="Show it in the calendar"`];
       return `<div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 border-t border-grid py-2 max-md:grid-cols-1 ${day[0]}"${day[1]}>${what}
       <div class="col-start-1 text-sm text-muted">${esc(c.why)}</div>
-      <div class="col-start-2 row-[1/span_2] flex items-center gap-1.5 max-md:col-start-1 max-md:row-auto"><button class="btn sm primary" data-decide="accept" data-key="${esc(key)}">Accept</button>
-        <button class="btn sm" data-decide="reject" data-key="${esc(key)}">Reject</button></div></div>`;
+      <div class="col-start-2 row-[1/span_2] flex items-center gap-1.5 max-md:col-start-1 max-md:row-auto"><button class="btn btn-sm btn-primary" data-decide="accept" data-key="${esc(key)}">Accept</button>
+        <button class="btn btn-sm" data-decide="reject" data-key="${esc(key)}">Reject</button></div></div>`;
     };
     return `<div class="card proposal">
     <div class="${ROW}"><h3 class="m-0 mr-auto">Plan update: ${P.length} proposed change${P.length > 1 ? "s" : ""}</h3>
-      ${P.length > 1 ? `<button class="btn sm primary" data-decide="accept" data-key="all">Accept all</button><button class="btn sm" data-decide="reject" data-key="all">Reject all</button>` : ""}</div>
+      ${P.length > 1 ? `<button class="btn btn-sm btn-primary" data-decide="accept" data-key="all">Accept all</button><button class="btn btn-sm" data-decide="reject" data-key="all">Reject all</button>` : ""}</div>
     <p class="mt-1 mb-2 text-sm text-muted">From how your recent sessions went, or a session of your own the plan would now set differently. Until you accept, your plan (and its workout files) stays as it is.</p>
     ${P.map(row).join("")}</div>`;
   }
@@ -271,11 +271,11 @@ class SessionModal {
         + (main ? this.calProposed(ds) : "");
     }
     const rid = p.ride || p.compliance?.ride, M = calendarPage.calModel(), r = rid && M.byId[rid];   // linked, or matched automatically
-    const st = this.calScore(p) || (p.status && p.status !== "n/a" ? ` <span class="chip ${esc(p.status)}">${esc(p.status)}</span>` : "");
+    const st = this.calScore(p) || (p.status && p.status !== "n/a" ? ` <span class="${BADGE} ${tone(p.status)}">${esc(p.status)}</span>` : "");
     const via = r ? `<div class="via">✓ <a href="#ride/${encodeURIComponent(r.id)}">${esc(r.name || "ride")}</a>${r.date !== ds ? ` (${niceDate(r.date, {weekday: "short"})})` : ""}
     <button class="unlink" data-unlink="${key}" title="Unlink this ride" aria-label="Unlink this ride">×</button></div>` : "";
     const drop = ds <= calendarPage.CAL.today ? ` drop" data-date="${key}` : "";
-    const pending = p.pending ? ` <span class="chip">${esc(p.pending)}…</span>` : "";
+    const pending = p.pending ? ` <span class="${BADGE} ${tone()}">${esc(p.pending)}…</span>` : "";
     return `<div class="pl${p.status === "done" || p.ride ? " done" : ""}${p.pending ? " pending" : ""}${drop}" data-ds="${key}" style="--c:${typeColor(p.type)}" title="Click to open, drag to move: ${esc(p.workout || p.title)}">
     <div class="nm"><span class="tt">${esc(p.title)}</span>${mine}${lock}</div>
     <div class="mt">${hhmm(p.minutes)}${p.tss != null ? ` · ${fmt(p.tss)} TSS` : ""}${st}${pending}</div>

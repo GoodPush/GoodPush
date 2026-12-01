@@ -27,7 +27,7 @@ class HelpPage extends Page {
   }
 
   action(form, label, primary, text) {
-    return `<div class="${ACTION_ROW}"><a class="btn${primary ? " primary" : ""}" href="${esc(this.issueUrl(form))}" target="_blank" rel="noopener">${esc(label)}</a>
+    return `<div class="${ACTION_ROW}"><a class="btn${primary ? " btn-primary" : ""}" href="${esc(this.issueUrl(form))}" target="_blank" rel="noopener">${esc(label)}</a>
       <span class="text-sm">${text}</span></div>`;
   }
 

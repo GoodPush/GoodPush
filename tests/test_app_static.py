@@ -155,13 +155,13 @@ def test_utilities_win_over_the_apps_css_which_wins_over_daisyui():
     assert ":root { --radius: 14px; --nav-h: 64px }" in app and ".btn { --btn-color:var(--surface)" in app
     include = re.search(r"^  include: ([\w, ]+);$", src, re.M).group(1).split(", ")
     assert {"properties", "rootcolor", "scrollbar", "svg", "radius", "button"} <= set(include)   # the themes' base
-    clash = {"card", "loading", "stack", "status", "steps", "toast", "tab", "modal"}      # the app's own class names
+    clash = {"card", "stack", "steps", "tab"}      # the app's own class names (its .loading, .status, .toast, .modal went)
     assert not clash & set(include) and "exclude:" not in src
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     daisy, app_layer = css.index("@layer daisyui"), css.index("@layer utilities.app{")
     assert css.index("@layer utilities{") < daisy < app_layer                      # daisyUI first, then the app
     assert ".btn{" in css and ".tile{" in css[app_layer:]
-    for unused in (".menu{", ".dropdown{", ".tooltip{", ".timeline{", ".select{", ".textarea{", ".toggle{"):
+    for unused in (".tooltip{", ".timeline{", ".toggle{", ".tab{"):
         assert unused not in css, unused
 
 
@@ -230,8 +230,9 @@ def test_questions_use_the_apps_dialog_not_the_browsers():
     assert not found, found
     controls = (JS / "controls.js").read_text(encoding="utf-8")
     assert "export const ask = new Ask();" in controls and "d.showModal();" in controls
+    assert 'd.className = "modal";' in controls and 'class="${MODAL_BOX} max-w-110"' in controls   # daisyUI's modal
     css = (STATIC / "app.css").read_text(encoding="utf-8")                       # its styles built in
-    assert "dialog.ask{" in css and "dialog.ask::backdrop{" in css
+    assert ".modal[open]" in css and ".modal-box{" in css and ".modal-action{" in css
 
 
 def test_the_sync_icon_is_two_arrows_not_a_cloud():
@@ -482,7 +483,7 @@ def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():
     assert not [c for c in gone if re.search(rf"\.{c}\b", src)], [c for c in gone if re.search(rf"\.{c}\b", src)]
     classes = " ".join(re.findall(r'class="([^"$]*)', today))
     assert not [c for c in gone if re.search(rf"(?<![\w-]){c}(?![\w-])", classes)]
-    assert 'const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
+    assert 'const CIRCLE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};' in today
     assert "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" in today and "grid-cols-3 lg:grid-cols-6" in today
     assert not re.search(r'style="[^"]*(margin|padding)', today)
     css = (STATIC / "app.css").read_text(encoding="utf-8")
@@ -515,7 +516,7 @@ def test_the_ride_pages_are_styled_with_utilities_and_have_no_css_of_their_own()
     assert 'class="selgrid lg:grid-cols-[minmax(0,1fr)_340px]"' in ride
     assert 'link.className = "maplink mt-1.5 text-sm";' in route and 'querySelectorAll(".maplink")' in route
     css = (STATIC / "app.css").read_text(encoding="utf-8")
-    for built in (r".h-43\.75{", r".h-27\.5{", r".lg\:grid-cols-\[minmax\(0\,1fr\)_340px\]{", r".accent-\(--s1\){",
+    for built in (r".h-43\.75{", r".h-27\.5{", r".lg\:grid-cols-\[minmax\(0\,1fr\)_340px\]{", r".text-\(--s1\){",
                   r".right-\[calc\(100\%\+6px\)\]{", r":is(.hover\:\*\:bg-surface2:hover>*){", r".max-w-105{"):
         assert built in css, built
 
@@ -610,7 +611,7 @@ def test_the_model_page_shows_one_model_and_its_two_fits():
     status = model.split("  statusHtml(D", 1)[1].split("\n  }\n", 1)[0]
     assert 'tile("Fitted to"' not in status and 'tile("Backtest"' not in status and 'tile("Version"' in status
     assert "R.due_on" in model and "R.last_tried" in model and "R.every_days" in model
-    assert '<button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
+    assert '<button class="btn btn-sm${primary ? " btn-primary" : ""}" id="mdRunGo"' in model and ">Rebuild ranges</button>" in model
     assert "Run sampling + backtest" not in model                # (Vincent, 2026-11-29: a small button, named for what it does)
     params = model.split("  parametersSection() {", 1)[1].split("\n  }\n", 1)[0]
     assert '<details class="fold" id="mdParams">' in params and "p.prior_sd" in params and "p.group" in params
@@ -642,7 +643,7 @@ def test_the_model_page_is_styled_with_utilities_and_keeps_css_for_its_phone_tab
         assert kept in src, kept
     assert 'const ROW = "flex flex-wrap items-center gap-2.5";' in model
     assert '<details class="group ' in model and "group-open:mb-2.5" in model and "[&_b]:text-ink" in model
-    assert 'none: ["Ranges: none yet", "bg-surface2 text-ink2"]' in model
+    assert 'none: ["Ranges: none yet", ""]' in model and '<span class="${PILL} ${tone(cls)}">${label}</span>' in model
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     for built in (r".max-md\:border-t{", r".md\:pl-7{", r".gap-y-4\.5{", r".group-open\:mb-2\.5", r".\[\&_b\]\:text-ink b{",
                   r".\*\:py-0\.5", r".-mb-1\.5{", r".opacity-55{", r".-ml-px{", r".min-w-32\.5{", r".border-s2{", r".mr-1\.25{"):
@@ -679,7 +680,7 @@ def test_fitness_rider_and_recovery_are_styled_with_utilities_and_have_no_css_of
     assert 'const DCOL_OLD = " max-md:hidden";' in markers                 # the strip's older week, not on a phone
     assert "style=" not in markers.split("  chipFor(cls, text) {", 1)[1].split("\n  }", 1)[0]
     css = (STATIC / "app.css").read_text(encoding="utf-8")
-    for built in (r".grid-cols-\[52px_1fr_auto\]{", r".max-md\:hidden{", r".\*\:min-h-8\.5", r".\[\&_b\]\:ml-0",
+    for built in (r".grid-cols-\[52px_1fr_auto\]{", r".max-md\:hidden{", r".\[\&_b\]\:ml-0",
                   r".size-2\.25{", r".border-\[1\.5px\]{", r".max-w-65{", r".min-w-37\.5{", r".rounded-\[3px\]{"):
         assert built in css, built
 

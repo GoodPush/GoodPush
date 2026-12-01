@@ -4,7 +4,7 @@ import {Page} from "./page.js";
 import {jobs, S} from "../api.js";
 import {esc, fmt, LOCAL} from "../util.js";
 import {niceDate} from "../widgets.js";
-import {morningLabel, syncStatus, whenLabel, wellnessAge, syncIcon} from "../status_bar.js";
+import {led, morningLabel, syncStatus, whenLabel, wellnessAge, syncIcon} from "../status_bar.js";
 
 const STATE = {ok: "Up to date", warn: "Behind", bad: "Problem", off: "Not connected", run: "Updating"};
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
@@ -20,7 +20,7 @@ class SyncPage extends Page {
     const I = S.intervals_icu || {}, inc = S.incyclist || {}, gh = S.google_health || {};
     const garmin = G.configured ? "Garmin (Personal API)" : S.garmin_import ? "Garmin" : "Garmin (not connected)";
     const checked = ls.at ? whenLabel(ls.at) : "–";
-    const L = (s, t) => `<span class="inline-flex items-baseline gap-1.75"><span class="led ${s} -translate-y-px"></span>${esc(t)}</span>`;
+    const L = (s, t) => `<span class="inline-flex items-baseline gap-1.75">${led(s, "-translate-y-px")}${esc(t)}</span>`;
     const out = [
       ["Sleep, HRV, resting HR, body battery", garmin, age == null ? "–" : `${morningLabel(S.today.wellness_date)} (${S.today.wellness_date})`, checked,
         age == null ? L("off", "No data yet") : ls.stopped ? L("bad", "Stopped: Garmin limits requests") : age === 0 ? L("ok", "Up to date")
@@ -47,7 +47,7 @@ class SyncPage extends Page {
     <p class="sub">What goodpush has brought in from Garmin and the others, and what it sends out. Everything stays on this computer.</p>
     <div class="card syncsum"><div class="${ROW}"><span class="syncicon big s-${lv}">${syncIcon(lv)}</span>
       <div class="min-w-0 flex-[1_1_240px]"><b>${esc(syncStatus.tip(lv))}</b><div class="text-sm text-muted">${syncStatus.note()}${last ? `<br>${last}` : ""}</div></div>
-      ${G.configured ? `<button class="btn primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn primary" href="#settings/keys">Connect Garmin</a>'}
+      ${G.configured ? `<button class="btn btn-primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn btn-primary" href="#settings/keys">Connect Garmin</a>'}
       ${syncStatus.peers().length && LOCAL ? '<button class="btn" data-act="peer_sync_all">Sync other computer</button>' : ""}</div></div>
     <div class="card my-3 overflow-x-auto p-0"><table class="w-full min-w-170 border-collapse text-md">
       <thead><tr>${["Data", "From / to", "Newest", "Last checked", "State"].map((h) => `<th class="${HEAD}">${h}</th>`).join("")}</tr></thead>

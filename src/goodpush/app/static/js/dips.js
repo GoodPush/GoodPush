@@ -72,7 +72,7 @@ class DipsSection {
     const P = this.drops.data.profile || {}, causes = Object.keys(P.causes || {});
     const counts = list.reduce((o, d) => ((o[d.cause] = (o[d.cause] || 0) + 1), o), {});
     const legend = causes.map((c) => `<span><i style="background:var(${(CAUSE[c] || ["", "--line"])[1]})"></i>${esc((CAUSE[c] || [c])[0])} (${P.causes[c].n})</span>`).join("");
-    const opts = (d) => `<select class="max-w-65" data-dip="${esc(d.start)}"><option value="">${d.label ? "Use automatic guess" : "Automatic: " + esc((CAUSE[d.auto_cause] || [d.auto_cause])[0])}</option>${
+    const opts = (d) => `<select class="select max-w-65" data-dip="${esc(d.start)}"><option value="">${d.label ? "Use automatic guess" : "Automatic: " + esc((CAUSE[d.auto_cause] || [d.auto_cause])[0])}</option>${
       Object.entries(CAUSE).map(([k, [lab]]) => `<option value="${k}" ${d.label === k ? "selected" : ""}>${esc(lab)}</option>`).join("")}</select>`;
     const shown = list.filter((d) => !this.dipFilter || d.cause === this.dipFilter);
     const rows = shown.map((d) => `
@@ -95,7 +95,7 @@ class DipsSection {
         <div class="${ROW} mt-2.5"><span class="text-sm">What was it?</span>${opts(d)}</div>
       </div>
     </details>`).join("");
-    const filt = `<div class="seg flex-wrap text-sm *:min-h-8.5 *:px-2.5 *:py-1.25" id="dipfilt"><button data-c="" class="${this.dipFilter ? "" : "on"}">All ${list.length}</button>${Object.keys(counts).map((c) => `<button data-c="${c}" class="${this.dipFilter === c ? "on" : ""}">${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${counts[c]}</button>`).join("")}</div>`;
+    const filt = `<div class="join flex-wrap" id="dipfilt"><button data-c="" class="btn btn-sm join-item${this.dipFilter ? "" : " btn-active"}">All ${list.length}</button>${Object.keys(counts).map((c) => `<button data-c="${c}" class="btn btn-sm join-item${this.dipFilter === c ? " btn-active" : ""}">${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${counts[c]}</button>`).join("")}</div>`;
     return `<p class="text-sm text-muted" id="drops">Every break long enough to cost fitness, with the 4 weeks before and after it. What the app already knows comes first (days away, a planned recovery phase, a day you marked yourself sick); otherwise each gets an automatic guess from what your body and training did around it (resting HR / HRV / breathing rate as training stopped, heavy load with body signs before, sleep on another clock and lots of steps for travel), or "unclear" when there are no body readings. Correct any that are wrong: your labels are what the markers learn from.</p>
   <div class="card"><h3>What your breaks look like, by cause</h3>
     <div class="legend">${legend}</div>

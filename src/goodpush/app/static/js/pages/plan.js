@@ -48,8 +48,8 @@ class PlanPage extends Page {
     <td>${esc(niceDate(p.start))} – ${esc(niceDate(end(p)))}</td><td class="n">${p.weeks} weeks</td><td>${recs(p)}</td>
     <td class="n">${p.hours ? fmt(p.hours, 1) + " h/week" : "your usual hours"}</td></tr>`).join("");
     const events = se.events.map((e) => `<tr><td>${esc(niceDate(e.date))}</td><td><b>${esc(e.priority)}</b></td><td>${esc(e.name)}</td>
-    <td>${esc(e.kind)}</td><td class="text-muted">${esc(e.series)}</td><td><button class="btn sm" data-edit-event="${esc(e.id)}">Edit</button>
-      <button class="btn sm" data-del-event="${esc(e.id)}" data-what="${esc(`the race ${e.name || ""} on ${niceDate(e.date)}`)}">Delete</button></td></tr>`).join("");
+    <td>${esc(e.kind)}</td><td class="text-muted">${esc(e.series)}</td><td><button class="btn btn-sm" data-edit-event="${esc(e.id)}">Edit</button>
+      <button class="btn btn-sm" data-del-event="${esc(e.id)}" data-what="${esc(`the race ${e.name || ""} on ${niceDate(e.date)}`)}">Delete</button></td></tr>`).join("");
     const opts = (xs, sel) => xs.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(l)}</option>`).join("");
     const ed = se.events.find((e) => e.id === this.editingRace);
     const sug = se.suggestion || [];
@@ -62,7 +62,7 @@ class PlanPage extends Page {
     <div class="tw"><table><thead><tr><th>Phase</th><th>Dates</th><th class="n">Length</th><th>Why</th></tr></thead><tbody>${sug.map((p) =>
         `<tr><td>${esc((meta.types[p.type] || {}).label || p.type)}</td><td>${esc(niceDate(p.start))} – ${esc(niceDate(end(p)))}</td>
       <td class="n">${p.weeks} week${p.weeks > 1 ? "s" : ""}</td><td class="text-sm">${esc(p.why)}</td></tr>`).join("")}</tbody></table></div>
-    <div class="${ROW} mt-2.5"><button class="btn primary" id="acceptphases">Add these phases</button>
+    <div class="${ROW} mt-2.5"><button class="btn btn-primary" id="acceptphases">Add these phases</button>
       <button class="btn" id="dismissphases" data-sig="${esc(se.suggestion_sig || "")}">Not now</button></div></div>` : "";
     const unlocked = seasonBlocks.dirty ? `<div class="adj mb-3">🔓 You changed the season on
       the <a href="#calendar">Calendar</a> but haven't locked it: this plan is still the old season's.</div>` : "";
@@ -80,18 +80,18 @@ class PlanPage extends Page {
       <tbody>${events || '<tr><td class="text-muted">No races yet.</td></tr>'}</tbody></table></div>
     ${ed ? `<p class="mt-2.5 mb-0 text-sm"><b>Editing ${esc(ed.name)}</b> (${esc(niceDate(ed.date))})</p>` : ""}
     <div class="mt-2.5 grid gap-3 md:grid-cols-3 *:mt-0" id="ev-form">
-      <label class="f">Date<input type="date" id="ev-date" value="${esc(ed?.date || "")}"></label>
-      <label class="f">Priority<select id="ev-pr">${opts([["A", "A – peak for it"], ["B", "B – short taper"], ["C", "C – train through"]], ed?.priority || "B")}</select></label>
-      <label class="f">Type<select id="ev-kind">${opts(meta.kinds.map((k) => [k, k]), ed?.kind || "road")}</select></label>
-      <label class="f">Name<input type="text" id="ev-name" value="${esc(ed?.name || "")}"></label>
-      <label class="f">Series (optional)<input type="text" id="ev-series" value="${esc(ed?.series || "")}"></label>
-      <div class="${ROW} self-end"><button class="btn primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
+      <label class="f">Date<input class="input" type="date" id="ev-date" value="${esc(ed?.date || "")}"></label>
+      <label class="f">Priority<select class="select" id="ev-pr">${opts([["A", "A – peak for it"], ["B", "B – short taper"], ["C", "C – train through"]], ed?.priority || "B")}</select></label>
+      <label class="f">Type<select class="select" id="ev-kind">${opts(meta.kinds.map((k) => [k, k]), ed?.kind || "road")}</select></label>
+      <label class="f">Name<input class="input" type="text" id="ev-name" value="${esc(ed?.name || "")}"></label>
+      <label class="f">Series (optional)<input class="input" type="text" id="ev-series" value="${esc(ed?.series || "")}"></label>
+      <div class="${ROW} self-end"><button class="btn btn-primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
         ${ed ? '<button class="btn" id="canceledit">Cancel</button>' : ""}</div>
     </div>
     <details id="ev-paste" class="mt-2.5"><summary class="text-sm">Paste several races</summary>
-      <textarea class="snip" id="ev-text" placeholder="2026-11-08, B, crit, Race name&#10;2026-11-15, A, road, Final"></textarea>
-      <div class="${ROW}"><input type="text" id="ev-tseries" placeholder="Series (optional)" class="max-w-60">
-        <button class="btn sm primary" id="addevents">Add all</button>
+      <textarea class="textarea snip" id="ev-text" placeholder="2026-11-08, B, crit, Race name&#10;2026-11-15, A, road, Final"></textarea>
+      <div class="${ROW}"><input type="text" id="ev-tseries" placeholder="Series (optional)" class="input max-w-60">
+        <button class="btn btn-sm btn-primary" id="addevents">Add all</button>
         <span class="${NOTE}">One per line: date, priority, type, name (priority / type / name optional)</span></div></details>
   </div>`;
   }
@@ -117,7 +117,7 @@ class PlanPage extends Page {
       const lv = Math.min((S.levels || {})[k] || 0, steps.length - 1), off = polar && !POLAR.includes(k);
       const opts = steps.map((s, i) => `<option value="${i}" title="${esc(s)}"${i === lv ? " selected" : ""}>${i + 1} / ${steps.length}</option>`).join("");
       return `<div class="${LADDER}${off ? " opacity-55" : ""}"><div>${TYPE_LABEL[k] || k}${off ? `<div class="${NOTE}">not used (polarized)</div>` : ""}</div><div class="bar"><i style="width:${((lv + 1) / steps.length * 100).toFixed(0)}%"></i></div>
-      <select data-level="${esc(k)}" aria-label="${esc(TYPE_LABEL[k] || k)} level">${opts}</select><div class="col-span-full ${NOTE}">${esc(steps[lv])}</div></div>`;
+      <select class="select" data-level="${esc(k)}" aria-label="${esc(TYPE_LABEL[k] || k)} level">${opts}</select><div class="col-span-full ${NOTE}">${esc(steps[lv])}</div></div>`;
     }).join("");
     return `
   <h1>Plan</h1>
@@ -127,16 +127,16 @@ class PlanPage extends Page {
   ${this.seasonCard()}
   <div class="mt-3 grid items-start gap-3 md:grid-cols-2 *:mt-0">
     <div class="card"><div class="${ROW}"><h3>Interval progression</h3><span class="flex-1"></span>
-      <div class="seg" id="intensityseg" title="What the hard days are (also in Settings)">
+      <div class="join" id="intensityseg" title="What the hard days are (also in Settings)">
         ${[["model", "Model"], ["polarized", "Polarized"], ["pyramidal", "Pyramidal"]].map(([v, t]) =>
-          `<button data-v="${v}"${style === v ? ' class="on"' : ""}>${t}</button>`).join("")}</div></div>
+          `<button class="btn join-item${style === v ? " btn-active" : ""}" data-v="${v}">${t}</button>`).join("")}</div></div>
       <div class="mb-1.5 ${NOTE}">${STYLE_TEXT[style] || ""}${this.mixText(pl.session_mix)}
         Each type moves up a step when you complete it; pick a level yourself if it's off. The formats take turns week by week.</div>${lad}</div>
     <div class="card"><h3>Record an FTP test</h3>
       <div class="${NOTE}">Enter the average power of your 20-minute effort; targets use 95 % of it.</div>
-      <div class="${ROW} mt-2.5"><input type="number" id="p20" min="80" max="600" placeholder="20-min avg W" class="max-w-40"><button class="btn primary" id="savetest">Save</button></div>
+      <div class="${ROW} mt-2.5"><input type="number" id="p20" min="80" max="600" placeholder="20-min avg W" class="input max-w-40"><button class="btn btn-primary" id="savetest">Save</button></div>
       <h3 class="mt-4.5">Calendar</h3>
-      <a class="btn sm" href="/files/plan.ics" download>Download plan.ics</a>
+      <a class="btn btn-sm" href="/files/plan.ics" download>Download plan.ics</a>
     </div>
   </div>
   <p class="mt-4 ${NOTE}">Hours per week, rest / key / long-ride days and FTP override are in <a href="#settings/plan">Settings</a>.</p>
@@ -148,7 +148,7 @@ class PlanPage extends Page {
       seasonBlocks.want = r.dataset.phase; location.hash = "#calendar";
     }));
     document.querySelectorAll("#intensityseg button").forEach((b) => b.addEventListener("click", async () => {
-      if (b.classList.contains("on")) return;
+      if (b.classList.contains("btn-active")) return;
       if (!await ask.confirm({title: "Change how your hard days are chosen?", yes: `Switch to ${b.textContent}`,
         text: `${STYLE_TEXT[b.dataset.v]}\n\nThe plan is re-made from today, so your coming hard sessions change.`})) return;
       api.action({action: "settings", values: {intensity: b.dataset.v}}, `${b.textContent} – updating the plan…`);

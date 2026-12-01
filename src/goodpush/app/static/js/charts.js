@@ -92,7 +92,7 @@ export class SelectionPanel {
     if (!box) return;
     if (head == null || !this.sel.range) { box.innerHTML = `<div class="text-sm text-muted">${this.empty}</div>`; return; }
     box.innerHTML = `<div class="selstats"><div>${head}</div>
-    <div class="mt-1.5 flex flex-wrap items-center gap-2.5"><button class="btn sm" data-sel="zoom">Zoom to it</button><button class="btn sm" data-sel="clear">Clear</button></div>${body}</div>`;
+    <div class="mt-1.5 flex flex-wrap items-center gap-2.5"><button class="btn btn-sm" data-sel="zoom">Zoom to it</button><button class="btn btn-sm" data-sel="clear">Clear</button></div>${body}</div>`;
     box.querySelector('[data-sel="zoom"]').addEventListener("click", () => this.zoom());
     box.querySelector('[data-sel="clear"]').addEventListener("click", () => this.clear());
   }

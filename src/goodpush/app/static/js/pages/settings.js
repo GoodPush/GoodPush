@@ -66,7 +66,7 @@ class SettingsPage extends Page {
     const ls = G.last_sync || {};
     const garmin = G.configured ? `
       <div class="${ROW}">${markers.chipFor("done", "Connected")}<span class="${NOTE}">${last ? `last check ${esc(last)}: ${fmt(ls.days)} day(s), ${fmt(ls.activities)} activit${ls.activities === 1 ? "y" : "ies"}${ls.stopped ? " – " + esc(ls.stopped) : ""}` : "no check yet"}</span></div>
-      <div class="${ROW} mt-3"><button class="btn primary" data-act="garmin_sync">Update now</button></div>`
+      <div class="${ROW} mt-3"><button class="btn btn-primary" data-act="garmin_sync">Update now</button></div>`
       : `<p class="${NOTE} m-0">Add your Garmin key under ${this.jump("keys", "API keys")}.</p>`;
     const peers = (S.peers?.computers || []).length, inc = S.incyclist || {};
     const lastRun = S.generated ? new Date(S.generated).toLocaleString(undefined, {weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}) : "";
@@ -76,7 +76,7 @@ class SettingsPage extends Page {
   <h1>Settings</h1>
   <div class="flex flex-wrap items-start justify-between gap-3">
     <p class="sub min-w-60 flex-1">Saved in <code>goodpush.toml</code> in ${esc(st.root || "your project folder")}; your API keys in your user folder.</p>
-    <button class="btn sm" id="setall" type="button">Expand all</button></div>
+    <button class="btn btn-sm" id="setall" type="button">Expand all</button></div>
 
   <h2 class="${GROUP}">Connections</h2>
   ${this.section("keys", "API keys", `${this.state(G.configured, "Garmin ✓", "Garmin: not set")} ${this.state(I.configured, "intervals.icu ✓", "intervals.icu: not set")}`, this.keysCard())}
@@ -84,16 +84,16 @@ class SettingsPage extends Page {
     ${garmin}
     <div class="${ROW} mt-4">
       <label class="f max-w-60">Also check Garmin by itself every (hours, 0 = off: only when you press Update now)
-        <input type="number" id="autoh" min="0" max="48" step="1" value="${esc(st.auto_sync_hours ?? 0)}"></label>
-      <button class="btn sm self-end" id="saveauto">Save</button></div>
+        <input class="input" type="number" id="autoh" min="0" max="48" step="1" value="${esc(st.auto_sync_hours ?? 0)}"></label>
+      <button class="btn btn-sm self-end" id="saveauto">Save</button></div>
     <p class="${NOTE} mt-2 mb-0">Off by default; never when the app opens. When on, it only runs while <code>goodpush app</code> is open. Pulls sleep, resting HR, HRV, stress, Body Battery, weight and new rides with their .fit files.</p>
     ${LOCAL ? `<details class="mt-3"><summary class="text-sm">Browser script (fallback; also gets Garmin's Training Readiness score)</summary>
       <div class="${STEPS}">
-        <div><span class="${STEP_NUM}">1</span><button class="btn sm" id="copysnip">Copy Garmin script</button></div>
+        <div><span class="${STEP_NUM}">1</span><button class="btn btn-sm" id="copysnip">Copy Garmin script</button></div>
         <div><span class="${STEP_NUM}">2</span><span class="text-sm">Open <a href="https://connect.garmin.com" target="_blank" rel="noopener">connect.garmin.com</a> → F12 → Console → paste → Enter</span></div>
-        <div><span class="${STEP_NUM}">3</span><button class="btn sm" data-act="garmin_import">Import latest download</button></div>
+        <div><span class="${STEP_NUM}">3</span><button class="btn btn-sm" data-act="garmin_import">Import latest download</button></div>
       </div>
-      <textarea class="snip" id="snip" hidden readonly></textarea>
+      <textarea class="textarea snip" id="snip" hidden readonly></textarea>
       <p class="${NOTE}">Downloads folder: ${esc(st.downloads || "")}</p></details>` : ""}
     ${jobs.jobLog()}
   </div>`)}
@@ -157,19 +157,19 @@ class SettingsPage extends Page {
       ${esc(st.downloads || "your Downloads folder")}. A passphrase seals your sign-ins in it as well; without one, you
       connect Garmin and the others again on the new computer.</p>
     <div class="${ROW}">
-      <label class="f">Passphrase (optional) <input type="password" id="bkpass" autocomplete="new-password"></label>
-      <label class="f">Again <input type="password" id="bkpass2" autocomplete="new-password"></label>
-      <button class="btn sm self-end" id="bkgo" type="button">Back up</button></div>
+      <label class="f">Passphrase (optional) <input class="input" type="password" id="bkpass" autocomplete="new-password"></label>
+      <label class="f">Again <input class="input" type="password" id="bkpass2" autocomplete="new-password"></label>
+      <button class="btn btn-sm self-end" id="bkgo" type="button">Back up</button></div>
     <h3 class="mt-4.5 mb-1">Restore</h3>
     <p class="${NOTE} mt-0 mb-2">A backup made on another computer: its athlete is added here, with
       their sign-ins, and the app switches to them.</p>
     <div class="${ROW}">
-      <label class="f flex-2">Backup file (its whole path) <input type="text" id="rsfile" spellcheck="false"></label>
-      <label class="f">Its passphrase <input type="password" id="rspass" autocomplete="off"></label></div>
+      <label class="f flex-2">Backup file (its whole path) <input class="input" type="text" id="rsfile" spellcheck="false"></label>
+      <label class="f">Its passphrase <input class="input" type="password" id="rspass" autocomplete="off"></label></div>
     <div class="${ROW}">
-      <label class="f">Name here (optional) <input type="text" id="rsname" spellcheck="false"></label>
-      <label class="f flex-2">Folder (optional: a new or empty one) <input type="text" id="rsfolder" spellcheck="false"></label>
-      <button class="btn sm self-end" id="rsgo" type="button">Restore</button></div>
+      <label class="f">Name here (optional) <input class="input" type="text" id="rsname" spellcheck="false"></label>
+      <label class="f flex-2">Folder (optional: a new or empty one) <input class="input" type="text" id="rsfolder" spellcheck="false"></label>
+      <button class="btn btn-sm self-end" id="rsgo" type="button">Restore</button></div>
     <p class="${NOTE} mt-2 mb-0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
   </div>`;
   }
@@ -192,22 +192,22 @@ class SettingsPage extends Page {
     const when = (t) => t ? esc(t.replace("T", " ")) : "not yet";
     // what you call it here, its own computer name under it once renamed
     const named = (x) => `<b>${esc(x.label || x.name)}</b>${x.label && x.label !== x.name ? `<div class="${NOTE}">${esc(x.name)}</div>` : ""}`;
-    const rename = (x) => `<button class="btn sm" data-peer-rename="${esc(x.name)}" data-label="${esc(x.label || x.name)}">Rename</button>`;
+    const rename = (x) => `<button class="btn btn-sm" data-peer-rename="${esc(x.name)}" data-label="${esc(x.label || x.name)}">Rename</button>`;
     // one row per paired computer: send to it, get from it, or both ways (a pairing from before both-ways linking
     // only lets the other one start)
     const rows = (P.computers || []).map((c) => `<tr><td>${named(c)}${c.home ? ` <span class="${NOTE}">home</span>` : ""}</td>
       <td class="${NOTE}">${esc(c.address || "")}</td>
       <td class="text-sm">${c.can_start ? `Last sync ${when(c.last)}${c.result && c.result !== "ok" ? `<div class="${NOTE}">${esc(c.result)}</div>` : ""}`
           : "Syncs with this one; pair again to start syncs from here too"}</td>
-      <td>${LOCAL ? `${c.can_start ? `<button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="send" title="Your rides and data from here to ${esc(c.label)}">Send to</button>
-        <button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="get" title="Its rides, data and analysis to here">Get from</button>
-        <button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button> ` : ""}${rename(c)}
-        <button class="btn sm" data-peer-forget="${esc(c.name)}">Forget</button>` : ""}</td></tr>`).join("");
+      <td>${LOCAL ? `${c.can_start ? `<button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="send" title="Your rides and data from here to ${esc(c.label)}">Send to</button>
+        <button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="get" title="Its rides, data and analysis to here">Get from</button>
+        <button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button> ` : ""}${rename(c)}
+        <button class="btn btn-sm" data-peer-forget="${esc(c.name)}">Forget</button>` : ""}</td></tr>`).join("");
     const joined = (P.computers || []).some((c) => c.can_start), devices = (P.computers || []).some((c) => c.lets_in);
     const home = P.home_here
       ? (P.home ? "This computer is the home machine: it downloads from Garmin and does the analysis; the others get the results from it." : "")
       : `The home machine is <b>${esc(P.home_label || P.home)}</b>: it downloads from Garmin and does the analysis; this one gets the results from it.
-       ${LOCAL ? `<button class="btn sm" data-peer-home="${esc(P.name)}">Make this one home</button>` : ""}`;
+       ${LOCAL ? `<button class="btn btn-sm" data-peer-home="${esc(P.name)}">Make this one home</button>` : ""}`;
     const code = P.code ? `<div class="adj">On the other computer: Settings → Other computers → Join, and enter<br>
       address <b>${(P.addresses || []).map(esc).join("</b> or <b>")}</b><br>
       code <b class="text-lg tracking-widest">${esc(P.code)}</b> <span class="${NOTE}">(until ${esc(P.until)})</span><br>
@@ -221,25 +221,25 @@ class SettingsPage extends Page {
         settings and other choices always merge both ways (nothing of yours is lost).</p>` : ""}
     ${joined && LOCAL ? `<div class="${ROW} mt-2.5">
       <label class="f max-w-65">Sync by itself every (hours, 0 = only when you press Sync)
-        <input type="number" id="peerevery" min="0" max="48" step="0.5" value="${esc(P.every_hours ?? 2)}"></label>
-      <button class="btn sm self-end" id="saveevery">Save</button></div>
+        <input class="input" type="number" id="peerevery" min="0" max="48" step="0.5" value="${esc(P.every_hours ?? 2)}"></label>
+      <button class="btn btn-sm self-end" id="saveevery">Save</button></div>
       <p class="${NOTE} mt-1 mb-0">Also after each ride, and whenever you press <b>Sync</b> at the top. This computer only.</p>` : ""}
-    ${devices && LOCAL ? `<label class="mt-2.5 block text-sm"><input type="checkbox" id="peerserve" ${P.serve ? "checked" : ""}>
+    ${devices && LOCAL ? `<label class="mt-2.5 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="peerserve" ${P.serve ? "checked" : ""}>
       Let the computers paired with this one sync with it</label>
       <p class="${NOTE} mt-1 mb-0">${P.listening ? `Listening on ${esc((P.addresses || [])[0] || "")} – your home network and Tailscale only, never the open internet.`
           : "Not listening: the paired computers can't reach this one."}</p>` : ""}
-    ${rows && LOCAL ? `<label class="mt-2.5 block text-sm"><input type="checkbox" id="peershare" ${P.share_sign_ins ? "checked" : ""}>
+    ${rows && LOCAL ? `<label class="mt-2.5 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="peershare" ${P.share_sign_ins ? "checked" : ""}>
       Give the paired computers this computer's Garmin and intervals.icu keys</label>
       <p class="${NOTE} mt-1 mb-0">Then they can download from Garmin and send the plan to intervals.icu themselves while the home computer is off.
         Handed over encrypted at each sync, kept with their other sign-ins, never in your synced folder. This computer only.</p>` : ""}
     ${LOCAL ? `<div class="${G2} mt-3.5">
       <div><h3>Pair a computer with this one</h3>
         <p class="${NOTE} mt-0 mb-2">Best on the computer that's on most: the others sync with it.</p>
-        <button class="btn primary" id="peerpair">Show a code</button>${code}</div>
+        <button class="btn btn-primary" id="peerpair">Show a code</button>${code}</div>
       <div><h3>Join another computer</h3>
-        <label class="f">Address it shows<input type="text" id="peeraddr" placeholder="192.168.1.20:8865" autocomplete="off"></label>
-        <label class="f">Code<input type="text" id="peercode" placeholder="ABCDE-FGHJK" autocomplete="off"></label>
-        <button class="btn primary mt-2" id="peerjoin">Join</button></div></div>
+        <label class="f">Address it shows<input class="input" type="text" id="peeraddr" placeholder="192.168.1.20:8865" autocomplete="off"></label>
+        <label class="f">Code<input class="input" type="text" id="peercode" placeholder="ABCDE-FGHJK" autocomplete="off"></label>
+        <button class="btn btn-primary mt-2" id="peerjoin">Join</button></div></div>
       <p class="${NOTE} mt-3 mb-0">The home computer passes on whatever it gets (from another computer or from Garmin) to the others it can reach; the others sync when you press Sync, after each ride, and every 2 hours (change it there).
         Windows may ask to let goodpush through its firewall: allow it on private networks.</p>`
       : `<p class="${NOTE} m-0">Pair computers from the app on each computer.</p>`}
@@ -261,12 +261,12 @@ class SettingsPage extends Page {
     ${LOCAL ? `
     <div class="${G2} mt-3.5">
       <label class="f">Incyclist data folder (empty = the usual place)
-        <input type="text" id="incfolder" value="${esc(custom ? I.folder : "")}" placeholder="${esc(I.default_folder || "")}" spellcheck="false"></label>
+        <input class="input" type="text" id="incfolder" value="${esc(custom ? I.folder : "")}" placeholder="${esc(I.default_folder || "")}" spellcheck="false"></label>
       <label class="f min-h-10 flex-row items-center gap-2 self-end">
-        <input type="checkbox" id="incsync" ${I.sync ? "checked" : ""} class="size-4.5"> Write my plan into Incyclist</label>
+        <input type="checkbox" id="incsync" ${I.sync ? "checked" : ""} class="checkbox checkbox-xs checkbox-primary"> Write my plan into Incyclist</label>
     </div>
     <div class="${ROW} mt-3">
-      <button class="btn primary" id="saveinc">Save</button>
+      <button class="btn btn-primary" id="saveinc">Save</button>
       ${I.sync ? '<button class="btn" data-act="incyclist_sync">Send plan now</button>' : ""}</div>` :
       `<p class="${NOTE} mt-2.5 mb-0">Change these on the PC running goodpush.</p>`}
     <ul class="reasons mt-3 text-sm">
@@ -281,7 +281,7 @@ class SettingsPage extends Page {
     const I = S.intervals_icu || {}, lp = I.last_push || {};
     const sent = lp.at ? `Last sent ${esc(lp.at.slice(0, 16).replace("T", " "))}: ${fmt(lp.sent)} workout(s)${lp.deleted ? `, ${fmt(lp.deleted)} removed` : ""}.` : "Nothing sent yet.";
     const body = I.configured ? `
-    <div class="${ROW}"><button class="btn primary" data-act="icu_push">Send plan now</button><span class="${NOTE}">${esc(sent)}</span></div>`
+    <div class="${ROW}"><button class="btn btn-primary" data-act="icu_push">Send plan now</button><span class="${NOTE}">${esc(sent)}</span></div>`
       : `<p class="${NOTE} m-0">Add your intervals.icu key under ${this.jump("keys", "API keys")}.</p>`;
     return `<div class="card">
     ${body}
@@ -306,7 +306,7 @@ class SettingsPage extends Page {
     const G = S.google_health || {}, ls = G.last_sync || {};
     const body = G.connected ? `
     <div class="${ROW}">${markers.chipFor("done", "Connected")}<span class="${NOTE}">${ls.at ? `last update ${esc(ls.at.slice(0, 16).replace("T", " "))}: ${fmt(ls.new)} new data point(s)` : "first update running"}</span></div>
-    <div class="${ROW} mt-3"><button class="btn primary" data-act="gh_sync">Update now</button>
+    <div class="${ROW} mt-3"><button class="btn btn-primary" data-act="gh_sync">Update now</button>
       ${LOCAL ? '<button class="btn" id="ghforget">Disconnect</button>' : ""}</div>`
       : LOCAL ? `
     <ol class="${HOW} mt-0 mb-2.5">
@@ -315,9 +315,9 @@ class SettingsPage extends Page {
         Set up the OAuth consent screen (External, add yourself as a test user), then <b>Publish app</b> – left in Testing, Google signs you out every 7 days; under 100 users it needs no review.
         Then Credentials → <b>OAuth client ID</b>, type <b>Desktop app</b>.</li>
       <li>Paste its ID and secret here and connect. They stay on this PC, in goodpush's own folder (not the project).</li></ol>
-    <div class="${ROW}"><input id="ghid" class="min-w-55 flex-2" placeholder="Client ID (…apps.googleusercontent.com)" autocomplete="off" spellcheck="false">
-      <input type="password" id="ghsecret" class="min-w-35 flex-1" placeholder="Client secret" autocomplete="off" spellcheck="false">
-      <button class="btn primary" id="ghconnect">Connect</button></div>
+    <div class="${ROW}"><input id="ghid" class="input min-w-55 flex-2" placeholder="Client ID (…apps.googleusercontent.com)" autocomplete="off" spellcheck="false">
+      <input type="password" id="ghsecret" class="input min-w-35 flex-1" placeholder="Client secret" autocomplete="off" spellcheck="false">
+      <button class="btn btn-primary" id="ghconnect">Connect</button></div>
     ${G.client ? `<p class="${NOTE} mt-2 mb-0">A client is saved: <a href="/oauth/google/start">connect with it</a>.</p>` : ""}`
       : `<p class="${NOTE} m-0">Connect from the app on your PC.</p>`;
     return `<div class="card">${body}
@@ -336,7 +336,7 @@ class SettingsPage extends Page {
     <p class="${NOTE} mt-0 mb-3">Stored only on this PC, in goodpush's own folder, never in the project or sent to other computers.</p>
     <h3 class="mt-0 mb-1.5">Garmin Personal API</h3>
     <div class="${ROW}">${G.configured ? `${saved(G)}<span class="${NOTE}">· Garmin emails you before it expires</span>` : missing}</div>
-    ${G.configured ? `<div class="${ROW} mt-2"><button class="btn sm" id="testkey">Test key</button><button class="btn sm" id="forgetkey">Remove key</button></div>
+    ${G.configured ? `<div class="${ROW} mt-2"><button class="btn btn-sm" id="testkey">Test key</button><button class="btn btn-sm" id="forgetkey">Remove key</button></div>
       <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.keyInput("Save new key")}</details>` : `
       <ol class="${HOW} mt-2 mb-2.5">
         <li>Open <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Settings → Personal API Key</a> (signed in).</li>
@@ -345,7 +345,7 @@ class SettingsPage extends Page {
       ${this.keyInput("Save &amp; update")}`}
     <h3 class="mt-4.5 mb-1.5">intervals.icu</h3>
     <div class="${ROW}">${I.configured ? saved(I) : missing}</div>
-    ${I.configured ? `<div class="${ROW} mt-2"><button class="btn sm" id="icuforget">Remove key</button></div>
+    ${I.configured ? `<div class="${ROW} mt-2"><button class="btn btn-sm" id="icuforget">Remove key</button></div>
       <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.icuKeyInput()}</details>` : `
       <ol class="${HOW} mt-2 mb-2.5">
         <li>Open <a href="https://intervals.icu/settings" target="_blank" rel="noopener">intervals.icu → Settings</a> (signed in), scroll to <i>Developer Settings</i>.</li>
@@ -356,13 +356,13 @@ class SettingsPage extends Page {
   }
 
   icuKeyInput() {
-    return `<div class="${ROW}"><input type="password" id="icukey" class="min-w-50 flex-1" placeholder="intervals.icu API key" autocomplete="off" spellcheck="false">
-    <button class="btn primary" id="icusave">Save key</button></div>`;
+    return `<div class="${ROW}"><input type="password" id="icukey" class="input min-w-50 flex-1" placeholder="intervals.icu API key" autocomplete="off" spellcheck="false">
+    <button class="btn btn-primary" id="icusave">Save key</button></div>`;
   }
 
   keyInput(label) {
-    return `<div class="${ROW}"><input type="password" id="gkey" class="min-w-50 flex-1" placeholder="Garmin Personal API key" autocomplete="off" spellcheck="false">
-    <button class="btn primary" id="savekey">${label}</button></div>`;
+    return `<div class="${ROW}"><input type="password" id="gkey" class="input min-w-50 flex-1" placeholder="Garmin Personal API key" autocomplete="off" spellcheck="false">
+    <button class="btn btn-primary" id="savekey">${label}</button></div>`;
   }
 
   settingsCard(sec) {
@@ -370,32 +370,32 @@ class SettingsPage extends Page {
     const vals = S.settings.values?.[sec] || {};
     return this.section(sec, esc(spec.title), esc(SECTION_NOTE[sec] || ""), `<div class="card">
     <div class="${G3}">${spec.fields.map((f) => this.settingField(sec, f, vals[f.key])).join("")}</div>
-    <div class="${ROW} mt-3.5"><button class="btn primary" data-save="${sec}">${SAVE_LABEL[spec.then]}</button>
+    <div class="${ROW} mt-3.5"><button class="btn btn-primary" data-save="${sec}">${SAVE_LABEL[spec.then]}</button>
       ${spec.then === "nothing" ? `<span class="${NOTE}">Used from the next import / ride</span>` : ""}</div></div>`);
   }
 
   settingField(sec, f, v) {
     const attrs = `data-sec="${sec}" data-key="${f.key}" data-kind="${f.kind}"`;
     const help = f.help ? `<span class="${NOTE}">${esc(f.help)}</span>` : "";
-    const num = (val, extra = "") => `<input type="number" min="${f.zero ? 0 : f.lo ?? ""}" max="${f.hi ?? ""}" step="${f.step ?? 1}" value="${esc(val ?? "")}" ${extra}>`;
+    const num = (val, extra = "") => `<input class="input" type="number" min="${f.zero ? 0 : f.lo ?? ""}" max="${f.hi ?? ""}" step="${f.step ?? 1}" value="${esc(val ?? "")}" ${extra}>`;
     const wide = WIDE_KINDS.includes(f.kind);
     let input;
-    if (f.kind === "bool") return `<div class="setting" ${attrs}><label><input type="checkbox" ${v ? "checked" : ""}> ${esc(f.label)}</label>${help}</div>`;
+    if (f.kind === "bool") return `<div class="setting" ${attrs}><label><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" ${v ? "checked" : ""}> ${esc(f.label)}</label>${help}</div>`;
     if (["int", "float"].includes(f.kind)) input = num(v);
     else if (f.kind === "choice" || f.kind === "day") {
       const opts = f.kind === "day" ? DAYS.map((d) => [d, d]) : f.choices;
-      input = `<select>${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    } else if (f.kind === "days") input = `<div class="days">${DAYS.map((d) =>
-      `<button type="button" data-d="${d}" class="${(v || []).includes(d) ? "on" : ""}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("")}</div>`;
+      input = `<select class="select">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    } else if (f.kind === "days") input = `<div class="flex flex-wrap gap-1" data-days>${DAYS.map((d) =>
+      `<button type="button" data-d="${d}" class="btn min-w-10.5 px-2.5${(v || []).includes(d) ? " btn-primary" : ""}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("")}</div>`;
     else if (f.kind === "week") input = `<div class="${WEEK}">${DAYS.map((d, i) =>
       `<label class="f">${d[0].toUpperCase() + d.slice(1)}${num((v || [])[i])}</label>`).join("")}</div>`;
     else if (f.kind === "numbers") input = `<div class="${WEEK}">${f.keys.map((k) =>
       `<label class="f">${esc(k)}${num((v || {})[k], `data-n="${k}"`)}</label>`).join("")}</div>`;
-    else if (f.kind === "history") input = `<textarea class="snip" rows="4">${esc(Object.entries(v || {}).map(([d, w]) => `${d} ${w}`).join("\n"))}</textarea>`;
-    else if (f.kind === "lines") input = `<textarea class="snip" rows="3">${esc((v || []).join("\n"))}</textarea>`;
-    else if (f.kind === "events") input = `<textarea class="snip" rows="4">${esc((v || []).map((e) =>
+    else if (f.kind === "history") input = `<textarea class="textarea snip" rows="4">${esc(Object.entries(v || {}).map(([d, w]) => `${d} ${w}`).join("\n"))}</textarea>`;
+    else if (f.kind === "lines") input = `<textarea class="textarea snip" rows="3">${esc((v || []).join("\n"))}</textarea>`;
+    else if (f.kind === "events") input = `<textarea class="textarea snip" rows="4">${esc((v || []).map((e) =>
       [e.date, e.end || e.date, e.type, e.note || ""].join(", ")).join("\n"))}</textarea>`;
-    else input = `<input type="text" value="${esc(v ?? "")}" ${f.hi ? `maxlength="${f.hi}"` : ""}>`;
+    else input = `<input class="input" type="text" value="${esc(v ?? "")}" ${f.hi ? `maxlength="${f.hi}"` : ""}>`;
     return wide ? `<div class="setting col-span-full" ${attrs}><span>${esc(f.label)}</span>${input}${help}</div>`
       : `<div class="setting" ${attrs}><label class="f">${esc(f.label)}${input}</label>${help}</div>`;
   }
@@ -406,7 +406,7 @@ class SettingsPage extends Page {
       const kind = el.dataset.kind, inputs = [...el.querySelectorAll("input, select, textarea")];
       out[el.dataset.key] =
         kind === "bool" ? inputs[0].checked
-        : kind === "days" ? [...el.querySelectorAll("button.on")].map((b) => b.dataset.d)
+        : kind === "days" ? [...el.querySelectorAll("button.btn-primary")].map((b) => b.dataset.d)
         : kind === "week" ? (inputs.every((x) => x.value === "") ? [] : inputs.map((x) => Number(x.value || 0)))
         : kind === "numbers" ? Object.fromEntries(inputs.map((x) => [x.dataset.n, Number(x.value || 0)]))
         : ["int", "float"].includes(kind) ? Number(inputs[0].value || 0)
@@ -548,7 +548,7 @@ class SettingsPage extends Page {
     }));
     document.querySelectorAll("[data-peer-home]").forEach((b) => b.addEventListener("click", () =>
       api.saveOnly({action: "peer_home", name: b.dataset.peerHome}, "This computer is home now")));
-    document.querySelectorAll(".days button").forEach((b) => b.addEventListener("click", () => b.classList.toggle("on")));
+    document.querySelectorAll("[data-days] button").forEach((b) => b.addEventListener("click", () => b.classList.toggle("btn-primary")));
     $("#testkey")?.addEventListener("click", async () => {
       const r = await fetch("/api/action", {method: "POST", headers: {"Content-Type": "application/json", "X-GoodPush": "1"},
         body: JSON.stringify({action: "garmin_test"})});

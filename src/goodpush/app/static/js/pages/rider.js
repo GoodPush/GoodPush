@@ -41,7 +41,6 @@ const CONFIRMED = ["test", "maxed"];       // effort kinds (physio KINDS) known 
 const KIND_WORDS = {easy: "an easy ride", hard: "a hard workout or race", test: "a test", maxed: "all-out: heart rate reached your maximum"};
 // Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
-const SEG_SMALL = "seg text-sm *:min-h-8.5 *:px-2.5 *:py-1.25";    // a smaller row of buttons
 const SWATCH = "mr-1.5 inline-block size-2.25 rounded-xs align-baseline";   // a colour before a word
 const HEAD_LINK = "ml-2.5 text-sm font-normal";                    // a link after a heading
 
@@ -105,11 +104,11 @@ class RiderPage extends Page {
     if (!S.physio) return "";
     this.power.load();
     const on = this.powerSecs();
-    const picks = POWER_S.map(([s, n]) => `<button data-s="${s}" class="${on.includes(s) ? "on" : ""}"><span class="${SWATCH}" style="background:${this.powerColour(s)}"></span>${n}</button>`).join("");
+    const picks = POWER_S.map(([s, n]) => `<button data-s="${s}" class="btn join-item${on.includes(s) ? " btn-active" : ""}"><span class="${SWATCH}" style="background:${this.powerColour(s)}"></span>${n}</button>`).join("");
     return `<h2>Power over time${hint(POWER_TIP + ZOOM_HELP)} <a class="${HEAD_LINK}" href="#model">How it was tested →</a></h2>
-  <div class="card"><div class="${ROW}"><div class="seg" id="powerS" title="Show one or more durations">${picks}</div>
+  <div class="card"><div class="${ROW}"><div class="join" id="powerS" title="Show one or more durations">${picks}</div>
     <div class="legend"><span><i class="bg-ink2"></i>Predicted</span><span><i class="dash border-ink2"></i>Forecast</span><span><i class="dot bg-ink2"></i>Observed, all-out</span><span><i class="dot border-[1.5px] border-ink2 bg-transparent"></i>Observed</span></div>
-    <span class="flex-1"></span><div class="seg" id="powerRange"><button data-d="90">3 m</button><button data-d="365" class="on">1 y</button><button data-d="0">All</button></div></div>
+    <span class="flex-1"></span><div class="join" id="powerRange"><button class="btn join-item" data-d="90">3 m</button><button data-d="365" class="btn join-item btn-active">1 y</button><button class="btn join-item" data-d="0">All</button></div></div>
     <div id="powerChart" class="chart"></div></div>`;
   }
 
@@ -201,8 +200,8 @@ class RiderPage extends Page {
     this.curve.load();
     const views = [["measured", "Observed (6-week best)"], ["model", "Predicted"], ["percent", "Observed ÷ predicted"]];
     return `<h2>Your power curve over time${hint("Durations 5 s to 2 h (down) over the weeks (across). Hover for the watts; grey: nothing that long ridden.\n• Observed: your best in the 6 weeks around that week\n• Predicted: the model's all-out curve, fresh\n• In these two, colour is per duration (5-95 % of the span shown)\n• Observed ÷ predicted: white = 100 %, blue below (most riding), red above = model too low\n" + ZOOM_HELP)}</h2>
-  <div class="card"><div class="${ROW}"><div class="seg" id="curveView">${views.map(([v, n]) => `<button data-v="${v}" class="${this.curveView === v ? "on" : ""}">${n}</button>`).join("")}</div>
-    <span class="flex-1"></span><div class="seg" id="curveSpan">${[[365, "1 y"], [1095, "3 y"], [0, "All"]].map(([d, n]) => `<button data-d="${d}" class="${d === this.curveSpan ? "on" : ""}">${n}</button>`).join("")}</div></div>
+  <div class="card"><div class="${ROW}"><div class="join" id="curveView">${views.map(([v, n]) => `<button data-v="${v}" class="btn join-item${this.curveView === v ? " btn-active" : ""}">${n}</button>`).join("")}</div>
+    <span class="flex-1"></span><div class="join" id="curveSpan">${[[365, "1 y"], [1095, "3 y"], [0, "All"]].map(([d, n]) => `<button data-d="${d}" class="btn join-item${d === this.curveSpan ? " btn-active" : ""}">${n}</button>`).join("")}</div></div>
     <div id="curveHeat" class="chart mt-2"></div>
     <div class="${ROW} mt-1.5 text-sm text-muted" id="curveKey">${this.curveKey()}</div></div>`;
   }
@@ -251,7 +250,7 @@ class RiderPage extends Page {
     const [s0, s1] = tw.shown();
     document.querySelectorAll("#curveSpan button").forEach((y) => {
       const d = Number(y.dataset.d);
-      y.classList.toggle("on", d ? !!tw.view && Math.abs(s1 - s0 - d / 7) < 1 && s1 >= n - 0.5 : !tw.view);
+      y.classList.toggle("btn-active", d ? !!tw.view && Math.abs(s1 - s0 - d / 7) < 1 && s1 >= n - 0.5 : !tw.view);
     });
   }
 
@@ -268,7 +267,7 @@ class RiderPage extends Page {
   <div class="card">
     ${S.physio.cp_p05 ? this.rangesAge() : ""}
     <div class="${ROW}"><div class="legend">${PHYSIO_LINES.map(([, c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("")}${S.physio.cp_p05 ? `<span><i class="band" style="background:var(${INTENSITY_COL.cp})"></i>5–95 % range</span>` : ""}<span><i class="dash border-muted"></i>If you ride the plan</span></div><span class="flex-1"></span>
-    <div class="seg" id="phyrange"><button data-d="90">3 m</button><button data-d="365" class="on">1 y</button><button data-d="0">All</button></div></div>
+    <div class="join" id="phyrange"><button class="btn join-item" data-d="90">3 m</button><button data-d="365" class="btn join-item btn-active">1 y</button><button class="btn join-item" data-d="0">All</button></div></div>
     <div id="phycap" class="chart"></div>
   </div>` : ""}
   ${this.curveSection()}
@@ -315,7 +314,7 @@ class RiderPage extends Page {
   <div class="legend mb-2">${legend}</div>
   <div class="card">
     <div class="${ROW}"><h3 class="m-0">Where your gains are${hint(`One more session a week for ${R.weeks} weeks, on top of your last ${R.weeks}: what it would add to your 20-minute power (fresh, at the end).\n• LT1 · CP · MAP: the gain in each threshold\n• What it works: how the session splits over the kinds of riding, at today's watts\n• Greyed, "assumed": your rides barely moved the model's assumption\n• Brackets: the likely range`)}</h3><span class="flex-1"></span>
-      <div class="${SEG_SMALL}"><button id="riderParts" class="${parts ? "on" : ""}" title="Show what each session adds to LT1, CP and MAP">LT1 · CP · MAP</button></div></div>
+      <div class="join"><button id="riderParts" class="btn btn-sm join-item${parts ? " btn-active" : ""}" title="Show what each session adds to LT1, CP and MAP">LT1 · CP · MAP</button></div></div>
     ${R.draws ? this.rangesAge() : `<p class="mt-0 mb-2 text-sm text-muted">Single best-fit numbers; ranges come with a full model run (goodpush physio --nuts --samples 2500 --ess 400 --max-minutes 540).</p>`}
     <div class="tw"><table><thead><tr><th>Add one a week</th><th>What it works</th><th>20-min power after ${R.weeks} weeks</th>${parts ? '<th class="n">LT1</th><th class="n">CP</th><th class="n">MAP</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
@@ -347,7 +346,7 @@ class RiderPage extends Page {
   wire() {
     requestAnimationFrame(() => { this.chartPower(); this.chartCurve(); this.chartPhysio(); });
     new Segmented("#powerS", () => {           // one or more durations on
-      this.powerS.set([...document.querySelectorAll("#powerS button.on")].map((x) => x.dataset.s).join(","));
+      this.powerS.set([...document.querySelectorAll("#powerS button.btn-active")].map((x) => x.dataset.s).join(","));
       this.chartPower();
     }, true);
     new Segmented("#curveView", (b) => { this.curveView = b.dataset.v; this.chartCurve(); });

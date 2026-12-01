@@ -3,7 +3,7 @@ import {Pref, Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S} from "../api.js";
 import {$, css, esc, fmt, hhmm} from "../util.js";
-import {hint, niceDate, tile, TYPE_LABEL} from "../widgets.js";
+import {BADGE, hint, niceDate, tile, tone, TYPE_LABEL} from "../widgets.js";
 import {CAUSE, dips, PERIOD} from "../dips.js";
 import {typeColor} from "../calendar/calendar.js";
 import {EChart, SelectionPanel, TimeWindow} from "../charts.js";
@@ -122,13 +122,13 @@ class FitnessPage extends Page {
       addEventListener("hashchange", () => { if (this.marking) this.setMarking(false); }, {once: true});
     this.marking = on;
     if (!on) this.editing = this.pmcSel.range = null;
-    $("#pmcmark")?.classList.toggle("on", on);
+    $("#pmcmark")?.classList.toggle("btn-active", on);
     this.chartPMC(null);
   }
 
   html() {
     const p = S.power || {}, t = S.today || {}, ins = S.insights || {};
-    const per = (rows) => rows.map((q) => `<tr><td>${esc(q.start)} → ${esc(q.end)}${q.yours ? ' <span class="chip">✎ yours</span>' : ""}</td><td class="n">${q.change_pct > 0 ? "+" : ""}${fmt(q.change_pct, 1)} %</td><td class="n">${fmt(q.hours_wk, 1)}</td><td>${esc(q.what_was_different || "")}</td></tr>`).join("");
+    const per = (rows) => rows.map((q) => `<tr><td>${esc(q.start)} → ${esc(q.end)}${q.yours ? ` <span class="${BADGE} ${tone()}">✎ yours</span>` : ""}</td><td class="n">${q.change_pct > 0 ? "+" : ""}${fmt(q.change_pct, 1)} %</td><td class="n">${fmt(q.hours_wk, 1)}</td><td>${esc(q.what_was_different || "")}</td></tr>`).join("");
     const builds = (ins.builds || []).map((b) => `<tr><td>${esc(b.label)}</td><td class="n">${fmt(b.hours_wk, 1)}</td><td class="n">${fmt(b.ctl_end)}</td><td class="n">${fmt(b.max_ramp_4wk, 1)}</td><td class="n">${fmt(b.quality_wk, 1)}</td><td class="n">${fmt(b.sleep_h, 1)}</td></tr>`).join("");
     return `
   <h1>Fitness &amp; power</h1>
@@ -142,8 +142,8 @@ class FitnessPage extends Page {
   <h2>Load, fatigue and form${hint("• Load (CTL): training load over ~6 weeks · Fatigue (ATL): over ~1 week\n• Form (TSB) = load − fatigue: negative while building, positive when rested\n• A ride's load is TSS (an hour all-out = 100)\n• Shaded: breaks (illness, travel, time off) · dashed: the plan\n• Click a day: its ride · a break: say what it was · hover: titles and notes\n• Drag across a chart: that stretch's numbers and ramp rate; double-click clears it\nMark periods:\n• Drag across the load chart to mark days (illness, travel, a gain …)\n• Click one of yours (✎) to change it; drag its edges to move it\n• Picking a found break as it is confirms it (✓)\n• Switching off (or leaving) learns from them once: illness / overreaching markers, Biggest gains\nZoom:\n• Ctrl + wheel, pinch, Zoom to it on a stretch, or the ends of the bar under the charts\n• Zoomed in: Shift + drag, Shift + wheel or the bar moves sideways; All shows it all")}</h2>
   <div class="card">
     <div class="${ROW}"><div class="legend"><span><i class="bg-s1"></i>Load (CTL)</span><span><i class="bg-s2"></i>Fatigue (ATL)</span><span><i class="dash border-muted"></i>Planned (if you ride the plan)</span></div><span class="flex-1"></span>
-    <div class="seg"><button id="pmcgains" class="${this.showGains.value ? "on" : ""}" title="Shade the stretches where your FTP rose 4 % or more">Gains</button><button id="pmcmark" class="${this.marking ? "on" : ""}" title="Drag across the load chart to mark a period and say what it was">Mark periods</button></div>
-    <div class="seg" id="pmcrange"><button data-d="90">3 m</button><button data-d="180" class="on">6 m</button><button data-d="365">1 y</button><button data-d="0">All</button></div></div>
+    <div class="join"><button id="pmcgains" class="btn join-item${this.showGains.value ? " btn-active" : ""}" title="Shade the stretches where your FTP rose 4 % or more">Gains</button><button id="pmcmark" class="btn join-item${this.marking ? " btn-active" : ""}" title="Drag across the load chart to mark a period and say what it was">Mark periods</button></div>
+    <div class="join" id="pmcrange"><button class="btn join-item" data-d="90">3 m</button><button data-d="180" class="btn join-item btn-active">6 m</button><button class="btn join-item" data-d="365">1 y</button><button class="btn join-item" data-d="0">All</button></div></div>
     <div class="selgrid"><div>
     <div id="pmc" class="chart"></div>
     <div class="legend"><span><i class="band bg-s3"></i>Form (TSB): above 0 fresh, below 0 tired</span></div>
@@ -250,7 +250,7 @@ class FitnessPage extends Page {
     new Segmented("#pmcrange", (b) => this.chartPMC(Number(b.dataset.d)));
     $("#pmcgains")?.addEventListener("click", (e) => {
       this.showGains.set(!this.showGains.value);
-      e.target.classList.toggle("on", this.showGains.value);
+      e.target.classList.toggle("btn-active", this.showGains.value);
       $("#pmcGainsKey").hidden = !this.showGains.value;
       this.chartPMC(null);
     });

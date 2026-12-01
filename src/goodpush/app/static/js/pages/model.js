@@ -3,8 +3,8 @@
 import {ask, Lazy, Pref, Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S} from "../api.js";
-import {$, css, esc, fmt, INTENSITY_COL} from "../util.js";
-import {hint, niceDate, tile} from "../widgets.js";
+import {$, css, esc, fmt, INTENSITY_COL, SPINNER} from "../util.js";
+import {BADGE, hint, niceDate, PILL, tile, tone} from "../widgets.js";
 import {router} from "../main.js";
 import {DOMAIN, DOMAIN_ORDER, riderPage} from "./rider.js";
 import {EChart, TimeWindow} from "../charts.js";
@@ -36,9 +36,9 @@ const FITS_TIP = "One model (the same assumptions, the same data), fitted two wa
   + "• Ranges: thousands of plausible sets of numbers drawn from the same model (sampling). How spread out they are says how sure it is of each number. About an hour for a full run; refreshed weekly in a few minutes\n"
   + "• Backtest: a separate check of how far off its 6-week forecasts were; it follows a full run";
 const FIT_KIND = {update: "daily update", full: "full fit", fresh: "from scratch", refresh: "update, with the ranges refresh"};
-// the ranges' verdict: its words and the status pill's colours (.status green / amber, or grey in utilities)
-const RANGES_STATE = {none: ["Ranges: none yet", "bg-surface2 text-ink2"], rough: ["Ranges: rough", "amber"], ok: ["Ranges: trustworthy", "green"],
-  kept: ["Ranges: from an earlier run", "bg-surface2 text-ink2"]};
+// the ranges' verdict: its words and the status pill's tone (widgets.js tone: green, amber, or plain)
+const RANGES_STATE = {none: ["Ranges: none yet", ""], rough: ["Ranges: rough", "amber"], ok: ["Ranges: trustworthy", "green"],
+  kept: ["Ranges: from an earlier run", ""]};
 const RUN_TIP = "Rebuild ranges: a full sampling run for new 5-95 % ranges, then the backtest of the forecast error.\n"
   + "• Needed after a model change, or when the ranges fail their checks (the weekly refresh does the rest)\n"
   + "• Time: sampling usually under an hour (9 h at most), then the backtest (a few minutes); at low priority, so longer while the computer is busy\n"
@@ -93,9 +93,9 @@ class ModelRunCard {
     this.state = state;
     if (!R) return "";
     if (R.stage) {
-      return `<div class="${ROW}"><span class="spin"></span><b>Step ${R.step} of ${R.steps}: ${esc(R.label)}</b>
+      return `<div class="${ROW}">${SPINNER}<b>Step ${R.step} of ${R.steps}: ${esc(R.label)}</b>
       <span class="text-sm text-muted">${this.span(R.stage_elapsed)} (all: ${this.span(R.elapsed)})</span>
-      <span class="flex-1"></span><button class="btn sm" id="mdRunStop">Stop</button></div>
+      <span class="flex-1"></span><button class="btn btn-sm" id="mdRunStop">Stop</button></div>
       ${R.last ? `<div class="log">${esc(R.last)}</div>` : ""}`;
     }
     const end = R.result ? `<p class="mt-2 mb-0 text-sm${R.result.ok ? "" : " text-muted"}">`
@@ -103,14 +103,14 @@ class ModelRunCard {
     const O = R.other;
     if (O) {             // a sampling run started elsewhere (a terminal's, the weekly refresh): its progress
       const what = O.kind === "refresh" ? "The weekly ranges refresh" : "A sampling run started outside the app";
-      return `<div class="${ROW}"><span class="spin"></span><b>${what} is going on</b>
+      return `<div class="${ROW}">${SPINNER}<b>${what} is going on</b>
         <span class="text-sm text-muted">${this.span(O.elapsed)} so far${O.quiet > 600 ? ` · nothing new for ${this.span(O.quiet)}` : ""}</span></div>
         ${O.line ? `<div class="log">${esc(O.line)}</div>` : ""}
         <p class="mt-1.5 mb-0 text-sm text-muted">This page updates when it ends. Stop it where it was started.</p>`;
     }
     const primary = this.state !== "ok";        // the ranges need a run: coloured; else a quiet one. Small either way
     return `<div class="${ROW}">
-      <button class="btn sm${primary ? " primary" : ""}" id="mdRunGo"${R.busy ? " disabled" : ""}>Rebuild ranges</button>
+      <button class="btn btn-sm${primary ? " btn-primary" : ""}" id="mdRunGo"${R.busy ? " disabled" : ""}>Rebuild ranges</button>
       ${hint(RUN_TIP)}
       <span class="text-sm text-muted">${esc(R.busy || "")}</span></div>${end}`;
   }
@@ -197,7 +197,7 @@ class ModelPage extends Page {
       <p class="m-0 text-md">Updated <b>${F ? esc(this.runDate(F.made)) : short(D.day)}</b>, from your data up to ${short(D.day)}.</p>
       <p class="m-0 text-sm text-muted">Automatic after every sync or ride, in about a second.</p></div>`;
     const ranges = `<div class="${FIT_2ND}"><h3 class="m-0">Ranges <span class="text-sm font-normal text-muted">how sure it is</span></h3>
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2"><span class="status ${cls}">${label}</span><span class="text-sm text-muted">${V.short}</span></div>
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2"><span class="${PILL} ${tone(cls)}">${label}</span><span class="text-sm text-muted">${V.short}</span></div>
       ${this.runCard.inner(D, V.state)}</div>`;
     const behind = D.draws_day && D.day ? Math.round((new Date(D.day) - new Date(D.draws_day)) / 864e5) : null;
     const kind = G?.kind === "refresh" ? "weekly refresh" : G?.kind === "full" ? "full run" : "–";
@@ -315,7 +315,7 @@ class ModelPage extends Page {
     const rows = Object.entries(MODEL_Q).filter(([k]) => P[k]).map(([k, [name, unit]]) => {
       const q = P[k], d = ["w_prime", "fade"].includes(k) ? 1 : 0;
       const a = Math.min(q.p05, q.p50 * 0.85), b = Math.max(q.p95, q.p50 * 1.15), at = (v) => (100 * (v - a) / (b - a)).toFixed(1);
-      return `<tr><td>${esc(name)}${assumed[k] ? ` <span class="chip">assumed</span>${hint(assumed[k].why)}` : ""}</td><td class="n">${fmt(q.p50, d)} ${unit}</td>
+      return `<tr><td>${esc(name)}${assumed[k] ? ` <span class="${BADGE} ${tone()}">assumed</span>${hint(assumed[k].why)}` : ""}</td><td class="n">${fmt(q.p50, d)} ${unit}</td>
         <td class="n">${fmt(q.p05, d)}–${fmt(q.p95, d)} ${unit}</td>${this.trendCell(k)}
         <td class="min-w-30"><div class="relative h-2.5 rounded-full bg-surface2"><i class="absolute top-0 h-full rounded-full opacity-55" style="left:${at(q.p05)}%;width:${(at(q.p95) - at(q.p05)).toFixed(1)}%;background:var(${MODEL_Q[k][2]})"></i><b class="absolute -top-0.5 -ml-px h-3.5 w-0.5 bg-ink" style="left:${at(q.p50)}%"></b></div></td></tr>`;
     }).join("");
@@ -491,13 +491,13 @@ class ModelPage extends Page {
   ${this.parametersSection()}
   <h2>Predicted vs observed${hint("The model's all-out power on the day (fatigue included) against each ride's best, last year.\n• All-out efforts: on the line · most rides: below it\n• Well above the line: efforts the model didn't think you could do\n• Easy rides hidden unless you show them")}</h2>
   <div class="card"><div class="${ROW}"><div class="legend" id="mdKindLegend">${this.kindLegend()}</div>
-    <span class="flex-1"></span><div class="seg"><button id="mdEasy" class="${this.showEasy.value ? "on" : ""}" title="Show easy rides' best powers too">Easy rides</button></div>
-    <div class="seg" id="mdDur">${[60, 300, 1200].map((d) => `<button data-s="${d}" class="${d === this.modelDur ? "on" : ""}">${d / 60} min</button>`).join("")}<button data-s="0" class="${this.modelDur === 0 ? "on" : ""}">All</button></div></div>
+    <span class="flex-1"></span><div class="join"><button id="mdEasy" class="btn join-item${this.showEasy.value ? " btn-active" : ""}" title="Show easy rides' best powers too">Easy rides</button></div>
+    <div class="join" id="mdDur">${[60, 300, 1200].map((d) => `<button data-s="${d}" class="btn join-item${d === this.modelDur ? " btn-active" : ""}">${d / 60} min</button>`).join("")}<button data-s="0" class="btn join-item${this.modelDur === 0 ? " btn-active" : ""}">All</button></div></div>
     <div id="mdEffort" class="chart"></div><p id="mdEffortSay" class="mt-1.5 mb-0 text-sm text-muted"></p></div>
   ${used.length ? `<h2>Threshold readings${hint("Each reading (alpha1, ramp tests, heart-rate estimates, FTP you entered) next to the model's line for what it measures.\n• Each kind has its own learned offset (bias) and spread\n• Bias removed: each reading divided by its kind's offset, so it can be compared with the line\n• As read: the raw numbers\n• Ramp-test readings are caps: the threshold can sit below, not above")}</h2>
   <div class="card"><div class="${ROW}"><div class="legend" id="mdReadLegend"></div><span class="flex-1"></span>
-    <div class="seg" id="mdReadFair"><button data-f="1" class="${this.readFair.value ? "on" : ""}">Bias removed</button><button data-f="0" class="${this.readFair.value ? "" : "on"}">As read</button></div>
-    <div class="seg" id="mdReadQ">${used.map((k) => `<button data-q="${k}" class="${k === q ? "on" : ""}">${READ_LINE[k][0]}</button>`).join("")}</div></div>
+    <div class="join" id="mdReadFair"><button data-f="1" class="btn join-item${this.readFair.value ? " btn-active" : ""}">Bias removed</button><button data-f="0" class="btn join-item${this.readFair.value ? "" : " btn-active"}">As read</button></div>
+    <div class="join" id="mdReadQ">${used.map((k) => `<button data-q="${k}" class="btn join-item${k === q ? " btn-active" : ""}">${READ_LINE[k][0]}</button>`).join("")}</div></div>
     <div id="mdRead" class="chart"></div>
     <div class="tw mt-2.5"><table class="stacktable kv text-sm"><thead><tr><th>Reading</th><th>Measures</th><th class="n">Count</th><th class="n">Bias${hint("How far this kind of reading sits from the model on average (+ = reads high).")}</th><th class="n">Spread${hint("How noisy this kind of reading is: its typical difference from the model, after the bias.")}</th></tr></thead><tbody>${src}</tbody></table></div>${this.readingsFresh()}</div>` : ""}`;
   }
@@ -623,7 +623,7 @@ class ModelPage extends Page {
     new Segmented("#mdReadFair", (b) => { this.readFair.set(b.dataset.f === "1"); this.chartReadings(); });
     $("#mdEasy")?.addEventListener("click", (e) => {
       this.showEasy.set(!this.showEasy.value);
-      e.target.classList.toggle("on", this.showEasy.value);
+      e.target.classList.toggle("btn-active", this.showEasy.value);
       $("#mdKindLegend").innerHTML = this.kindLegend();
       this.chartEfforts();
     });

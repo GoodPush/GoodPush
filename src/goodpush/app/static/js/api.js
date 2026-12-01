@@ -1,5 +1,5 @@
 // Server calls and the state S (Api), the job chip / log / restart watch (JobWatch), Toast.
-import {$, esc} from "./util.js";
+import {$, esc, SPINNER} from "./util.js";
 import {ask} from "./controls.js";
 import {router} from "./main.js";
 import {dips} from "./dips.js";
@@ -88,7 +88,7 @@ class JobWatch {
       if (j.running) {
         chip.hidden = false;
         const st = j.step, pct = st ? Math.round(st.done / st.total * 100) : 0;
-        chip.innerHTML = `<span class="spin"></span>${esc(j.name)}…` + (st ? `<span class="jbar"><i style="width:${pct}%"></i></span>
+        chip.innerHTML = `${SPINNER}${esc(j.name)}…` + (st ? `<span class="jbar"><i style="width:${pct}%"></i></span>
         <span class="text-sm">${esc(st.label)} ${st.done}/${st.total}</span>` : "") + (j.queued ? `<span class="text-sm text-muted">then: ${esc(j.queued)}</span>` : "");
         const lg = $("#joblog");
         if (lg) { lg.hidden = false; lg.textContent = j.log.join("\n"); lg.scrollTop = 1e6; }
@@ -122,12 +122,15 @@ class JobWatch {
 }
 export const jobs = new JobWatch();
 
+// a short message at the bottom for a few seconds: daisyUI's toast holding one alert, the newest replacing the last
 class Toast {
+  static ALERT = "alert rounded-field border-0 bg-ink px-4 py-2.5 text-md text-bg";
   timer;
 
   show(t) {
-    const el = $("#toast"); el.textContent = t; el.classList.add("show");
-    clearTimeout(this.timer); this.timer = setTimeout(() => el.classList.remove("show"), 3200);
+    const box = $("#toast"), el = document.createElement("div");
+    el.className = Toast.ALERT; el.textContent = t; box.replaceChildren(el);
+    clearTimeout(this.timer); this.timer = setTimeout(() => el.remove(), 3200);
   }
 }
 export const toast = new Toast();
