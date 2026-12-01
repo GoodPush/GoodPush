@@ -450,9 +450,19 @@ export class EChart {
   }
 
   showAt(x) {
-    if (x == null) { this.chart.dispatchAction({type: "hideTip"}); return; }
-    this.chart.dispatchAction({type: "showTip", x: this.chart.convertToPixel({xAxisIndex: 0}, x), y: this.chart.getHeight() / 2});
+    const px = x == null ? null : this.chart.convertToPixel({xAxisIndex: 0}, x), py = this.chart.getHeight() / 2;
+    if (px == null || !this.seen(px, py)) { this.chart.dispatchAction({type: "hideTip"}); return; }
+    this.chart.dispatchAction({type: "showTip", x: px, y: py});
   }
+
+  // the chart's point (px, py) is on screen and not under something else (the sticky load chart above the charts
+  // that follow it): ECharts' tooltips sit above everything, so a covered chart's tip would show through
+  seen(px, py) {
+    const r = this.box.getBoundingClientRect();
+    return this.box.contains(document.elementFromPoint(r.left + px, r.top + py));
+  }
+
+  static hideTips() { Object.values(EChart.live).forEach((c) => c.chart.dispatchAction({type: "hideTip"})); }
 
   // a plain wheel scrolls the page: ECharts' inside zoom takes every wheel over the plot (also with zoomOnMouseWheel
   // "ctrl"), so it never sees one without Ctrl (pinch) or Shift
@@ -524,6 +534,8 @@ export const tail = (arr, n) => (arr || []).slice(Math.max(0, (arr || []).length
 // capture: ECharts' inside zoom stops the moves of every drag over a chart (also one it doesn't pan)
 window.addEventListener("pointermove", (ev) => EChart.selFollow(ev), true);
 window.addEventListener("pointerup", () => EChart.selDrop(), true);
+// scrolling moves charts away from the pointer (or under the sticky load chart): their tips go until it moves again
+window.addEventListener("scroll", () => EChart.hideTips(), {passive: true});
 
 window.addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(() => {
   EChart.resizeAll();

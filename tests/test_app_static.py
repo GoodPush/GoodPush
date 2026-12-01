@@ -641,4 +641,16 @@ def test_fitness_shows_the_load_trend_and_the_climb_review():
     assert "${this.fallsHtml(ins.falls)}" in fit and "fallsHtml(f) {" in fit and "r.unplanned ?" in fit
     assert "${this.holdsHtml(ins.holds)}" in fit and "holdsHtml(h) {" in fit and "Sliding (stall)" in fit
     assert "fitGains" not in fit and "ins.progress" not in fit                    # Biggest gains: retired (2026-12-01)
+    plan = (JS / "pages" / "plan.js").read_text(encoding="utf-8")
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    assert "push week" not in plan + cal and "PUSH_WEEK_TIP" not in plan + cal            # no push weeks (2026-12-01)
     assert "(c.findings || []).map((f) => `<p class=\"small\">${esc(f)}</p>`)" in fit
+
+
+def test_covered_charts_show_no_tooltips():
+    """2026-12-01: the charts under the sticky load chart follow its pointer (a group) but show their tooltip only
+    where they're on screen and not covered (ECharts' tips sit above everything); scrolling clears the tips."""
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "if (px == null || !this.seen(px, py)) { this.chart.dispatchAction({type: \"hideTip\"}); return; }" in charts
+    assert "return this.box.contains(document.elementFromPoint(r.left + px, r.top + py));" in charts
+    assert 'window.addEventListener("scroll", () => EChart.hideTips(), {passive: true});' in charts
