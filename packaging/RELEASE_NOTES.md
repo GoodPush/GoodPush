@@ -1,7 +1,13 @@
-## goodpush 0.6.0
+## goodpush 0.6.1
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.6.1
+
+- **Fixed:** 0.6.0 didn't load in the browser (a broken line in the Fitness page's code). Please update.
+- **A paired computer's address** (Settings > Computers > **Address**): when its IP changed, or to use a name that
+  doesn't change (like `name.local`), without pairing again.
 
 ### New in 0.6.0
 
