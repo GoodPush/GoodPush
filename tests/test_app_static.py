@@ -655,3 +655,23 @@ def test_covered_charts_show_no_tooltips():
     assert "if (px == null || !this.seen(px, py)) { this.chart.dispatchAction({type: \"hideTip\"}); return; }" in charts
     assert "return this.box.contains(document.elementFromPoint(r.left + px, r.top + py));" in charts
     assert 'window.addEventListener("scroll", () => EChart.hideTips(), {passive: true});' in charts
+
+
+def test_every_module_parses():
+    """2026-12-01: a line break inside a string in one module stopped the whole app from loading (0.6.0); the checks
+    above read names, not syntax. Node parses each module (ES module syntax) where it's installed: on PATH, or
+    GOODPUSH_NODE; skipped without it."""
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    node = os.environ.get("GOODPUSH_NODE") or shutil.which("node")
+    if not node:
+        pytest.skip("node not found: set GOODPUSH_NODE to check the modules' syntax")
+    bad = []
+    for f in sorted(JS.rglob("*.js")):
+        r = subprocess.run([node, "--experimental-default-type=module", "--check", str(f)],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode:
+            bad.append(f"{f.relative_to(JS)}: {(r.stderr.strip().splitlines() or ['?'])[0]}")
+    assert not bad, "\n".join(bad)
