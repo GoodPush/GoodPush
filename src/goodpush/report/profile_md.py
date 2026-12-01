@@ -104,23 +104,12 @@ def render(res: dict) -> str:
              "weeks/window. 'Performance level at start' being negative is regression to the mean "
              "(you gain more from a lower starting point)._")
 
-    L.append("\n## When it was too much")
-    eps = res["episodes"]
-    if eps:
-        L.append("| Start | Weeks | Peak ATL | Min TSB | Max ACWR | h/wk | Flags | Recovery flags | "
-                 "Perf after | Verdict |")
-        L.append("|---|---|---|---|---|---|---|---|---|---|")
-        for e in eps:
-            ch = e.get("change_after_pct")
-            L.append(f"| {e['start']} | {e['weeks']} | {e['peak_atl']:.0f} | {e['min_tsb']:.0f} | "
-                     f"{e['max_acwr']:.1f} | {e['hours_wk']:.1f} | {e['load_flags']} | "
-                     f"{e['recovery_flags'] or '-'} | {'n/a' if ch is None else f'{ch:+.1f}%'} | "
-                     f"**{e['verdict']}** |")
-        n_bad = sum(e["verdict"] == "too much" for e in eps)
-        n_good = sum(e["verdict"] == "productive overload" for e in eps)
-        L.append(f"\n{n_good} overload blocks were followed by higher tested power within 6 weeks; "
-                 f"{n_bad} look like too much (performance fell, a forced break followed, or "
-                 "several recovery markers went red).")
+    L.append("\n## Climbs, holds and falls of your load")
+    for title, key in (("Climbs", "climb_review"), ("Holds", "plateau_review"), ("Falls", "fall_review")):
+        found = (res.get(key) or {}).get("findings") or []
+        if found:
+            L.append(f"\n**{title}**\n")
+            L.extend(f"- {x}" for x in found)
     L.extend(_recovery_section(res))
     L.extend(_illness_section(res))
     L.extend(_buildup_section(res))

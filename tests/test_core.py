@@ -157,8 +157,10 @@ def test_end_to_end(tmp_path: Path):
     assert (proj.reports / "dashboard.html").exists()
     assert 200 < res["power"]["ftp_now"] < 300
     assert res["load"]["ctl_peak"] > 20
-    mine = [p for p in res["progress_periods"] if p["yours"]]
-    assert [str(p["start"])[:10] for p in mine] == ["2024-02-05"] and mine[0]["what_was_different"]   # its weeks
+    assert not any(p["yours"] for p in res["progress_periods"])         # marked gains aren't read (2026-12-01)
+    assert "load_stretches" in res and "climb_review" in res and "episodes" not in res
+    dash = (proj.reports / "dashboard.html").read_text(encoding="utf-8")
+    assert "Climbs, holds and falls of your load" in dash and "Overload blocks" not in dash   # the ACWR blocks retired
     assert "2024-05-01" in [e["onset"] for e in markers.learn(proj, progress=lambda *a: None)["illness"]["episode_list"]]
     # second run uses the cache
     out = ingest(proj, workers=1, progress=lambda *a: None)
@@ -811,8 +813,7 @@ def test_training_breaks_causes_and_labels(tmp_path: Path):
 
 def test_periods_you_mark_on_the_load_chart(tmp_path: Path):
     """a period you mark (Fitness > Mark periods): kept beside a break label on the same day, its edges moved and its
-    cause changed via `was`, removed; a gain period described on its weeks like the found ones."""
-    from goodpush.models import insights as I
+    cause changed via `was`, removed (kept for the marker learning; no analysis reads them since 2026-12-01)."""
     from goodpush.models.dips import BreakLabels, TrainingBreaks
     lab = BreakLabels(tmp_path)
     lab.set("2024-05-06", "travel")
@@ -829,10 +830,6 @@ def test_periods_you_mark_on_the_load_chart(tmp_path: Path):
         lab.set_period("2024-05-01", "2024-05-03", "bored")
     d = breaks_daily()
     assert len(TrainingBreaks(d).analyze())
-    W = pd.DataFrame({"perf": np.linspace(200, 240, 20)}, index=pd.date_range("2024-01-01", periods=20, freq="7D"))
-    m = I.marked_periods(W, lab.periods("gain"))
-    assert (m["start"].iloc[0], m["end"].iloc[0]) == (pd.Timestamp("2024-01-01"), pd.Timestamp("2024-03-04"))
-    assert m["yours"].iloc[0] and m["weeks"].iloc[0] == 9 and 5 < m["change_pct"].iloc[0] < 10
 
 
 def test_overreaching_needs_a_body_sign():
@@ -1975,9 +1972,8 @@ def test_sick_days_count_as_illnesses(tmp_path: Path):
 def test_insights_send_every_gain():
     from goodpush.app.server import _insights
     res = {"progress_periods": [{"start": f"20{k:02d}-01-01", "end": f"20{k:02d}-03-01", "change_pct": 5.0 + k} for k in range(9)]}
-    out = _insights(res)
-    assert len(out["gains"]) == 9 and len(out["progress"]) == 6
-    assert set(out["gains"][0]) == {"start", "end", "change_pct", "label", "color"}
+    out = _insights(res)                                       # results from before the load trend: no bands yet
+    assert out["gains"] == [] and "progress" not in out and "declines" not in out
     assert out["climbs"] == out["falls"] == out["holds"] == {"findings": [], "table": []}
 
 

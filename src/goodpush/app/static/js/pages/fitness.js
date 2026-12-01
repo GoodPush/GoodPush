@@ -136,7 +136,6 @@ class FitnessPage extends Page {
 
   html() {
     const p = S.power || {}, t = S.today || {}, ins = S.insights || {};
-    const per = (rows) => rows.map((q) => `<tr><td>${esc(q.start)} → ${esc(q.end)}${q.yours ? ' <span class="chip">✎ yours</span>' : ""}</td><td class="n">${q.change_pct > 0 ? "+" : ""}${fmt(q.change_pct, 1)} %</td><td class="n">${fmt(q.hours_wk, 1)}</td><td>${esc(q.what_was_different || "")}</td></tr>`).join("");
     const builds = (ins.builds || []).map((b) => `<tr><td>${esc(b.label)}</td><td class="n">${fmt(b.hours_wk, 1)}</td><td class="n">${fmt(b.ctl_end)}</td><td class="n">${fmt(b.max_ramp_4wk, 1)}</td><td class="n">${fmt(b.quality_wk, 1)}</td><td class="n">${fmt(b.sleep_h, 1)}</td></tr>`).join("");
     return `
   <h1>Fitness &amp; power</h1>
@@ -165,8 +164,6 @@ class FitnessPage extends Page {
     <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i style="background:var(--s1)"></i>FTP</span><span><i class="dot" style="background:var(--s2)"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
     <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i style="background:var(--s1)"></i>Last 90 days</span><span><i style="background:var(--muted)"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
   </div>
-  ${(ins.progress || []).length ? `<details class="fold" id="fitGains"><summary>Biggest gains</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Period</th><th class="n">Change</th><th class="n">h/wk</th><th>What was different</th></tr></thead><tbody>${per(ins.progress)}</tbody></table></div></div></details>` : ""}
   ${this.climbsHtml(ins.climbs)}
   ${this.fallsHtml(ins.falls)}
   ${this.holdsHtml(ins.holds)}

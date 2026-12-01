@@ -138,18 +138,6 @@ def smoothed(W: pd.DataFrame, col: str = "perf") -> pd.Series:
     return W[col].interpolate(limit=8, limit_area="inside").rolling(3, center=True, min_periods=1).median()
 
 
-def marked_periods(W: pd.DataFrame, spans: list[dict], col: str = "perf") -> pd.DataFrame:
-    """Periods you marked ([{start, end}], e.g. a gain on the load chart) in find_periods' shape: the weeks they
-    fall in, the marker there and its change; `yours` True."""
-    vals, rows = smoothed(W, col).to_numpy(), []
-    for p in spans:                                    # a handful
-        i = max(int(W.index.searchsorted(pd.Timestamp(p["start"]), "right")) - 1, 0)
-        j = max(int(W.index.searchsorted(pd.Timestamp(p["end"]), "right")) - 1, i)
-        rows.append({"start": W.index[i], "end": W.index[j], "weeks": j - i, "perf_start": vals[i], "perf_end": vals[j],
-                     "change_pct": (vals[j] / vals[i] - 1) * 100, "yours": True})
-    return pd.DataFrame(rows, columns=["start", "end", "weeks", "perf_start", "perf_end", "change_pct", "yours"])
-
-
 def find_periods(W: pd.DataFrame, col="perf", min_gain=0.04, min_weeks=4, max_weeks=20,
                  direction=+1, max_periods=8) -> pd.DataFrame:
     """Non-overlapping periods of largest rise (direction=+1) or fall (-1)."""
@@ -235,88 +223,6 @@ def describe_periods(periods: pd.DataFrame, W: pd.DataFrame, lead_weeks: int = 0
         r["what_was_different"] = "; ".join(notes) or "similar to a typical block"
         rows.append(r)
     return pd.DataFrame(rows)
-
-
-# ---------------------------------------------------------------------------
-def overreach_episodes(d: pd.DataFrame, W: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Flag days/weeks of excessive load and classify what happened next.
-
-    Returns (weekly_flags, episodes).
-    """
-    f = pd.DataFrame(index=d.index)
-    rel_tsb = d["tsb"] / d["ctl"].replace(0, np.nan)
-    f["load_spike"] = (d["acwr"] > 1.5) & (d["ctl"] > 15)
-    f["deep_fatigue"] = (d["tsb"] < -30) | ((rel_tsb < -0.45) & (d["ctl"] > 20))
-    f["fast_ramp"] = d["ramp"] > 8
-    f["monotony"] = (d["monotony"] > 2.0) & (d["strain"] > d["strain"].quantile(0.9))
-    f["rhr_up"] = d["rhr_z"] > 1.5
-    f["hrv_down"] = d["hrv_z"] < -1.5
-    f["sleep_short"] = (d["sleep_h"].rolling(3, min_periods=2).mean()
-                        < d["sleep_h_base"] - 1.0)
-    f["mood"] = d["mood_bad"] > 0
-    f["ef_down"] = d["ef"] < 0.93 * d["ef_base"]
-    wk = f.resample("W-MON", label="left", closed="left").sum()
-    wk = wk.reindex(W.index).fillna(0)
-    load_cols = ["load_spike", "deep_fatigue", "fast_ramp", "monotony"]
-    rec_cols = ["rhr_up", "hrv_down", "sleep_short", "mood", "ef_down"]
-    wk["load_flags"] = (wk[load_cols] >= 2).sum(axis=1)
-    wk["recovery_flags"] = (wk[rec_cols] >= 2).sum(axis=1) + (wk["mood"] >= 1) * 0
-    hot = wk["load_flags"] >= 1
-
-    # group consecutive hot weeks into episodes
-    eps = []
-    idx = list(W.index)
-    i = 0
-    while i < len(idx):
-        if not hot.iloc[i]:
-            i += 1
-            continue
-        j = i
-        while j + 1 < len(idx) and (hot.iloc[j + 1] or (j + 2 < len(idx) and hot.iloc[j + 2])):
-            j += 1
-        while j > i and not hot.iloc[j]:
-            j -= 1
-        s, e = idx[i], idx[j]
-        seg = W.loc[s:e]
-        pre = W.loc[s - pd.Timedelta(weeks=6): s - pd.Timedelta(weeks=1)]
-        post = W.loc[e + pd.Timedelta(weeks=1): e + pd.Timedelta(weeks=6)]
-        post2 = W.loc[e + pd.Timedelta(weeks=1): e + pd.Timedelta(weeks=2)]
-        perf_before = pre["perf"].median() if len(pre) else np.nan
-        perf_after = post["perf"].max() if len(post) else np.nan
-        perf_low = post["perf"].min() if len(post) else np.nan
-        pre_h = pre["hours"].mean() if len(pre) else np.nan
-        flags_l = [c for c in load_cols if wk.loc[s:e, c].sum() >= 2]
-        # recovery markers during the block and the 2 weeks after; daily markers need >= 3 days
-        need = {"rhr_up": 3, "hrv_down": 3, "sleep_short": 3, "mood": 1, "ef_down": 2}
-        flags_r = [c for c in rec_cols
-                   if wk.loc[s:e + pd.Timedelta(weeks=2), c].sum() >= need.get(c, 2)]
-        forced_break = bool(len(post2) and pre_h and post2["hours"].mean() < 0.4 * pre_h)
-        gain = (perf_after / perf_before - 1) * 100 if perf_before else np.nan
-        drop = (perf_low / perf_before - 1) * 100 if perf_before else np.nan
-        events = "; ".join(sorted(set(v for v in W.loc[s:e + pd.Timedelta(weeks=2), "event"]
-                                      if v)))
-        gained = np.isfinite(gain) and gain >= 2
-        if forced_break or (np.isfinite(drop) and drop <= -4 and not gained) \
-                or (len(flags_r) >= 2 and not gained):
-            verdict = "too much"
-        elif gained and len(flags_r) >= 2:
-            verdict = "productive but costly"
-        elif gained:
-            verdict = "productive overload"
-        else:
-            verdict = "neutral / unclear"
-        eps.append({
-            "start": s.date(), "end": (e + pd.Timedelta(days=6)).date(), "weeks": len(seg),
-            "peak_atl": seg["atl"].max(), "ctl": seg["ctl"].max(), "min_tsb": seg["tsb_min"].min(),
-            "max_acwr": seg["acwr_max"].max(), "hours_wk": seg["hours"].mean(),
-            "tss_wk": seg["tss"].mean(), "load_flags": ", ".join(flags_l),
-            "recovery_flags": ", ".join(flags_r), "forced_break_after": forced_break,
-            "perf_before": perf_before, "perf_best_after": perf_after,
-            "change_after_pct": gain, "worst_after_pct": drop, "events": events,
-            "verdict": verdict,
-        })
-        i = j + 1
-    return wk, pd.DataFrame(eps)
 
 
 def banister_performance(acts: pd.DataFrame, daily: pd.DataFrame) -> pd.Series:

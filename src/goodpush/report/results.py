@@ -159,12 +159,8 @@ def build_results(proj, r: dict) -> dict:
                       "model": {k: (v.round(4).to_dict() if isinstance(v, pd.Series) else v)
                                 for k, v in drv["model"].items()}}
     gain = proj.cfg["analysis"].get("progress_min_gain", 0.04)
-    from ..models.dips import BreakLabels
-    found = I.find_periods(W, min_gain=gain).assign(yours=False)   # beside the gains you marked on the load chart
-    P = I.describe_periods(pd.concat([found, I.marked_periods(W, BreakLabels(proj.processed).periods("gain"))])
-                           .sort_values("start").reset_index(drop=True), W)
+    P = I.describe_periods(I.find_periods(W, min_gain=gain).assign(yours=False), W)   # labels aren't read (2026-12-01)
     N = I.describe_periods(I.find_periods(W, min_gain=gain, direction=-1), W)
-    wkflags, eps = I.overreach_episodes(daily, W)
     br = I.breaks(W)
     perf = I.banister_performance(acts, daily)
     ban = Banister.fit(daily["tss"], perf)
@@ -192,17 +188,10 @@ def build_results(proj, r: dict) -> dict:
         from ..models.plateau_review import PlateauReview
         holds = PlateauReview(review, falls)
         res["plateau_review"] = {"holds": _records(holds.table()), "findings": holds.findings()}
-    res["episodes"] = _records(eps)
     res["breaks"] = _records(br)
     from ..models import illness as IL
     ill = IL.illness_analysis(acts, daily, N, proj.cfg.get("events"))
     ep_ill = ill["episodes"]
-    if len(eps) and len(ep_ill):
-        on = pd.to_datetime(ep_ill["onset"])
-        eps["illness_after"] = [", ".join(str(o.date()) for o in on
-                                          if pd.Timestamp(s) <= o <= pd.Timestamp(e) + pd.Timedelta(weeks=3))
-                                for s, e in zip(eps["start"], eps["end"])]
-        res["episodes"] = _records(eps)
     prof = ill["profile"]
     res["illness"] = {
         "notes_found": int(len(ill["notes"])),
@@ -242,7 +231,7 @@ def build_results(proj, r: dict) -> dict:
                        "coverage": (info.get("wellness_inventory") or {}).get("coverage", {})}
     res["banister"] = {k: (_f(v, 3) if isinstance(v, (float, np.floating)) else v)
                        for k, v in ban.items() if k != "fitted"}
-    r.update(buildup=bu, illness=ill, recovery=rec, drivers=drv, periods=P, declines=N, episodes=eps, week_flags=wkflags,
+    r.update(buildup=bu, illness=ill, recovery=rec, drivers=drv, periods=P, declines=N,
              banister=ban, banister_perf=perf)
     res["notes"] = data_quality_notes(res, acts, daily)
     return res

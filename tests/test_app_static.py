@@ -640,4 +640,5 @@ def test_fitness_shows_the_load_trend_and_the_climb_review():
     assert "${this.climbsHtml(ins.climbs)}" in fit and "climbsHtml(c) {" in fit
     assert "${this.fallsHtml(ins.falls)}" in fit and "fallsHtml(f) {" in fit and "r.unplanned ?" in fit
     assert "${this.holdsHtml(ins.holds)}" in fit and "holdsHtml(h) {" in fit and "Sliding (stall)" in fit
+    assert "fitGains" not in fit and "ins.progress" not in fit                    # Biggest gains: retired (2026-12-01)
     assert "(c.findings || []).map((f) => `<p class=\"small\">${esc(f)}</p>`)" in fit

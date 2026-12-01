@@ -82,8 +82,8 @@ def build_payload(r: dict, res: dict) -> dict:
         "ill_profile": _clean((res.get("illness") or {}).get("profile") or []),
         "sessions": _clean((res.get("buildup") or {}).get("sessions_by_group") or {}),
         "curve": _clean((res.get("recovery") or {}).get("after_hard_day") or []),
-        "episodes": _clean([{"start": str(e["start"]), "end": str(e["end"]),
-                             "verdict": e["verdict"]} for e in res["episodes"]]),
+        "stretches": _clean([{"start": str(e["start"])[:10], "end": str(e["end"])[:10], "kind": e["kind"]}
+                             for e in res.get("load_stretches") or []]),
     }
 
 
@@ -134,12 +134,10 @@ def render(r: dict, res: dict) -> str:
         ("perf_end_w", "To W"), ("change_pct", "Change %"), ("hours_wk", "h/wk"),
         ("hard_wk", "Hard/wk"), ("what_was_different", "What was different")],
         {"hours_wk": f1, "hard_wk": f1})
-    eps_tbl = _table(res["episodes"], [
-        ("start", "Start"), ("weeks", "Weeks"), ("peak_atl", "Peak ATL"), ("min_tsb", "Min TSB"),
-        ("max_acwr", "Max ACWR"), ("hours_wk", "h/wk"), ("load_flags", "Load flags"),
-        ("recovery_flags", "Recovery flags"), ("change_after_pct", "Perf after %"),
-        ("verdict", "Verdict")],
-        {"peak_atl": f0, "min_tsb": f0, "max_acwr": f1, "hours_wk": f1, "change_after_pct": f1})
+    reviews = [(t, (res.get(k) or {}).get("findings") or []) for t, k in
+               (("Climbs", "climb_review"), ("Holds", "plateau_review"), ("Falls", "fall_review"))]
+    eps_tbl = "".join(f"<h3>{t}</h3><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in f) + "</ul>"
+                      for t, f in reviews if f) or "<p>Not yet: runs with the next update.</p>"
     years_tbl = _table(res["years"], [
         ("year", "Year"), ("hours", "Hours"), ("tss", "TSS"), ("avg_ctl", "Avg CTL"),
         ("peak_ctl", "Peak CTL"), ("hard_per_wk", "Hard/wk"), ("z12_share", "Z1-2"),
@@ -238,7 +236,7 @@ p.expl {{ color:var(--ink2); font-size:13.5px; margin:4px 0 0 }}
 {plan}
 
 <h2>Load, fatigue and form</h2>
-<p class="expl">CTL (42-day load) is long-term load, ATL (7-day load) is fatigue, TSB = CTL − ATL is form. Shaded: overload blocks — red = looked like too much, green = followed by improvement.</p>
+<p class="expl">CTL (42-day load) is long-term load, ATL (7-day load) is fatigue, TSB = CTL − ATL is form. Shaded: your load climbing (green), holding near its top (amber) and falling (red).</p>
 <div class="card"><div id="pmc" class="chart"></div></div>
 
 <h2>Power over time</h2>
@@ -260,8 +258,8 @@ p.expl {{ color:var(--ink2); font-size:13.5px; margin:4px 0 0 }}
 <h2>Biggest gains</h2><div class="card">{periods}</div>
 <h2>Biggest declines</h2><div class="card">{declines}</div>
 
-<h2>When it was too much</h2>
-<p class="expl">Overload blocks = weeks with ≥2 days of acute:chronic ratio &gt;1.5, deep negative form, fast CTL ramp (&gt;8/wk) or monotonous high strain. Verdict looks at the 6 weeks after: performance change, a forced break (&lt;40% usual volume), and recovery markers (resting HR, HRV, sleep, efficiency, fatigue words in ride descriptions).</p>
+<h2>Climbs, holds and falls of your load</h2>
+<p class="expl">What each climb brought, whether fitness kept coming while load held, and what each fall cost (the app's Fitness page has the tables). Patterns are shown only when they're unlikely to be chance; n = 1, so hypotheses.</p>
 <div class="card">{episodes}</div>
 <p class="expl"><b>Your fitness–fatigue response:</b> {banister}</p>
 
@@ -318,7 +316,7 @@ function draw() {{
     line(d.date, d.ctl, 'Load (CTL)', css('--s1')),
     line(d.date, d.atl, 'Fatigue (ATL)', css('--s2'), {{line: {{color: css('--s2'), width: 1.2}}}}),
     line(d.date, d.tsb, 'Form (TSB)', css('--s3'), {{line: {{color: css('--s3'), width: 1.2}}}})
-  ], base({{shapes: bands(D.episodes, e => e.verdict === 'too much' ? css('--bad') : (e.verdict.startsWith('productive') ? css('--good') : css('--muted'))),
+  ], base({{shapes: bands(D.stretches, e => css({{climb: '--good', plateau: '--warn', fall: '--bad'}}[e.kind] || '--muted')),
            yaxis: {{title: 'TSS / day', gridcolor: css('--grid'), zeroline: true, zerolinecolor: css('--line')}}}}), cfg);
   const perf = [
     {{x: d.date, y: d.test, name: 'Test (20-min eq.)', type: 'scatter', mode: 'markers', marker: {{color: css('--s1'), size: 6, opacity: 0.55}}}},

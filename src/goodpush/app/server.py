@@ -1168,14 +1168,8 @@ def _insights(res: dict) -> dict:
     drv = (res.get("drivers", {}) or {}).get("table") or []
     drv = sorted([x for x in drv if x.get("target") == "d_perf_pct" and x.get("rho") is not None],
                  key=lambda x: -abs(x["rho"]))[:8]
-    keep = ["start", "end", "weeks", "perf_start_w", "perf_end_w", "change_pct", "hours_wk",
-            "hard_wk", "what_was_different", "yours"]
-    pp = res.get("progress_periods", [])
-    found = sorted((p for p in pp if not p.get("yours")), key=lambda p: -(p.get("change_pct") or 0))[:6]
-    bands = LoadBands.of(res)
     cr = res.get("climb_review") or {}
-    return {"gains": bands if bands is not None else                                   # fitness chart
-            [_pick(p, ["start", "end", "change_pct", "label", "color"]) for p in pp if not p.get("yours")],
+    return {"gains": LoadBands.of(res) or [],                                            # fitness chart: the trend
             "climbs": {"findings": cr.get("findings") or [],
                        "table": [_pick(c, ["start", "end", "days", "climb", "per_week", "steep_4w", "tempo",
                                            "intermittent", "threshold", "vo2", "hrv", "rhr_last", "cp_per_ctl",
@@ -1189,9 +1183,6 @@ def _insights(res: dict) -> dict:
                                           "verdict", "hrv", "rhr", "monotony", "ongoing", "next_fall_pct",
                                           "next_unplanned"])
                                 for h in (res.get("plateau_review") or {}).get("holds") or []]},
-            # the 6 biggest found and every gain you marked, by date
-            "progress": [_pick(p, keep) for p in sorted(found + [p for p in pp if p.get("yours")], key=lambda p: str(p["start"]))],
-            "declines": [_pick(p, keep + ["illness_after"]) for p in res.get("decline_periods", [])[:6]],
             "illness": [_pick(e, ["onset", "days_off", "rhr_peak_delta", "severity", "days_to_regain_97pct"])
                         for e in (ill.get("episodes") or [])][-12:][::-1],
             "illness_warning": ill.get("warning"), "drivers": drv,
