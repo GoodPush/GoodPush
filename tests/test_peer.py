@@ -407,6 +407,24 @@ def test_renaming_a_computer_only_changes_what_you_see(tmp_path, monkeypatch):
     assert hub.status()["devices"][0]["label"] == "Rider-MBP"
 
 
+def test_changing_a_computers_address_keeps_the_pairing_and_its_port(tmp_path):
+    from goodpush.app.server import Data, PeerHub
+    from goodpush.config import init_project
+    hub = PeerHub(Data(init_project(tmp_path / "pc")), QuietJobs(), 0, tmp_path / "s_pc")
+    hub.peers().add("Rider-MBP", kind="app", address="10.0.0.5:8865", fingerprint="ab", token="t")
+    assert hub.set_address("Rider-MBP", " 10.0.0.9 ") == "10.0.0.9:8865"            # no port typed: kept
+    assert hub.set_address("Rider-MBP", "rider-mbp.local:9000") == "rider-mbp.local:9000"
+    p = hub.peers().get("Rider-MBP")
+    assert p["address"] == "rider-mbp.local:9000" and p["token"] == "t" and p["fingerprint"] == "ab"
+    with pytest.raises(ValueError):
+        hub.set_address("Rider-MBP", "  ")
+    with pytest.raises(KeyError):
+        hub.set_address("nobody", "10.0.0.1")
+    hub.peers().add("box", host="me@box", folder="/x")
+    with pytest.raises(ValueError):
+        hub.set_address("box", "10.0.0.1")
+
+
 def test_send_and_get_move_files_one_way_and_keep_the_rest_for_later(tmp_path):
     here, there = tmp_path / "mac", tmp_path / "pc"
     put(here, "data/raw/goodpush/ride.fit", "ride", 1_000)                  # trained here

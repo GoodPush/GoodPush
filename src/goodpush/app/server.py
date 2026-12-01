@@ -1630,6 +1630,22 @@ class PeerHub:
         peers.update(name, label=label)
         devices.update(name, label=label)
 
+    def set_address(self, name: str, address: str) -> str:
+        """where a paired computer is now (its IP changed, or a name that doesn't: `mac.local`); the port stays
+        unless you type one. Same pairing: its certificate is still checked."""
+        from ..sync.peer import HttpSide
+        p = self.peers().get(name)
+        if p.get("kind") != "app":
+            raise ValueError(f"{self.label(name)} syncs over ssh: change it with `goodpush peer add`.")
+        if not address.strip():
+            raise ValueError("Enter the computer's address.")
+        host, port = HttpSide.split(address)
+        if host == address.strip().removeprefix("https://").rstrip("/").strip("[]"):
+            port = HttpSide.split(p["address"])[1]               # no port typed: keep the one it paired with
+        new = HttpSide.join_address(host, port)
+        self.peers().update(name, address=new)
+        return new
+
     def status(self) -> dict:
         devices = self.server.devices_now().peers
         code = self.server.pairing.active()
@@ -2613,6 +2629,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if a == "peer_rename":
                         hub.rename(name, str(body.get("label") or ""))
                         return self._json({"ok": True})
+                    if a == "peer_address":
+                        return self._json({"address": hub.set_address(name, str(body.get("address") or ""))})
                     if a == "peer_allow":
                         return self._json({"name": hub.server.pairing.answer(bool(body.get("allow")))})
                     if a == "peer_serve":

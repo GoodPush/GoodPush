@@ -185,7 +185,8 @@ class SettingsPage extends Page {
           : "Syncs with this one; pair again to start syncs from here too"}</td>
       <td>${LOCAL ? `${c.can_start ? `<button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="send" title="Your rides and data from here to ${esc(c.label)}">Send to</button>
         <button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="get" title="Its rides, data and analysis to here">Get from</button>
-        <button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button> ` : ""}${rename(c)}
+        <button class="btn sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button>
+        <button class="btn sm" data-peer-address="${esc(c.name)}" data-address="${esc(c.address || "")}">Address</button> ` : ""}${rename(c)}
         <button class="btn sm" data-peer-forget="${esc(c.name)}">Forget</button>` : ""}</td></tr>`).join("");
     const joined = (P.computers || []).some((c) => c.can_start), devices = (P.computers || []).some((c) => c.lets_in);
     const home = P.home_here
@@ -517,6 +518,12 @@ class SettingsPage extends Page {
       const label = await ask.prompt({title: `Rename ${b.dataset.peerRename}`, label: "Its name on this computer",
         text: "Leave it empty to use its own name.", value: b.dataset.label, yes: "Rename"});
       if (label !== null) api.saveOnly({action: "peer_rename", name: b.dataset.peerRename, label: label.trim()}, "Renamed");
+    }));
+    document.querySelectorAll("[data-peer-address]").forEach((b) => b.addEventListener("click", async () => {
+      const address = await ask.prompt({title: `Address of ${b.dataset.peerAddress}`, label: "Address (IP or name)",
+        text: "Its new IP, or a name that doesn't change, like name.local. The port stays unless you type one.",
+        value: b.dataset.address, yes: "Save"});
+      if (address !== null) api.saveOnly({action: "peer_address", name: b.dataset.peerAddress, address: address.trim()}, "Address saved");
     }));
     document.querySelectorAll("[data-peer-forget]").forEach((b) => b.addEventListener("click", async () => {
       if (await ask.confirm({title: `Stop syncing with ${b.dataset.peerForget}?`, yes: "Stop syncing", danger: true,
