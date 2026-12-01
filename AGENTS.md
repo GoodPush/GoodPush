@@ -144,7 +144,8 @@ The app's stylesheet is Tailwind CSS v4 with daisyUI 5. Details: `styles/README.
   page's tab. More, the athlete menu and the sync / Setup popovers are daisyUI `dropdown`s opened by code
   (`Dropdown` in `controls.js`: `dropdown-open` or `dropdown-close` on the box, never neither), holding a `menu`
   (More, the athletes) or the popover (`POP` in `status_bar.js`); the sync icon's tip is a `tooltip`, the job chip's
-  bar a `progress`. A `hidden` attribute on an element with a display utility needs `[&[hidden]]:hidden`.
+  bar a `progress`. A `hidden` attribute on an element with a display utility needs `[&[hidden]]:hidden`. The bar
+  fits from 320 px up: short of room, the brand gives way and the tabs and right end don't (`styles/README.md`).
 * The cascade: daisyUI, then the app's CSS (`@layer utilities.app`), then Tailwind's utilities, so a utility in the
   markup wins. The theme (`@theme`) holds the app's tokens only: 3 breakpoints (`md` = 761 px, where the phone's
   bottom bar ends), 8 text sizes, the theme colours by their names (`text-muted`, `bg-surface2`, `border-line`),

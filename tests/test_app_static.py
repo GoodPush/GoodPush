@@ -310,24 +310,29 @@ def test_the_top_bar_is_daisyuis():
         assert built in css, built
 
 
-def test_the_top_bar_fits_a_narrow_phone():
-    """On a phone the bar fits down to 320 px: the brand gives way (the athlete's name cut short with an ellipsis, the
-    logo narrower, down to 64 px) while the right end keeps its size; Quit is an icon below 441 px, and the right end's
-    gaps 4 px. On a laptop the brand keeps its width (md:flex-none), as before."""
+def test_the_top_bar_fits_from_a_narrow_phone_up():
+    """The bar fits from a 320 px phone up, its parts never on top of each other: when it's short of room the brand
+    gives way (the athlete's name cut short with an ellipsis, the logo narrower, down to 64 px) while the tabs and the
+    right end keep their size. Below 1001 px (lg) the Guide link is left out (Help links to it; on a phone More does)
+    and Quit is an icon; below 441 px the right end's gaps are 4 px."""
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     tag = {i: re.search(rf'<\w+ class="([^"]*)"[^>]* id="{i}"', html).group(1).split() for i in
-           ("brand", "brandbtn", "brandwho", "topright", "quitbtn")}
-    assert {"flex", "min-w-0", "md:flex-none"} <= set(tag["brand"])
+           ("brand", "brandbtn", "brandwho", "tabs", "topright", "quitbtn")}
+    assert {"flex", "min-w-0"} <= set(tag["brand"]) and not [c for c in tag["brand"] if "flex-none" in c]
     assert {"min-w-0", "shrink"} <= set(tag["brandbtn"])          # daisyUI's btn doesn't shrink on its own
     assert {"min-w-0", "truncate"} <= set(tag["brandwho"])
     assert re.search(r'<svg class="[^"]*\bmin-w-16\b[^"]*"[^>]*aria-label="goodpush"', html)
+    assert "md:flex-none" in tag["tabs"]                          # on a laptop the tabs keep their width
     assert {"flex-none", "max-sm:gap-1"} <= set(tag["topright"])
-    assert "max-sm:btn-circle" in tag["quitbtn"]
+    guide = re.search(r'<a class="([^"]*)" href="[^"]+" target="_blank" rel="noopener" title="The guide', html).group(1)
+    assert "max-lg:hidden" in guide.split()
+    assert "max-lg:btn-circle" in tag["quitbtn"]
     quit_ = re.search(r'<button [^>]*id="quitbtn".*?</button>', html).group()
-    assert 'aria-label="Quit"' in quit_ and '<svg class="ico size-4.5 sm:hidden"' in quit_
-    assert '<span class="max-sm:hidden">Quit</span>' in quit_
+    assert 'aria-label="Quit"' in quit_ and '<svg class="ico size-4.5 lg:hidden"' in quit_
+    assert '<span class="max-lg:hidden">Quit</span>' in quit_
     css = (STATIC / "app.css").read_text(encoding="utf-8")
-    for built in (r".md\:flex-none{", r".max-sm\:btn-circle{", r".max-sm\:gap-1{", ".min-w-16{", ".truncate{", ".shrink{"):
+    for built in (r".md\:flex-none{", r".max-lg\:btn-circle{", r".max-lg\:hidden{", r".lg\:hidden{", r".max-sm\:gap-1{",
+                  ".min-w-16{", ".truncate{", ".shrink{"):
         assert built in css, built
 
 def test_questions_use_the_apps_dialog_not_the_browsers():
