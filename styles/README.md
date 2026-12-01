@@ -75,6 +75,11 @@ and check every page in light and dark at laptop and phone widths.
   each, no marker line under the page's item (it's in the accent colour) and no dimming on hover (the dimming would
   reach More's open menu). An element with a display utility (`flex`, `navbar-end`) and a
   `hidden` attribute needs `[&[hidden]]:hidden`: the utility wins over the browser's `[hidden]`.
+
+  The top bar fits a 320 px phone: below `md` the brand gives way (`min-w-0` on it and its `btn`, which daisyUI keeps
+  from shrinking; the athlete's name `truncate`, the logo down to `min-w-16`) and the right end doesn't (`flex-none`);
+  below `sm` Quit is an icon (`max-sm:btn-circle`). Something new in the bar: check it at 320 px with Quit and a
+  second athlete shown.
 * **Tokens** (`@theme`): the utilities have the app's values and no others.
   * Breakpoints `sm` 441 px, `md` 761 px (the top bar's tabs; narrower is the phone's bottom bar), `lg` 1001 px.
   * Text `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-md` 14, `text-base` 15, `text-lg` 17, `text-xl` 20,

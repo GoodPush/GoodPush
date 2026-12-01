@@ -310,6 +310,26 @@ def test_the_top_bar_is_daisyuis():
         assert built in css, built
 
 
+def test_the_top_bar_fits_a_narrow_phone():
+    """On a phone the bar fits down to 320 px: the brand gives way (the athlete's name cut short with an ellipsis, the
+    logo narrower, down to 64 px) while the right end keeps its size; Quit is an icon below 441 px, and the right end's
+    gaps 4 px. On a laptop the brand keeps its width (md:flex-none), as before."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    tag = {i: re.search(rf'<\w+ class="([^"]*)"[^>]* id="{i}"', html).group(1).split() for i in
+           ("brand", "brandbtn", "brandwho", "topright", "quitbtn")}
+    assert {"flex", "min-w-0", "md:flex-none"} <= set(tag["brand"])
+    assert {"min-w-0", "shrink"} <= set(tag["brandbtn"])          # daisyUI's btn doesn't shrink on its own
+    assert {"min-w-0", "truncate"} <= set(tag["brandwho"])
+    assert re.search(r'<svg class="[^"]*\bmin-w-16\b[^"]*"[^>]*aria-label="goodpush"', html)
+    assert {"flex-none", "max-sm:gap-1"} <= set(tag["topright"])
+    assert "max-sm:btn-circle" in tag["quitbtn"]
+    quit_ = re.search(r'<button [^>]*id="quitbtn".*?</button>', html).group()
+    assert 'aria-label="Quit"' in quit_ and '<svg class="ico size-4.5 sm:hidden"' in quit_
+    assert '<span class="max-sm:hidden">Quit</span>' in quit_
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    for built in (r".md\:flex-none{", r".max-sm\:btn-circle{", r".max-sm\:gap-1{", ".min-w-16{", ".truncate{", ".shrink{"):
+        assert built in css, built
+
 def test_questions_use_the_apps_dialog_not_the_browsers():
     """confirm() / prompt() / alert() stop the page and look like the browser, not the app: every question goes
     through Ask (controls.js), a <dialog> with a title and buttons that say what they do."""
