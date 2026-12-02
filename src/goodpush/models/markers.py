@@ -371,6 +371,7 @@ def learn(proj, progress=print, tables: dict | None = None) -> dict:
                                for _, e in ill.iterrows()] if len(ill) else []
     learned["sources"] = sources(proj, t["acts"])
     save(proj.processed, learned)
+    (proj.processed / "overreaching_markers.json").unlink(missing_ok=True)   # learned until 0.7.0; nothing reads it
     if learned["fallback"]:
         progress("Illness: not enough history yet - using the general resting-HR rule.")
     else:

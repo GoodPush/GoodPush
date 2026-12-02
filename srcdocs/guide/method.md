@@ -25,8 +25,13 @@ your data alone: n = 1 and observational, so read them as hypotheses to test, no
   hard efforts.
 * **What drove your progress**: correlations between 8-week training features (volume, intensity, consistency,
   rest, sleep...) and the change in the marker, with a cross-validated model as a check on how much they predict.
-* **Overreaching** {cite:p}`meeusen2013,aubry2014`: weeks with load warning signs (a sharp load jump, deep fatigue, high monotony), each judged by
-  what happened in the next 6 weeks (performance, a forced break, resting HR, HRV, sleep, fatigue notes).
+* **Climbs, holds and falls of your load**: where CTL climbed, held and fell, what each climb brought, what each
+  fall cost, whether fitness kept coming through a hold, and your ramp range from them: [their own
+  page](load_trend.md). Overreaching {cite:p}`meeusen2013,aubry2014` is judged there, by its outcome: a fall with
+  illness or overreaching inside, or fitness sliding while load held.
+* **Training breaks**: runs of next to no riding long enough to cost fitness, each with its cause: what the app
+  knows (a day you marked sick, days away, a planned recovery phase), else a guess from your body's readings
+  around it.
 * **Illness**: sickness words in ride names and descriptions (flu, covid, cough, sinus...) mark comeback rides; each
   illness is rebuilt backwards from the note (the training gap plus a resting-HR rise), then checked for warning
   signs in the weeks before. Add or correct illnesses as `[[events]] type = "illness"`.

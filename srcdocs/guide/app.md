@@ -37,7 +37,10 @@ other follows.
 ## Fitness
 
 What you did: training load (CTL), fatigue (ATL) and form (TSB) over time, FTP over the years, your power curve,
-alpha1 trends and your thresholds next to Garmin's estimates. **Rides** lists every ride. **Sources** lists the
+alpha1 trends and your thresholds next to Garmin's estimates. **Trend** shades where your load climbed, held and fell
+and your training breaks; the folds under it say what each climb brought, what each fall cost and whether fitness
+kept coming through each hold ([how](load_trend.md)). **All data** stacks sleep, HRV, resting heart rate, weekly
+hours and TSS and the model's CP / LT1 / MAP on the same time axis. **Rides** lists every ride. **Sources** lists the
 papers and books each method comes from.
 
 ## A ride
@@ -80,7 +83,7 @@ How your body is doing:
 * **Your illness markers**: **Analyze my history** replays your past illnesses to find which morning signals
   (resting HR, HRV, sleep, stress, breathing rate, load spikes...) showed up in the week before you noticed, and how
   often they cried wolf. The chosen ones are checked every morning (Clear / Watch / Illness warning on Today).
-* HRV with your normal range, resting HR, sleep, illness history, and your training builds compared.
+* HRV with your normal range, resting HR, sleep and your illness history.
 
 Illnesses come from words like "sick", "flu", "covid" or "cough" in your ride descriptions, illness events you add and
 days you mark Sick on Today; a break's guessed cause doesn't teach the markers (it's built from the same signals).

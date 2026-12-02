@@ -160,6 +160,7 @@ def test_end_to_end(tmp_path: Path):
     assert "load_stretches" in res and "climb_review" in res and "episodes" not in res
     dash = (proj.reports / "dashboard.html").read_text(encoding="utf-8")
     assert "Climbs, holds and falls of your load" in dash and "Overload blocks" not in dash   # the ACWR blocks retired
+    (proj.processed / "overreaching_markers.json").write_text("{}", encoding="utf-8")       # an old one: removed
     learned = markers.learn(proj, progress=lambda *a: None)
     assert "2024-05-01" not in [e["onset"] for e in learned["illness"]["episode_list"]]   # marked periods teach nothing
     assert set(learned) == {"illness", "dips"} and not (proj.processed / "overreaching_markers.json").exists()

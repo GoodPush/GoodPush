@@ -223,6 +223,7 @@
 <p class="caption" role="heading"><span class="caption-text">How it works</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="method.html">Methods in short</a></li>
+<li class="toctree-l1"><a class="reference internal" href="load_trend.html">Climbs, holds and falls</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/overview.html">Overview</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/inputs.html">Inputs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/dynamics.html">Dynamics</a></li>
@@ -450,15 +451,15 @@ VO2max sessions…). Each session’s note says what it trains. A session <stron
 time on target) moves you a step up; <strong>partly</strong> or <strong>above target</strong> repeats the step; <strong>fell short</strong> goes one step
 back. Two weeks without a type’s intervals take its level a step down, then one more every 10 days. Set a level
 yourself on the Plan page (Interval progression).</p></li>
-<li><p><strong>Push week.</strong> The last loading week of a base or build block aims to end at form about -20: tired enough to want
-the recovery week, well short of overreaching <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../references.html#id13" title="Anael Aubry, Christophe Hausswirth, Julien Louis, Aaron J. Coutts, and Yann Le Meur. Functional overreaching: the key to peak performance during the taper? Medicine and Science in Sports and Exercise, 46(9):1769–1777, 2014. doi:10.1249/MSS.0000000000000301.">Aubry <em>et al.</em>, 2014</a>, <a class="reference internal" href="../references.html#id14" title="Romain Meeusen, Martine Duclos, Carl Foster, Andrew Fry, Michael Gleeson, David Nieman, John Raglin, Gerard Rietjens, Jürgen Steinacker, and Axel Urhausen. Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the european college of sport science and the american college of sports medicine. Medicine and Science in Sports and Exercise, 45(1):186–205, 2013. doi:10.1249/MSS.0b013e318279a10a.">Meeusen <em>et al.</em>, 2013</a>]</span>.</p></li>
+<li><p><strong>No push weeks.</strong> Every loading week stays within your ramp range, the last one before a recovery week too: a
+recovery week ahead is no reason to overshoot (<a class="reference internal" href="load_trend.html#your-ramp-range"><span class="std std-ref">your ramp range</span></a>).</p></li>
 <li><p><strong>Adapting.</strong> A missed key session is made up on a free easy day later that week; after an unplanned hard ride the
 next key session moves back. If your threshold and sweet-spot sessions keep landing 3 % or more above target, it
 proposes FTP +3 % (well short twice: -3 %).</p></li>
 <li><p><strong>You decide.</strong> Once a day is planned, a real change to it is a <strong>proposal</strong> you accept or reject on the Calendar.
 Until you accept, the plan, watch files and Incyclist keep what you had. Small volume tweaks, new days and
 readiness changes go straight in.</p></li>
-<li><p><strong>Morning readiness</strong> (from Garmin plus your load; <span class="bibtex-citation" id="id6"><a class="reference internal" href="../references.html#id54" title="Hugh H. K. Fullagar, Sabrina Skorski, Rob Duffield, Daniel Hammes, Aaron J. Coutts, and Tim Meyer. Sleep and athletic performance: the effects of sleep loss on exercise performance, and physiological and cognitive responses to exercise. Sports Medicine, 45(2):161–186, 2015. doi:10.1007/s40279-014-0260-0.">Fullagar <em>et al.</em>, 2015</a>, <a class="reference internal" href="../references.html#id53" title="Daniel J. Plews, Paul B. Laursen, Jamie Stanley, Andrew E. Kilding, and Martin Buchheit. Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. Sports Medicine, 43(9):773–781, 2013. doi:10.1007/s40279-013-0071-8.">Plews <em>et al.</em>, 2013</a></span>):</p>
+<li><p><strong>Morning readiness</strong> (from Garmin plus your load; <span class="bibtex-citation" id="id5"><a class="reference internal" href="../references.html#id54" title="Hugh H. K. Fullagar, Sabrina Skorski, Rob Duffield, Daniel Hammes, Aaron J. Coutts, and Tim Meyer. Sleep and athletic performance: the effects of sleep loss on exercise performance, and physiological and cognitive responses to exercise. Sports Medicine, 45(2):161–186, 2015. doi:10.1007/s40279-014-0260-0.">Fullagar <em>et al.</em>, 2015</a>, <a class="reference internal" href="../references.html#id53" title="Daniel J. Plews, Paul B. Laursen, Jamie Stanley, Andrew E. Kilding, and Martin Buchheit. Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. Sports Medicine, 43(9):773–781, 2013. doi:10.1007/s40279-013-0071-8.">Plews <em>et al.</em>, 2013</a></span>):</p>
 <ul>
 <li><p><strong>red</strong>: resting HR +3 bpm two mornings running, HRV well below normal, or under 5.5 h sleep. Today and tomorrow
 become rest or easy spins.</p></li>
@@ -481,7 +482,7 @@ between your CP and MAP. Later sessions use the model’s forecast for their day
 <p>The model (Rider and Model pages, and the plan with <code class="docutils literal notranslate"><span class="pre">load_model</span> <span class="pre">=</span> <span class="pre">&quot;physio&quot;</span></code>) is fitted to your whole history: its
 best fit takes about a minute, and the app keeps it current after each re-plan in about a second.</p>
 <p><strong>Its ranges</strong> (the 5-95 % bands) come from a longer run that draws thousands of possible versions of you (NUTS
-sampling, <span class="bibtex-citation" id="id7"><a class="reference internal" href="../references.html#id55" title="Matthew D. Hoffman and Andrew Gelman. The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research, 15:1593–1623, 2014.">Hoffman and Gelman, 2014</a></span>). Start it once from a terminal; it saves itself as it goes, so you can stop it (Ctrl-C or close the window)
+sampling, <span class="bibtex-citation" id="id6"><a class="reference internal" href="../references.html#id55" title="Matthew D. Hoffman and Andrew Gelman. The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research, 15:1593–1623, 2014.">Hoffman and Gelman, 2014</a></span>). Start it once from a terminal; it saves itself as it goes, so you can stop it (Ctrl-C or close the window)
 and run the same command again to carry on:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">goodpush</span> <span class="n">physio</span> <span class="o">--</span><span class="n">nuts</span> <span class="o">--</span><span class="n">samples</span> <span class="mi">2500</span> <span class="o">--</span><span class="n">ess</span> <span class="mi">400</span> <span class="o">--</span><span class="nb">max</span><span class="o">-</span><span class="n">minutes</span> <span class="mi">540</span>
 </pre></div>

@@ -55,6 +55,7 @@ community/costs
 :caption: How it works
 
 guide/method
+guide/load_trend
 model/overview
 model/inputs
 model/dynamics

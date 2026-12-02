@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Overview" href="../model/overview.html"><link rel="prev" title="What GoodPush costs" href="../community/costs.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Climbs, holds and falls" href="load_trend.html"><link rel="prev" title="What GoodPush costs" href="../community/costs.html">
         <link rel="canonical" href="https://goodpush.github.io/GoodPush/guide/method.html">
         <link rel="prefetch" href="../_static/logo-light.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
@@ -223,6 +223,7 @@
 <p class="caption" role="heading"><span class="caption-text">How it works</span></p>
 <ul class="current">
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Methods in short</a></li>
+<li class="toctree-l1"><a class="reference internal" href="load_trend.html">Climbs, holds and falls</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/overview.html">Overview</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/inputs.html">Inputs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../model/dynamics.html">Dynamics</a></li>
@@ -305,8 +306,13 @@ hard riding are “untested”, not “detrained”. Aerobic efficiency on stead
 hard efforts.</p></li>
 <li><p><strong>What drove your progress</strong>: correlations between 8-week training features (volume, intensity, consistency,
 rest, sleep…) and the change in the marker, with a cross-validated model as a check on how much they predict.</p></li>
-<li><p><strong>Overreaching</strong> <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id13" title="Anael Aubry, Christophe Hausswirth, Julien Louis, Aaron J. Coutts, and Yann Le Meur. Functional overreaching: the key to peak performance during the taper? Medicine and Science in Sports and Exercise, 46(9):1769–1777, 2014. doi:10.1249/MSS.0000000000000301.">Aubry <em>et al.</em>, 2014</a>, <a class="reference internal" href="../references.html#id14" title="Romain Meeusen, Martine Duclos, Carl Foster, Andrew Fry, Michael Gleeson, David Nieman, John Raglin, Gerard Rietjens, Jürgen Steinacker, and Axel Urhausen. Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the european college of sport science and the american college of sports medicine. Medicine and Science in Sports and Exercise, 45(1):186–205, 2013. doi:10.1249/MSS.0b013e318279a10a.">Meeusen <em>et al.</em>, 2013</a>]</span>: weeks with load warning signs (a sharp load jump, deep fatigue, high monotony), each judged by
-what happened in the next 6 weeks (performance, a forced break, resting HR, HRV, sleep, fatigue notes).</p></li>
+<li><p><strong>Climbs, holds and falls of your load</strong>: where CTL climbed, held and fell, what each climb brought, what each
+fall cost, whether fitness kept coming through a hold, and your ramp range from them: <a class="reference internal" href="load_trend.html"><span class="std std-doc">their own
+page</span></a>. Overreaching <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../references.html#id13" title="Anael Aubry, Christophe Hausswirth, Julien Louis, Aaron J. Coutts, and Yann Le Meur. Functional overreaching: the key to peak performance during the taper? Medicine and Science in Sports and Exercise, 46(9):1769–1777, 2014. doi:10.1249/MSS.0000000000000301.">Aubry <em>et al.</em>, 2014</a>, <a class="reference internal" href="../references.html#id14" title="Romain Meeusen, Martine Duclos, Carl Foster, Andrew Fry, Michael Gleeson, David Nieman, John Raglin, Gerard Rietjens, Jürgen Steinacker, and Axel Urhausen. Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the european college of sport science and the american college of sports medicine. Medicine and Science in Sports and Exercise, 45(1):186–205, 2013. doi:10.1249/MSS.0b013e318279a10a.">Meeusen <em>et al.</em>, 2013</a>]</span> is judged there, by its outcome: a fall with
+illness or overreaching inside, or fitness sliding while load held.</p></li>
+<li><p><strong>Training breaks</strong>: runs of next to no riding long enough to cost fitness, each with its cause: what the app
+knows (a day you marked sick, days away, a planned recovery phase), else a guess from your body’s readings
+around it.</p></li>
 <li><p><strong>Illness</strong>: sickness words in ride names and descriptions (flu, covid, cough, sinus…) mark comeback rides; each
 illness is rebuilt backwards from the note (the training gap plus a resting-HR rise), then checked for warning
 signs in the weeks before. Add or correct illnesses as <code class="docutils literal notranslate"><span class="pre">[[events]]</span> <span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;illness&quot;</span></code>.</p></li>
@@ -337,12 +343,12 @@ your best 15 / 30 / 60 s power relative to CP and W’.</p></li>
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="../model/overview.html">
+          <a class="next-page" href="load_trend.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Overview</div>
+                <div class="title">Climbs, holds and falls</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
