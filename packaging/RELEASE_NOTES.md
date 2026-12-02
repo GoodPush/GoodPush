@@ -1,7 +1,26 @@
-## goodpush 0.6.1
+## goodpush 0.7.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.7.0
+
+- **Illness markers learn only from illnesses you recorded:** sickness in your ride notes, illness events and days
+  you marked Sick on Today. A training break's guessed cause no longer teaches them: that guess is built from the
+  same signals (resting HR, HRV) the markers are tested on. They're learned again once after updating.
+- **No overreaching watch:** with only a handful of fair cases it couldn't be learned reliably. Overreaching still
+  counts where it can be judged: a fall in your load with illness or overreaching inside sets the top of your
+  ramp range. Today's morning check (sleep, HRV, resting HR) is the day-to-day guard.
+- **Retired: labelling breaks and marking periods.** "What was it?" on training breaks and **Mark periods** on the
+  load chart are gone; causes come from what the app knows (sick days, days away, recovery phases) and your
+  body's readings. Clicking a break on the load chart shows its numbers.
+- **Fitness page:**
+  - Training breaks are shaded only with **Trend** on, together with the climbs, holds and falls.
+  - The load (CTL) line is drawn in front of fatigue (ATL).
+  - **All data:** sleep, sleep score, HRV and resting HR show each day faintly with a line smoothed over about a
+    week; hours on the bike and TSS are weekly totals (Monday to Sunday; the week so far dashed, with its total in
+    the hover). The charts are shorter so more fit on screen, and their scales no longer go below 0 (or above 100
+    for the sleep score).
 
 ### New in 0.6.1
 
