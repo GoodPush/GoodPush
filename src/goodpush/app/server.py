@@ -1977,36 +1977,6 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         nonlocal proj
         a = body.get("action")
         sp = proj.processed / "plan_state.json"
-        if a == "label_dip":
-            from ..models.dips import BreakLabels
-            BreakLabels(proj.processed).set(str(body.get("start")), body.get("value") or "")
-
-            def job(log):
-                from ..models import markers
-                markers.learn(proj, progress=log)
-                _plan_only(proj, log)
-            return jobs.start("Re-learning from your labels", job)
-        if a == "label_period":                # a period you marked / moved / removed on the load chart: saved only;
-            from ..models.dips import BreakLabels  # "periods_done" (marking switched off) learns from them all
-            lab = BreakLabels(proj.processed)
-            start, end, value, was = str(body.get("start")), str(body.get("end")), body.get("value") or "", body.get("was")
-            found = {(d["start"], d["end"]) for d in (_read_json(proj.processed / "dips.json", {}) or {}).get("dips", [])}
-            if (start, end) in found and value != "gain":    # a detected break's own days: you confirm (or relabel) it
-                if was:
-                    lab.set_period(*was, "", tuple(was))
-                lab.set(start, value)
-            else:
-                lab.set_period(start, end, value, was and tuple(was))
-            return "saved"
-        if a == "periods_done":                # marking switched off: learn once from what you marked
-            def job(log):
-                if body.get("gain"):             # "Biggest gains" comes from the analysis (it learns markers when due)
-                    _reanalyse(proj, log)
-                    return
-                from ..models import markers
-                markers.learn(proj, progress=log)
-                _plan_only(proj, log)
-            return jobs.start("Re-analysing with your periods" if body.get("gain") else "Re-learning from your labels", job)
         if a == "learn_markers":
             def job(log):
                 from ..models import markers
@@ -2386,10 +2356,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                 if u.path == "/api/calendar":
                     daily, acts = data._tables()
                     return self._json(calendar_data(proj, daily, acts))
-                if u.path == "/api/dips":                  # detected breaks + the periods you marked
-                    from ..models.dips import BreakLabels
-                    return self._json({**(_read_json(proj.processed / "dips.json", {}) or {}),
-                                       "periods": BreakLabels(proj.processed).periods()})
+                if u.path == "/api/dips":                  # the detected breaks (models.dips, written by markers.learn)
+                    return self._json(_read_json(proj.processed / "dips.json", {}) or {})
                 if u.path == "/api/curve":              # the Rider page's power curve over time (models.power_history)
                     from ..models.power_history import CurveHistory
                     from ..models.physio import PhysioRun

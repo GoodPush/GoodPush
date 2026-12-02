@@ -599,7 +599,7 @@ def test_fitness_has_all_data_stacked_under_the_pinned_load_chart():
     ids = re.findall(r'\["(ad\w+)", "', fit.split("const ALL_DATA = ", 1)[1].split("];", 1)[0])
     assert ids == ["adSleep", "adScore", "adHrv", "adRhr", "adHours", "adTss", "adModel"]
     charts = fit.split("  chartAllData() {", 1)[1].split("\n  }\n", 1)[0]
-    assert all(f'EChart.draw("{i}"' in charts for i in ids) and charts.count('group: "pmc"') == 2   # base + the model
+    assert all(f'EChart.draw("{i}"' in charts for i in ids) and charts.count('group: "pmc"') == 3   # base, the weeks, the model
     assert "this.chartAllData();" in fit.split("  chartPMC(", 1)[1].split("\n  }\n", 1)[0]
     page = fit.split("  html() {", 1)[1]
     assert page.index('<div id="pmc" class="chart h-[210px]">') < page.index("${this.allDataHtml()}")
@@ -625,7 +625,9 @@ def test_fitness_click_on_the_line_opens_a_ride_in_a_band_its_numbers():
     assert "select(range) {" in charts and "clear() { this.select(null); }" in charts
     assert "static LINE_PX = 12;" in fit
     assert "const onLine = !away || [s.ctl[k], s.atl[k]].some((v) => v != null && away(v) <= FitnessPage.LINE_PX);" in fit
-    assert "if (!onLine && q) { dips.dropMenu(q); return; }" in fit and "this.panel().select(this.band.range);" in fit
+    assert "dropMenu" not in fit and "Mark periods" not in fit and "label_period" not in fit   # no labelling (2026-12-01)
+    assert "label: `${(CAUSE[q.cause] || [q.cause])[0]} in a ${q.days}-day break`" in fit   # a break: its numbers
+    assert fit.count("this.panel().select(this.band.range);") == 2
     assert "onPick: (xv) => pick(xv)" in fit                       # the form chart: no band test, a click is a ride
     assert "const g = hits[(hits.indexOf(this.band?.src) + 1) % (hits.length || 1)];" in fit   # shortest first, then the next
     assert "const b = this.band?.range === r ? this.band : null;" in fit
@@ -675,3 +677,39 @@ def test_every_module_parses():
         if r.returncode:
             bad.append(f"{f.relative_to(JS)}: {(r.stderr.strip().splitlines() or ['?'])[0]}")
     assert not bad, "\n".join(bad)
+
+
+def test_fitness_breaks_follow_the_trend_and_all_data_is_smoothed():
+    """2026-12-01: the training breaks shade the load chart only with Trend on (with the climbs, holds and falls); the
+    All data charts' daily readings are faint, with a line smoothed over about a week (Hale's filter, expSmooth)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "drops = this.showGains.value ? dips.drops.data?.dips || [] : [];" in fit
+    assert 'id="pmcGainsKey"' in fit and "training breaks, by cause</span></div>" in fit   # in the trend's legend
+    assert "expSmooth(s[k] || [], boxSigma(FitnessPage.SMOOTH_DAYS))" in fit and "static SMOOTH_DAYS = 7;" in fit
+    assert fit.count("...daily(") == 2 and fit.count("series: daily(") == 2         # sleep, score, HRV, resting HR
+    assert "opacity: s.opacity ?? 1}" in charts                                      # a faint line
+    assert fit.count('class="chart xs h-[90px]"') == 1                               # narrow: more of them on screen
+    assert fit.count("positive: true") == 3 and "min: spec.positive ? Math.max(0, min) : min" in charts   # HRV can't be < 0
+    assert "yMax: 100" in fit and "Math.min(spec.yMax, max)" in charts             # a score tops out at 100
+
+
+def test_hours_and_tss_are_weekly():
+    """2026-12-01: All data's hours on the bike and TSS are a week's totals (Monday to Sunday) as lines, a point
+    mid-week; the week under way is a dashed last step with its total so far in the tooltip, headed by the week."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "weekly(s) {" in fit and "const w = this.weekly(s)" in fit and "(new Date(t).getDay() + 6) % 7" in fit
+    assert 'this.weekLine(w, w.hours, css("--s1")' in fit and 'this.weekLine(w, w.tss, css("--s4")' in fit
+    assert "open && i >= last - 1 ? v : null" in fit and "so far (${w.n[i]} of 7 days)" in fit
+    assert "s.hours || []" not in fit and "s.tss || []" not in fit                  # no daily bars left
+    assert "spec.tipHead ? spec.tipHead(xx)" in charts
+
+
+def test_the_load_line_is_drawn_over_fatigue():
+    """2026-12-01: the load chart draws fatigue (ATL) first, so the load (CTL) line is in front; its tooltip still
+    lists load first (tipReverse)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert fit.index('name: "Fatigue (ATL)"},') < fit.index('name: "Load (CTL)"},')
+    assert fit.index('name: "Fatigue, planned"') < fit.index('name: "Load, planned"')
+    assert "select: this.pmcSel, tipReverse: true," in fit

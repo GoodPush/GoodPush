@@ -2,7 +2,7 @@
 // time axis, then the history folded: training breaks and how the markers were chosen (RecoveryPage).
 import {Segmented} from "../controls.js";
 import {Page} from "./page.js";
-import {api, S} from "../api.js";
+import {S} from "../api.js";
 import {$, css, fmt, hhmm} from "../util.js";
 import {hint} from "../widgets.js";
 import {router} from "../main.js";
@@ -74,10 +74,6 @@ class RecoveryPage extends Page {
     $("#recBreaks")?.addEventListener("toggle", (e) => { this.breaksOpen = e.target.open; if (e.target.open) requestAnimationFrame(() => dips.drawDipProfiles()); });
     $("#recStats")?.addEventListener("toggle", (e) => { this.statsOpen = e.target.open; });
     document.querySelectorAll("details.dip").forEach((det) => det.addEventListener("toggle", () => { if (det.open) requestAnimationFrame(() => dips.drawDip(det.dataset.start)); }));
-    document.querySelectorAll("select[data-dip]").forEach((sel) => sel.addEventListener("change", () => {
-      api.action({action: "label_dip", start: sel.dataset.dip, value: sel.value}, "Saved – re-learning your markers…");
-      dips.drops.forget();
-    }));
     new Segmented("#dipfilt", (b) => { dips.dipFilter = b.dataset.c; router.render(); });
     $("#dipslist")?.addEventListener("toggle", (e) => { dips.dipsOpen = e.target.open; });
   }

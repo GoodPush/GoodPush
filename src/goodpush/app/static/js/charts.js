@@ -306,11 +306,12 @@ export class EChart {
   pairs(X, y) { return X.map((x, i) => [x, y?.[i] ?? null]); }
 
   // {min, max} of the y axis when a series has range: false (ECharts can't leave one out): from the other series
-  // and yExtra in the x window shown, padded and rounded out to whole ticks as drawChart did; {} = ECharts' own
+  // and yExtra in the x window shown, padded and rounded out to whole ticks as drawChart did; {} = ECharts' own.
+  // spec.positive (a quantity that can't be below 0, e.g. HRV): worked out here too, never below 0
   yRange(view) {
     const spec = this.spec;
     if (spec.yDomain) return {min: spec.yDomain[0], max: spec.yDomain[1]};
-    if (!spec.series.some((s) => s.range === false)) return {};
+    if (!spec.positive && !spec.series.some((s) => s.range === false)) return {};
     const seen = (x) => !view || (x != null && x >= view[0] && x <= view[1]);
     const ys = [];
     for (const s of spec.series) {
@@ -325,8 +326,9 @@ export class EChart {
     const pad = (y1 - y0) * 0.06 || 1;
     if (!(spec.zero && y0 === 0)) y0 -= pad;
     y1 += pad;
-    const t = niceTicks(y0, y1, 5), step = t.length > 1 ? t[1] - t[0] : 1;
-    return {min: Math.floor(y0 / step) * step, max: Math.ceil(y1 / step) * step};   // whole ticks at both ends
+    const t = niceTicks(y0, y1, 5), step = t.length > 1 ? t[1] - t[0] : 1, min = Math.floor(y0 / step) * step;
+    const max = Math.ceil(y1 / step) * step;                                       // whole ticks at both ends;
+    return {min: spec.positive ? Math.max(0, min) : min, max: spec.yMax != null ? Math.min(spec.yMax, max) : max};   // yMax: a scale's top (a score of 100)
   }
 
   // one spec series as ECharts series: line (area, dash, markers, connect), bar, dots (hollow, alpha, lo / hi bars),
@@ -362,7 +364,7 @@ export class EChart {
       return out;
     }
     return [{type: "line", data: this.pairs(X, s.y), connectNulls: !!s.connect, showSymbol: !!s.markers, symbolSize: 5,
-      itemStyle: {color: col}, lineStyle: {color: col, width: s.width || 2, type: s.dash ? [5, 4] : "solid"},
+      itemStyle: {color: col}, lineStyle: {color: col, width: s.width || 2, type: s.dash ? [5, 4] : "solid", opacity: s.opacity ?? 1},
       ...(s.area ? {areaStyle: {color: col, opacity: 0.14}} : {})}];
   }
 
@@ -404,14 +406,14 @@ export class EChart {
   }
 
   // the tooltip: the date (or x), then each named series at that x (planFrom: after the last day of data the planned
-  // series show as plain "X" - before it they're left out), then tipNote(x)
+  // series show as plain "X" - before it they're left out), then tipNote(x). tipHead(x): a heading of its own (a week)
   tip(params) {
     const spec = this.spec, at = params?.[0]?.axisValue;
     const base = spec.series.find((q) => q.kind !== "band") || spec.series[0], BX = this.xs(base);
     const i = at == null ? -1 : this.nearest(BX, at);
     if (i < 0) return "";
     const xx = BX[i];
-    const head = spec.xType === "date" ? niceDate(spec.x[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"}) : (spec.xLabel ? spec.xLabel(xx) : xx);
+    const head = spec.tipHead ? spec.tipHead(xx) : spec.xType === "date" ? niceDate(spec.x[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"}) : (spec.xLabel ? spec.xLabel(xx) : xx);
     const ahead = spec.planFrom != null && xx > spec.planFrom;
     const shown = spec.series.filter((q) => q.name && q.kind !== "band" && (!q.planned || ahead));
     const lines = (spec.tipReverse ? shown.reverse() : shown).map((q) => {

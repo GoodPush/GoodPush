@@ -616,16 +616,6 @@ body.dropping::after { content:"Drop your Garmin or Strava export (.zip) to impo
   background:color-mix(in srgb, var(--c) 45%, transparent); border:1px solid var(--c); color:var(--ink) }
 .kchip.plan { background:transparent; border-style:dashed }
 
-/* a small menu by the pointer (what was this fitness drop?) */
-.popmenu { position:fixed; z-index:40; min-width:220px; padding:10px; border-radius:12px; background:var(--surface);
-  border:1px solid var(--line); box-shadow:0 8px 28px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:3px }
-.popmenu .th { font-weight:650 }
-.popmenu .small { margin-bottom:6px }
-.popmenu button { display:flex; align-items:center; gap:8px; text-align:left; padding:6px 8px; border:0; border-radius:8px;
-  background:transparent; cursor:pointer; color:var(--ink) }
-.popmenu button:hover { background:var(--surface2) }
-.popmenu button.on { background:var(--surface2); font-weight:650 }
-.popmenu button i { width:10px; height:10px; border-radius:3px; flex:none }
 details.fold { margin-top:14px } details.fold > summary { font-weight:600; font-size:15px; padding:4px 0 }
 details.fold[open] > summary { margin-bottom:8px }
 .rbar { position:relative; height:10px; background:var(--surface2); border-radius:999px }
