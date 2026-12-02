@@ -246,30 +246,12 @@ def pre_illness_signals(d: pd.DataFrame, episodes: pd.DataFrame, lo=-14, hi=-2) 
     return out
 
 
-def map_declines(declines: pd.DataFrame, episodes: pd.DataFrame, pad_weeks=6) -> pd.DataFrame:
-    if declines is None or declines.empty:
-        return pd.DataFrame()
-    rows = []
-    if len(episodes) and "severity" in episodes:
-        episodes = episodes[~episodes["severity"].str.startswith("unconfirmed")]
-    on = pd.to_datetime(episodes["onset"]) if len(episodes) else pd.Series(dtype="datetime64[ns]")
-    for p in declines.itertuples():
-        s = pd.Timestamp(p.start) - pd.Timedelta(weeks=pad_weeks)
-        e = pd.Timestamp(p.end)
-        hit = episodes[(on >= s) & (on <= e)] if len(episodes) else episodes
-        rows.append({"start": p.start, "end": p.end, "change_pct": p.change_pct,
-                     "hours_wk": p.hours_wk, "hard_wk": p.hard_wk,
-                     "illness_onsets": ", ".join(str(x) for x in hit["onset"]) if len(hit) else "",
-                     "explained_by_illness": bool(len(hit))})
-    return pd.DataFrame(rows)
-
-
-def illness_analysis(acts, d, declines, events=None) -> dict:
+def illness_analysis(acts, d, events=None) -> dict:
     notes = find_notes(acts)
     ep = build_episodes(d, notes, events)
     if ep.empty:
         return {"notes": notes, "episodes": ep, "profile": pd.DataFrame(),
-                "pre_signals": pd.DataFrame(), "warning": {}, "declines": pd.DataFrame()}
+                "pre_signals": pd.DataFrame(), "warning": {}}
     return {"notes": notes, "episodes": ep, "profile": aligned_profile(d, ep),
             "pre_signals": pre_illness_signals(d, ep),
-            "warning": warning_hit_rate(d, ep), "declines": map_declines(declines, ep)}
+            "warning": warning_hit_rate(d, ep)}

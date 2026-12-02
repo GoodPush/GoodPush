@@ -51,7 +51,6 @@ keep_power = []
 
 [analysis]
 driver_window_weeks = 8   # training window preceding a performance change
-progress_min_gain = 0.04  # 4 % gain in eFTP marks a "progress period"
 
 # Adaptive training plan. Most of these are also in the app (Settings > Plan); saving there keeps
 # these comments. A change re-plans from today; sessions you ticked off or changed stay.

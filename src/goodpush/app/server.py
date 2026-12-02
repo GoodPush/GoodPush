@@ -1177,9 +1177,6 @@ def _insights(res: dict) -> dict:
                         for e in (ill.get("episodes") or [])][-12:][::-1],
             "illness_warning": ill.get("warning"), "drivers": drv,
             "peak": {"week": bu.get("peak_week"), "value": bu.get("peak_value")},
-            "builds": [_pick(b, ["label", "hours_wk", "ctl_end", "max_ramp_4wk", "quality_wk",
-                                 "threshold", "vo2max", "sweetspot", "sleep_h", "gain_pct"])
-                       for b in (bu.get("builds") or [])][:6],
             "years": res.get("years", [])}
 
 

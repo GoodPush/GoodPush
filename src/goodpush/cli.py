@@ -295,7 +295,7 @@ def cmd_illness(args):
     from .models import illness as IL
     proj = _proj(args)
     r = run_analysis(proj, progress=lambda *a: None)
-    ill = IL.illness_analysis(r["acts"], r["daily"], None, proj.cfg.get("events"))
+    ill = IL.illness_analysis(r["acts"], r["daily"], proj.cfg.get("events"))
     pd.set_option("display.width", 200)
     pd.set_option("display.max_colwidth", 90)
     print(f"{len(ill['notes'])} ride notes mention sickness:\n")

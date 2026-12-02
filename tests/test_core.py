@@ -156,7 +156,7 @@ def test_end_to_end(tmp_path: Path):
     assert (proj.reports / "dashboard.html").exists()
     assert 200 < res["power"]["ftp_now"] < 300
     assert res["load"]["ctl_peak"] > 20
-    assert not any(p["yours"] for p in res["progress_periods"])         # marked gains aren't read (2026-12-01)
+    assert "progress_periods" not in res and "decline_periods" not in res and "builds" not in res["buildup"]   # retired (2026-12-01)
     assert "load_stretches" in res and "climb_review" in res and "episodes" not in res
     dash = (proj.reports / "dashboard.html").read_text(encoding="utf-8")
     assert "Climbs, holds and falls of your load" in dash and "Overload blocks" not in dash   # the ACWR blocks retired
@@ -1927,18 +1927,18 @@ def test_sick_days_count_as_illnesses(tmp_path: Path):
     assert markers.sources(proj, acts) != fp                                    # a new sick day: learn again
 
 
-def test_insights_send_every_gain():
+def test_insights_without_the_load_trend():
     from goodpush.app.server import _insights
-    res = {"progress_periods": [{"start": f"20{k:02d}-01-01", "end": f"20{k:02d}-03-01", "change_pct": 5.0 + k} for k in range(9)]}
+    res = {"buildup": {"peak_week": "2030-01-01", "peak_value": 300}}
     out = _insights(res)                                       # results from before the load trend: no bands yet
-    assert out["gains"] == [] and "progress" not in out and "declines" not in out
+    assert out["gains"] == [] and "builds" not in out and out["peak"] == {"week": "2030-01-01", "value": 300}
     assert out["climbs"] == out["falls"] == out["holds"] == {"findings": [], "table": []}
 
 
 def test_insights_bands_are_the_load_trend_when_the_results_have_it():
     """climbs green, holds amber, falls red, each labelled with its numbers; the climb review's findings and table."""
     from goodpush.app.server import _insights
-    res = {"progress_periods": [{"start": "2030-01-01", "end": "2030-02-01", "change_pct": 5.0}],
+    res = {
            "load_stretches": [
                {"kind": "climb", "start": "2030-01-01T00:00:00", "end": "2030-02-12T00:00:00", "days": 42,
                 "ctl_start": 40.0, "ctl_end": 52.0, "ctl_min": 40.0, "ctl_max": 52.0, "per_week": 2.0, "steep_4w": 2.6},

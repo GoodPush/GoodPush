@@ -1,4 +1,4 @@
-// Fitness (what you did): load (PMC) with form under it, FTP over time, power curve, gains / builds (FitnessPage).
+// Fitness (what you did): load (PMC) with form under it, FTP over time, power curve, climbs / holds / falls (FitnessPage).
 import {Pref, Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {S} from "../api.js";
@@ -78,7 +78,6 @@ class FitnessPage extends Page {
 
   html() {
     const p = S.power || {}, t = S.today || {}, ins = S.insights || {};
-    const builds = (ins.builds || []).map((b) => `<tr><td>${esc(b.label)}</td><td class="n">${fmt(b.hours_wk, 1)}</td><td class="n">${fmt(b.ctl_end)}</td><td class="n">${fmt(b.max_ramp_4wk, 1)}</td><td class="n">${fmt(b.quality_wk, 1)}</td><td class="n">${fmt(b.sleep_h, 1)}</td></tr>`).join("");
     return `
   <h1>Fitness &amp; power</h1>
   <p class="sub">What you did: training load, FTP over the years and your power curve. What you can do now: <a href="#rider">Rider</a>.</p>
@@ -108,8 +107,6 @@ class FitnessPage extends Page {
   ${this.climbsHtml(ins.climbs)}
   ${this.fallsHtml(ins.falls)}
   ${this.holdsHtml(ins.holds)}
-  ${builds ? `<details class="fold" id="fitBuilds"><summary>Your builds compared</summary>
-  <div class="card"><div class="tw"><table><thead><tr><th>Build</th><th class="n">h/wk</th><th class="n">CTL</th><th class="n">Max ramp</th><th class="n">Quality/wk</th><th class="n">Sleep h</th></tr></thead><tbody>${builds}</tbody></table></div></div></details>` : ""}
   <p class="small muted" style="margin-top:16px">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
     The full analysis dashboard is still here: <a href="/dashboard" target="_blank">open dashboard.html</a>. Where the methods come from: <a href="#sources">Sources</a>.</p>`;
   }

@@ -31,7 +31,7 @@ DEFAULTS = {
              "default_tss_per_hour": {"ride": 45, "run": 50, "strength": 30,
                                       "yoga": 10, "other": 30}},
     "ingest": {"workers": 0, "keep_streams": True, "max_power": 2000, "bad_power": [], "keep_power": []},
-    "analysis": {"driver_window_weeks": 8, "progress_min_gain": 0.04},
+    "analysis": {"driver_window_weeks": 8},
     "plan": {"enabled": False, "hours_per_week": 0.0, "plan_starting_hours": 0.0, "availability": [], "rest_days": ["mon"],
              "key_days": ["tue", "thu"], "long_day": "sat", "recovery_days": ["fri"],
              "min_ramp": 0.0, "max_ramp": 0.0, "test_every_weeks": 6, "ramp_every_weeks": 6, "test_efforts": False,
@@ -183,8 +183,6 @@ SETTINGS = {
     "analysis": {"title": "Analysis", "then": "reanalyse", "fields": [
         setting("driver_window_weeks", "int", "Driver window (weeks)", "the training before a change in form",
                 lo=2, hi=26),
-        setting("progress_min_gain", "float", "Progress gain", "an FTP gain this big (0.04 = 4 %) marks progress",
-                lo=.01, hi=.5, step=.01),
     ]},
     "paths": {"title": "Folders", "then": "reload", "fields": [
         setting("garmin", "path", "Garmin data"),
