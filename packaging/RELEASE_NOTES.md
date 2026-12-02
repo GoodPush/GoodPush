@@ -1,7 +1,17 @@
-## goodpush 0.7.0
+## goodpush 0.7.1
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.7.1
+
+- **Retired: the old gain and decline periods.** "Your builds compared", the **Progress gain** setting, the
+  dashboard's and profile's gains / declines tables and the ramp-band tables are gone: the climbs, holds and falls
+  of your load replace them.
+- **Guide:** a new page, "Climbs, holds and falls", explains how the load line is read, the three reviews, the
+  pattern tests and how your ramp range is set. The methods, app and plan pages no longer mention push weeks or
+  builds compared.
+- The old overreaching markers file is removed when the illness markers are learned again.
 
 ### New in 0.7.0
 
