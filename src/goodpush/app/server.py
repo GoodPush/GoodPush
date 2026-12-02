@@ -172,16 +172,6 @@ class Data:
                     out["marker_status"] = M.status(daily, learned)
                 except Exception:  # noqa: BLE001
                     out["marker_status"] = {}
-        lo = M.load(proj.processed, "overreaching")
-        if lo:
-            out["markers_over"] = {k: lo.get(k) for k in ("analyzed", "episodes", "confirmed_episodes", "chosen",
-                                                          "combined", "candidates", "fallback", "base_rate",
-                                                          "window_days", "min_episodes")}
-            if lo.get("chosen") and daily is not None and len(daily):
-                try:
-                    out["over_status"] = M.status(daily, lo)
-                except Exception:  # noqa: BLE001
-                    out["over_status"] = {}
         from ..sync import garmin_api
         from ..sync.google_health import GoogleHealth
         out["garmin_api"] = {**garmin_api.key_info(), "auto_hours": _auto_hours(proj)}

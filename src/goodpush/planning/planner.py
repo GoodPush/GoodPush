@@ -106,11 +106,10 @@ class Planner:
         except Exception:  # noqa: BLE001 - no notes column etc.
             ill = False
         d = daily.loc[:today]
-        learned, over = markers.load(self.proj.processed), markers.load(self.proj.processed, "overreaching")
+        learned = markers.load(self.proj.processed)
         r = readiness(daily, today, ill, override=state.get("overrides", {}).get(str(today.date())),
                       markers=markers.status(d, learned) if learned else None,
-                      markers_learned=bool(learned and not learned.get("fallback")),
-                      overreach=markers.status(d, over) if over and over.get("chosen") else None)
+                      markers_learned=bool(learned and not learned.get("fallback")))
         week = season.day_table(pd.DatetimeIndex([today - pd.Timedelta(days=1), today]))["recovery"] if season else None
         return sustained(daily, today, r, recovery_week=bool(week is not None and week.any()))
 

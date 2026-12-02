@@ -26,7 +26,7 @@ soft goals (weighted)
 * the same type of session as you already have on that day (no reshuffling from run to run)
 * your key / recovery days from the settings; the long ride on your longest-available day
 health, fatigue and form
-* readiness red (resting HR, HRV, sleep, your illness / overreaching markers, how you feel ...):
+* readiness red (resting HR, HRV, sleep, your illness markers, how you feel ...):
   today and tomorrow easy (no hard session, at most an easy spin's load); amber: today at most
   sweet spot / tempo. These apply straight away (no proposal) with the reasons attached.
 * race mornings: form (TSB) >= +10 for an A race, >= -5 for a B race

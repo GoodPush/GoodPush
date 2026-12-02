@@ -195,9 +195,9 @@ class MorningSigns:
 
 def readiness(daily: pd.DataFrame, today: pd.Timestamp, recent_illness: bool = False,
               override: str | None = None, markers: dict | None = None,
-              markers_learned: bool = False, overreach: dict | None = None) -> dict:
+              markers_learned: bool = False) -> dict:
     """Green / amber / red from the most recent Garmin + load data (+ how you say you feel): the morning signs
-    (MorningSigns) count together; your learned illness / overreaching markers, the resting-HR illness rule, a
+    (MorningSigns) count together; your learned illness markers, the resting-HR illness rule, a
     sickness note and how you feel decide on their own. "signs": every sign checked (name, points, text)."""
     d = daily.loc[:today]
     out = {"status": "green", "reasons": [], "notes": [], "signs": [], "data_age_days": None}
@@ -222,9 +222,6 @@ def readiness(daily: pd.DataFrame, today: pd.Timestamp, recent_illness: bool = F
                 reds.append(f"illness warning - your markers: {names}")
             elif lv == "watch":
                 ambers.append(f"illness watch - {names}")
-        if overreach and overreach.get("as_of") and (today - pd.Timestamp(overreach["as_of"])).days <= 1 \
-                and overreach.get("level") in ("warning", "watch"):
-            ambers.append("signs of overreaching (your markers): " + ", ".join(overreach.get("firing") or []))
         two_days = len(rd) >= 2 and (rd.iloc[-2:] >= 3).all()
         rhr_delta = float(rd.iloc[-1]) if len(rd) and (today - rd.index[-1]).days <= 1 and not \
             (two_days and not markers_learned) else None        # the illness rule above already counted it

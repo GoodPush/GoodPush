@@ -161,7 +161,9 @@ def test_end_to_end(tmp_path: Path):
     assert "load_stretches" in res and "climb_review" in res and "episodes" not in res
     dash = (proj.reports / "dashboard.html").read_text(encoding="utf-8")
     assert "Climbs, holds and falls of your load" in dash and "Overload blocks" not in dash   # the ACWR blocks retired
-    assert "2024-05-01" in [e["onset"] for e in markers.learn(proj, progress=lambda *a: None)["illness"]["episode_list"]]
+    learned = markers.learn(proj, progress=lambda *a: None)
+    assert "2024-05-01" not in [e["onset"] for e in learned["illness"]["episode_list"]]   # marked periods teach nothing
+    assert set(learned) == {"illness", "dips"} and not (proj.processed / "overreaching_markers.json").exists()
     # second run uses the cache
     out = ingest(proj, workers=1, progress=lambda *a: None)
     assert len(out) == len(rows)
@@ -715,27 +717,20 @@ def test_marker_levels_one_watch_two_warning_general_rule_warns():
     assert M.status(d, general)["level"] == "warning"                       # the general rule alone
 
 
-def test_marked_illness_absorbs_note_episodes_and_close_overreaching_is_one():
-    from goodpush.models.markers import Episodes
-    ep = pd.DataFrame({"onset": pd.to_datetime(["2024-04-25", "2024-05-03", "2024-08-01"]).date,
-                       "noticed": pd.to_datetime(["2024-04-24", "2024-05-02", "2024-08-01"]).date,
-                       "severity": ["unconfirmed (no gap)", "severe", "moderate"], "days_off": [3, 4, 5]})
-    told = [{"label": "illness", "start": "2024-05-01", "end": "2024-05-06", "days": 6},
-            {"label": "travel", "start": "2024-06-01", "end": "2024-06-10", "days": 10}]
-    ill = Episodes.illness(ep, told).sort_values("noticed").reset_index(drop=True)
-    assert len(ill) == 2                                                    # two note episodes + the period = one
-    assert str(ill["noticed"][0]) == "2024-04-24" and str(ill["onset"][0]) == "2024-04-25"
-    assert ill["severity"][0] == "severe" and ill["days_off"][0] == 6
-    assert str(ill["noticed"][1]) == "2024-08-01"                            # far away: on its own
-    assert len(Episodes.illness(ep, [])) == 3
-    alone = Episodes.illness(pd.DataFrame(), told[:1])
-    assert len(alone) == 1 and str(alone["noticed"][0]) == "2024-05-01" and alone["severity"][0] == "moderate"
-    over = Episodes.overreaching([{"label": "overreaching", "start": "2024-03-16", "end": "2024-03-25"},
-                                  {"label": "overreaching", "start": "2024-03-01", "end": "2024-03-08"},
-                                  {"label": "overreaching", "start": "2024-06-01", "end": "2024-06-07"},
-                                  {"label": "illness", "start": "2024-03-05", "end": "2024-03-07"}])
-    assert [str(x) for x in over["noticed"]] == ["2024-03-01", "2024-06-01"]   # 15 days apart: one, from the first
-    assert list(over["days_off"]) == [25, 7] and len(Episodes.overreaching([])) == 0
+def test_markers_learn_from_illnesses_not_labels(tmp_path: Path):
+    """the markers' sources are ride notes, events and sick days (2026-12-01): a break label or a marked period
+    changes nothing, so it neither teaches them nor sets off a new learning."""
+    from types import SimpleNamespace
+    from goodpush.models import markers
+    from goodpush.models.dips import BreakLabels
+    proj = SimpleNamespace(processed=tmp_path, cfg={"events": [{"date": "2025-01-05", "type": "illness", "note": "flu"}]})
+    acts = pd.DataFrame({"date": pd.to_datetime(["2026-01-02"]), "name": ["easy, still a bit sick"],
+                         "description": [""], "private_note": [""], "type": ["Ride"]})
+    fp = markers.sources(proj, acts)
+    BreakLabels(tmp_path).set("2026-02-01", "illness")
+    BreakLabels(tmp_path).set_period("2026-03-01", "2026-03-10", "overreaching")
+    assert markers.sources(proj, acts) == fp
+    assert not hasattr(markers, "Episodes") and not hasattr(markers, "OVERREACH_FAMILIES")
 
 
 def breaks_daily(seed: int = 5, wellness: bool = True) -> pd.DataFrame:

@@ -3,7 +3,7 @@
 What is known comes first: what the app already knows (KnownFacts): a day you marked yourself sick, days away (the
 Calendar), a planned recovery phase (the season); then an [[events]] entry in goodpush.toml. Only then a guess from
 the evidence (BreakCause), kept simple and honest. Labels on breaks (data/processed/dip_labels.json) don't decide a
-cause (2026-12-01: old labels aren't trusted as ground truth); they stay for the marker learning until it's rebuilt:
+cause and teach nothing (2026-12-01: old labels aren't trusted as ground truth):
 - illness:      sick note nearby, or resting HR / HRV / breathing rate went off right as training stopped
 - overreaching: the weeks before were heavy for you (load spike, monotony, deep fatigue or a fast build against your
                 own history) AND the body was already showing it (HRV down or resting HR up beyond what the load
@@ -12,7 +12,8 @@ cause (2026-12-01: old labels aren't trusted as ground truth); they stay for the
 - life:         body readings there, nothing stands out (busy, holiday at home, weather, ...)
 - unclear:      no sleep / HRV / resting-HR readings around the break: nothing to judge by
 - planned:      a planned recovery phase; injury only from [[events]]
-Your labels are what the marker learning uses (models/markers.py); automatic causes, planned ones included, never are.
+The causes feed the fall review (an unplanned fall: illness or overreaching inside) and so the ramp range. The illness
+markers (models/markers.py) never learn from them: they're built from the signals the markers test.
 """
 from __future__ import annotations
 
