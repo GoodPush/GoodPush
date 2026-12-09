@@ -1005,3 +1005,15 @@ def test_the_load_line_is_drawn_over_fatigue():
     assert fit.index('name: "Fatigue (ATL)"},') < fit.index('name: "Load (CTL)"},')
     assert fit.index('name: "Fatigue, planned"') < fit.index('name: "Load, planned"')
     assert "select: this.pmcSel, tipReverse: true," in fit
+
+
+def test_checkboxes_are_square_and_keep_their_tick_colour():
+    """daisyUI's checkbox: a small one with its --radius-selector corner looks round, like a radio, so it gets a small
+    corner; and the app's `color:inherit` on fields (its layer comes after daisyUI's) would paint the tick in the text
+    colour instead of checkbox-primary's, so checkboxes are left out of it."""
+    src = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
+    assert "button, input:not(.checkbox), select { color:inherit }" in src
+    assert not re.search(r"^button, input, select \{[^}]*color:inherit", src, re.M)
+    assert re.search(r"^\.checkbox \{ border-radius:4px \}", src, re.M)
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert "input:not(.checkbox)" in css and re.search(r"\.checkbox\{border-radius:4px\}", css)
