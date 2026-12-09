@@ -120,7 +120,7 @@ class TodayPage extends Page {
     const basis = age === 0 ? "From this morning's sleep and HRV" : `From ${morningLabel(S.today.wellness_date)}'s data · this morning isn't in yet`;
     const more = `${signsRow(rd)}${morningsStrip(rd)}
       ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="text-muted">${esc(r)}</li>`).join("")}</ul>` : ""}
-      ${markers.illWatchLine()}${markers.overWatchLine()}${markers.alphaLine()}`;
+      ${markers.illWatchLine()}${markers.alphaLine()}`;
     return this.verdictColumn(st, ICON[st] || "", esc(STATUS_LABEL[st] || st), basis,
       esc(reasons[0] || "Nothing flagged in sleep, HRV, resting HR or load."),
       `${this.feel()}<details id="todaywhy" open><summary class="text-sm font-semibold">Why</summary>

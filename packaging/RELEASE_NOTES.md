@@ -1,7 +1,66 @@
-## goodpush 0.5.0
+## goodpush 0.7.1
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
 and the Garmin Personal API.
+
+### New in 0.7.1
+
+- **Retired: the old gain and decline periods.** "Your builds compared", the **Progress gain** setting, the
+  dashboard's and profile's gains / declines tables and the ramp-band tables are gone: the climbs, holds and falls
+  of your load replace them.
+- **Guide:** a new page, "Climbs, holds and falls", explains how the load line is read, the three reviews, the
+  pattern tests and how your ramp range is set. The methods, app and plan pages no longer mention push weeks or
+  builds compared.
+- The old overreaching markers file is removed when the illness markers are learned again.
+
+### New in 0.7.0
+
+- **Illness markers learn only from illnesses you recorded:** sickness in your ride notes, illness events and days
+  you marked Sick on Today. A training break's guessed cause no longer teaches them: that guess is built from the
+  same signals (resting HR, HRV) the markers are tested on. They're learned again once after updating.
+- **No overreaching watch:** with only a handful of fair cases it couldn't be learned reliably. Overreaching still
+  counts where it can be judged: a fall in your load with illness or overreaching inside sets the top of your
+  ramp range. Today's morning check (sleep, HRV, resting HR) is the day-to-day guard.
+- **Retired: labelling breaks and marking periods.** "What was it?" on training breaks and **Mark periods** on the
+  load chart are gone; causes come from what the app knows (sick days, days away, recovery phases) and your
+  body's readings. Clicking a break on the load chart shows its numbers.
+- **Fitness page:**
+  - Training breaks are shaded only with **Trend** on, together with the climbs, holds and falls.
+  - The load (CTL) line is drawn in front of fatigue (ATL).
+  - **All data:** sleep, sleep score, HRV and resting HR show each day faintly with a line smoothed over about a
+    week; hours on the bike and TSS are weekly totals (Monday to Sunday; the week so far dashed, with its total in
+    the hover). The charts are shorter so more fit on screen, and their scales no longer go below 0 (or above 100
+    for the sleep score).
+
+### New in 0.6.1
+
+- **Fixed:** 0.6.0 didn't load in the browser (a broken line in the Fitness page's code). Please update.
+- **A paired computer's address** (Settings > Computers > **Address**): when its IP changed, or to use a name that
+  doesn't change (like `name.local`), without pairing again.
+
+### New in 0.6.0
+
+- **Your load's climbs, holds and falls.** The Fitness page's **Trend** button shades where your training load (CTL)
+  climbed (green), held near its top (amber) and fell (red), found at every time scale at once so small wobbles
+  don't count. Click a band for its numbers; click near the line for that day's ride.
+- **Your climbs: what each brought.** Every climb with its pace, steepest 4 weeks, how it ended (a sharp last week),
+  its mix of riding, your HRV and resting heart rate through it, and the fitness it brought (the model's CP per
+  point of load, and your best 5 / 20-minute power after it).
+- **Your falls: what each cost.** The days off in it and why (illness, travel, ... from what the app knows and your
+  body's readings), the fitness lost and how long until your load was back.
+- **Your holds: did fitness keep coming?** While your load holds, fitness should keep rising as the climb's gains
+  land; if it slides instead, the hold is marked as a stall, also the one you're in now.
+- **Findings, tested:** each table says which patterns in your own history are unlikely to be chance (with your
+  history as the only data, they're hypotheses), or that there's no clear pattern yet.
+- **Your ramp range from your climbs:** the slowest build that brought gains and, when your falls show it, the
+  build that ran into illness or overreaching. The plan's "slow" / "fast" weeks and, with the ramp settings at 0,
+  its ramps use them.
+- **No push weeks:** a block's last loading week before the recovery week no longer overloads; every week stays
+  within your ramp.
+- **Retired:** the dashboard's "overload blocks" (fixed acute:chronic and ramp thresholds) and the Biggest gains
+  fold; break labels no longer decide a break's cause.
+- **Fixed:** the charts under the Fitness chart no longer show their hover box through it while you scroll.
+- **Zone colours** run from navy (easy) to yellow (hard) in both themes.
 
 ### New in 0.5.0
 

@@ -9,7 +9,7 @@
         <link rel="prefetch" href="_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>API - GoodPush 0.5.0</title>
+        <title>API - GoodPush 0.7.1</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="index.html"><div class="brand">GoodPush 0.5.0</div></a>
+      <a href="index.html"><div class="brand">GoodPush 0.7.1</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -223,6 +223,7 @@
 <p class="caption" role="heading"><span class="caption-text">How it works</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="guide/method.html">Methods in short</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/load_trend.html">Climbs, holds and falls</a></li>
 <li class="toctree-l1"><a class="reference internal" href="model/overview.html">Overview</a></li>
 <li class="toctree-l1"><a class="reference internal" href="model/inputs.html">Inputs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="model/dynamics.html">Dynamics</a></li>
@@ -3181,12 +3182,16 @@ that made them; none (and “”) when there are none or they belong to another 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="goodpush.models.physio.PhysioRun.nuts_progress">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">nuts_progress</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">processed</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/goodpush/models/physio.html#PhysioRun.nuts_progress"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#goodpush.models.physio.PhysioRun.nuts_progress" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">nuts_progress</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">processed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">running</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/goodpush/models/physio.html#PhysioRun.nuts_progress"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#goodpush.models.physio.PhysioRun.nuts_progress" title="Link to this definition">¶</a></dt>
 <dd><p>the NUTS run holding LOCK (any process): {“kind” (full | refresh), “started”, “t” (epoch s), “line” (its
-last progress line)}; None when no run holds it, or it hasn’t said anything yet.</p>
+last progress line)}; None when no run holds it, or it hasn’t said anything yet. <cite>running</cite>: whether a run
+holds LOCK, when the caller has just tried it (None: tried here).</p>
 <dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict | None</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>running</strong> (<em>bool</em><em> | </em><em>None</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -3202,10 +3207,21 @@ last progress line)}; None when no run holds it, or it hasn’t said anything ye
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="goodpush.models.physio.PhysioRun.PROGRESS_EVERY">
+<span class="sig-name descname"><span class="pre">PROGRESS_EVERY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10.0</span></span><a class="headerlink" href="#goodpush.models.physio.PhysioRun.PROGRESS_EVERY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="goodpush.models.physio.PhysioRun.progress_at">
+<span class="sig-name descname"><span class="pre">progress_at</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#goodpush.models.physio.PhysioRun.progress_at" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="goodpush.models.physio.PhysioRun.said">
 <span class="sig-name descname"><span class="pre">said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">progress</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">started</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">line</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/goodpush/models/physio.html#PhysioRun.said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#goodpush.models.physio.PhysioRun.said" title="Link to this definition">¶</a></dt>
-<dd><p>one progress line: passed on, and written to PROGRESS (tracked).</p>
+<dd><p>one progress line: passed on, and written to PROGRESS (tracked) at most every PROGRESS_EVERY, in one try:
+on Windows the app reading it blocks the swap, and the sampler mustn’t wait for that (the next line comes).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -3348,12 +3364,16 @@ then lost.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="goodpush.models.physio.PhysioRun.write_whole">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">write_whole</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/goodpush/models/physio.html#PhysioRun.write_whole"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#goodpush.models.physio.PhysioRun.write_whole" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">write_whole</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">waits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/goodpush/models/physio.html#PhysioRun.write_whole"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#goodpush.models.physio.PhysioRun.write_whole" title="Link to this definition">¶</a></dt>
 <dd><p><cite>write(file)</cite> into a temporary file next to <cite>path</cite>, then put it in <cite>path</cite>’s place: a reader sees the old
-file or the new one, never half of one.</p>
+file or the new one, never half of one. <cite>waits</cite>: the pauses between tries while the swap is blocked
+(WRITE_WAITS; None ends them: (None,) is one try).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>path</strong> (<em>Path</em>)</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path</strong> (<em>Path</em>)</p></li>
+<li><p><strong>waits</strong> (<em>tuple</em><em> | </em><em>None</em>)</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>None</p>
@@ -4080,7 +4100,7 @@ the amounts come from physio.plan.DosePlan: the template’s sessions stay (phas
 key days, tests, races: the block structure), the model picks each week’s easy hours and how much of its
 key work to keep, for the best forecast on your A / B race mornings (all-out, durations by race type) and
 your fitness at the end of the plan, without more fatigue than you have handled before (95th
-percentile of the fitted fatigue over the last two years). Replaces the ramp, push, recovery-share and
+percentile of the fitted fatigue over the last two years). Replaces the ramp, recovery-share and
 taper rules; the daily optimiser then places the sessions as before.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="goodpush.planning.physio_load.PhysioLoad">
@@ -4818,6 +4838,8 @@ relative to it, as your past rides are to theirs).</p>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.nuts_running"><code class="docutils literal notranslate"><span class="pre">PhysioRun.nuts_running()</span></code></a></li>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.nuts_progress"><code class="docutils literal notranslate"><span class="pre">PhysioRun.nuts_progress()</span></code></a></li>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.tracked"><code class="docutils literal notranslate"><span class="pre">PhysioRun.tracked()</span></code></a></li>
+<li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.PROGRESS_EVERY"><code class="docutils literal notranslate"><span class="pre">PhysioRun.PROGRESS_EVERY</span></code></a></li>
+<li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.progress_at"><code class="docutils literal notranslate"><span class="pre">PhysioRun.progress_at</span></code></a></li>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.said"><code class="docutils literal notranslate"><span class="pre">PhysioRun.said()</span></code></a></li>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.untrack"><code class="docutils literal notranslate"><span class="pre">PhysioRun.untrack()</span></code></a></li>
 <li><a class="reference internal" href="#goodpush.models.physio.PhysioRun.priors"><code class="docutils literal notranslate"><span class="pre">PhysioRun.priors()</span></code></a></li>
@@ -4948,7 +4970,7 @@ relative to it, as your past rides are to theirs).</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=67b26ddf"></script>
+</div><script src="_static/documentation_options.js?v=26f1c5af"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

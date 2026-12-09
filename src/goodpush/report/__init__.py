@@ -42,9 +42,5 @@ def write_reports(proj, r: dict, progress=print) -> dict:
     acts[[c for c in keep if c in acts]].to_csv(tables / "activities.csv", index=False)
     r["daily"].to_csv(tables / "daily.csv")
     r["weekly"].to_csv(tables / "weekly.csv")
-    for name in ("periods", "declines", "episodes"):
-        df = r.get(name)
-        if df is not None:
-            df.to_csv(tables / f"{name}.csv", index=False)
     progress(f"reports written to {out}")
     return res

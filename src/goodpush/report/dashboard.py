@@ -71,10 +71,6 @@ def build_payload(r: dict, res: dict) -> dict:
                    "hours": _col(W["hours"]), "zones": zone_h, "other": _col(unmeasured),
                    "sleep": _col(W["sleep_h"]), "rhr": _col(W["rhr"]), "hrv": _col(W["hrv"])},
         "pdc": pdc, "drivers": drv,
-        "periods": _clean([{"start": str(p["start"]), "end": str(p["end"]),
-                            "label": f"+{p['change_pct']}%"} for p in res["progress_periods"]]),
-        "declines": _clean([{"start": str(p["start"]), "end": str(p["end"]),
-                             "label": f"{p['change_pct']}%"} for p in res["decline_periods"]]),
         "illness": _clean([{"start": str(e["onset"]), "end": str(e["comeback_note"]),
                             "label": e.get("severity", "")}
                            for e in (res.get("illness") or {}).get("episodes", [])
@@ -82,8 +78,8 @@ def build_payload(r: dict, res: dict) -> dict:
         "ill_profile": _clean((res.get("illness") or {}).get("profile") or []),
         "sessions": _clean((res.get("buildup") or {}).get("sessions_by_group") or {}),
         "curve": _clean((res.get("recovery") or {}).get("after_hard_day") or []),
-        "episodes": _clean([{"start": str(e["start"]), "end": str(e["end"]),
-                             "verdict": e["verdict"]} for e in res["episodes"]]),
+        "stretches": _clean([{"start": str(e["start"])[:10], "end": str(e["end"])[:10], "kind": e["kind"]}
+                             for e in res.get("load_stretches") or []]),
     }
 
 
@@ -123,23 +119,10 @@ def render(r: dict, res: dict) -> str:
     tiles_html = "".join(f"<div class='tile'><div class='tl'>{html.escape(t)}</div>"
                          f"<div class='tv'>{html.escape(str(v))}</div>"
                          f"<div class='ts'>{html.escape(str(s))}</div></div>" for t, v, s in tiles)
-    periods_tbl = _table(res["progress_periods"], [
-        ("start", "Start"), ("end", "End"), ("weeks", "Weeks"), ("perf_start_w", "From W"),
-        ("perf_end_w", "To W"), ("change_pct", "Change %"), ("hours_wk", "h/wk"),
-        ("hard_wk", "Hard/wk"), ("f_z12", "Z1-2"), ("f_z4", "Z4"), ("f_z5p", "Z5+"),
-        ("what_was_different", "What was different")],
-        {"hours_wk": f1, "hard_wk": f1, "f_z12": pct, "f_z4": pct, "f_z5p": pct})
-    declines_tbl = _table(res["decline_periods"], [
-        ("start", "Start"), ("end", "End"), ("weeks", "Weeks"), ("perf_start_w", "From W"),
-        ("perf_end_w", "To W"), ("change_pct", "Change %"), ("hours_wk", "h/wk"),
-        ("hard_wk", "Hard/wk"), ("what_was_different", "What was different")],
-        {"hours_wk": f1, "hard_wk": f1})
-    eps_tbl = _table(res["episodes"], [
-        ("start", "Start"), ("weeks", "Weeks"), ("peak_atl", "Peak ATL"), ("min_tsb", "Min TSB"),
-        ("max_acwr", "Max ACWR"), ("hours_wk", "h/wk"), ("load_flags", "Load flags"),
-        ("recovery_flags", "Recovery flags"), ("change_after_pct", "Perf after %"),
-        ("verdict", "Verdict")],
-        {"peak_atl": f0, "min_tsb": f0, "max_acwr": f1, "hours_wk": f1, "change_after_pct": f1})
+    reviews = [(t, (res.get(k) or {}).get("findings") or []) for t, k in
+               (("Climbs", "climb_review"), ("Holds", "plateau_review"), ("Falls", "fall_review"))]
+    eps_tbl = "".join(f"<h3>{t}</h3><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in f) + "</ul>"
+                      for t, f in reviews if f) or "<p>Not yet: runs with the next update.</p>"
     years_tbl = _table(res["years"], [
         ("year", "Year"), ("hours", "Hours"), ("tss", "TSS"), ("avg_ctl", "Avg CTL"),
         ("peak_ctl", "Peak CTL"), ("hard_per_wk", "Hard/wk"), ("z12_share", "Z1-2"),
@@ -182,10 +165,6 @@ def render(r: dict, res: dict) -> str:
                        {"hours_wk": f1, "ctl_end": f0, "ramp_wk": lambda x: f"{x:+.1f}", "best_test": f0,
                         "rest_days_wk": f1, **{k: f2s for k in ("recovery", "endurance", "long_endurance",
                                                                  "tempo", "sweetspot", "threshold", "vo2max", "test")}}))
-    ramp_tbl = _table(bu.get("ramp_table") or [], [
-        ("ctl_ramp_per_week", "CTL ramp / week"), ("weeks", "Weeks"), ("illness_next_6wk", "Illness next 6 wk"),
-        ("power_change_pct", "Power change %"), ("ef_change_pct", "Efficiency change %"), ("rhr_z_after", "RHR after (z)")],
-        {"illness_next_6wk": pct, "power_change_pct": f1, "ef_change_pct": f1, "rhr_z_after": lambda x: f"{x:+.2f}"})
     notes = "".join(f"<li>{html.escape(n)}</li>" for n in res["notes"])
     ban = res["banister"]
     ban_txt = (f"Fitness time-constant ≈ {ban['tau_fitness']:.0f} d, fatigue ≈ {ban['tau_fatigue']:.0f} d; "
@@ -197,8 +176,8 @@ def render(r: dict, res: dict) -> str:
     title = f"Training profile – {a.get('name') or 'rider'}"
     return TEMPLATE.format(
         title=html.escape(title), generated=html.escape(res["generated"]), plotly=PLOTLY,
-        tiles=tiles_html, plan=plan_html, periods=periods_tbl, declines=declines_tbl, episodes=eps_tbl,
-        years=years_tbl, dose=dose_tbl, readiness=ready_tbl, ill_table=ill_table, ill_signals=ill_signals, peak_tbl=peak_tbl, ramp_tbl=ramp_tbl, notes=notes or "<li>None.</li>", banister=html.escape(ban_txt),
+        tiles=tiles_html, plan=plan_html, episodes=eps_tbl,
+        years=years_tbl, dose=dose_tbl, readiness=ready_tbl, ill_table=ill_table, ill_signals=ill_signals, peak_tbl=peak_tbl, notes=notes or "<li>None.</li>", banister=html.escape(ban_txt),
         payload=json.dumps(payload, separators=(",", ":")))
 
 
@@ -238,7 +217,7 @@ p.expl {{ color:var(--ink2); font-size:13.5px; margin:4px 0 0 }}
 {plan}
 
 <h2>Load, fatigue and form</h2>
-<p class="expl">CTL (42-day load) is long-term load, ATL (7-day load) is fatigue, TSB = CTL − ATL is form. Shaded: overload blocks — red = looked like too much, green = followed by improvement.</p>
+<p class="expl">CTL (42-day load) is long-term load, ATL (7-day load) is fatigue, TSB = CTL − ATL is form. Shaded: your load climbing (green), holding near its top (amber) and falling (red).</p>
 <div class="card"><div id="pmc" class="chart"></div></div>
 
 <h2>Power over time</h2>
@@ -257,11 +236,9 @@ p.expl {{ color:var(--ink2); font-size:13.5px; margin:4px 0 0 }}
 <h2>What drove progress</h2>
 <p class="expl">Rank correlation (Spearman ρ) between each feature of the previous 8 weeks and the change in performance over those 8 weeks. Solid bars pass a rough significance test (effective n = weeks ÷ 8); faint bars don't. Correlation is not causation.</p>
 <div class="card"><div id="drivers" class="chart" style="height:520px"></div></div>
-<h2>Biggest gains</h2><div class="card">{periods}</div>
-<h2>Biggest declines</h2><div class="card">{declines}</div>
 
-<h2>When it was too much</h2>
-<p class="expl">Overload blocks = weeks with ≥2 days of acute:chronic ratio &gt;1.5, deep negative form, fast CTL ramp (&gt;8/wk) or monotonous high strain. Verdict looks at the 6 weeks after: performance change, a forced break (&lt;40% usual volume), and recovery markers (resting HR, HRV, sleep, efficiency, fatigue words in ride descriptions).</p>
+<h2>Climbs, holds and falls of your load</h2>
+<p class="expl">What each climb brought, whether fitness kept coming while load held, and what each fall cost (the app's Fitness page has the tables). Patterns are shown only when they're unlikely to be chance; n = 1, so hypotheses.</p>
 <div class="card">{episodes}</div>
 <p class="expl"><b>Your fitness–fatigue response:</b> {banister}</p>
 
@@ -285,9 +262,6 @@ p.expl {{ color:var(--ink2); font-size:13.5px; margin:4px 0 0 }}
 <p class="expl">Each ride is classified from its power stream (sustained efforts vs FTP, confirmed by heart rate; app workout names as a check). Bars show sessions per week, averaged over 4-week blocks.</p>
 <div class="card"><div id="sessions" class="chart"></div></div>
 <h2>Your peak build</h2><div class="card">{peak_tbl}</div>
-<h2>How fast can you ramp?</h2>
-<p class="expl">CTL change per week (averaged over 4 weeks) against what followed: illness in the next 6 weeks, change in tested power, change in aerobic efficiency. Weeks right after an illness are excluded.</p>
-<div class="card">{ramp_tbl}</div>
 
 <h2>Year by year</h2><div class="card">{years}</div>
 <h2>Data-quality notes</h2><ul class="muted">{notes}</ul>
@@ -318,7 +292,7 @@ function draw() {{
     line(d.date, d.ctl, 'Load (CTL)', css('--s1')),
     line(d.date, d.atl, 'Fatigue (ATL)', css('--s2'), {{line: {{color: css('--s2'), width: 1.2}}}}),
     line(d.date, d.tsb, 'Form (TSB)', css('--s3'), {{line: {{color: css('--s3'), width: 1.2}}}})
-  ], base({{shapes: bands(D.episodes, e => e.verdict === 'too much' ? css('--bad') : (e.verdict.startsWith('productive') ? css('--good') : css('--muted'))),
+  ], base({{shapes: bands(D.stretches, e => css({{climb: '--good', plateau: '--warn', fall: '--bad'}}[e.kind] || '--muted')),
            yaxis: {{title: 'TSS / day', gridcolor: css('--grid'), zeroline: true, zerolinecolor: css('--line')}}}}), cfg);
   const perf = [
     {{x: d.date, y: d.test, name: 'Test (20-min eq.)', type: 'scatter', mode: 'markers', marker: {{color: css('--s1'), size: 6, opacity: 0.55}}}},
@@ -326,7 +300,7 @@ function draw() {{
     line(d.date, d.ftp, 'Auto-FTP (90-d CP)', css('--s2'), {{line: {{color: css('--s2'), width: 1.5, dash: 'dot'}}}})
   ];
   if (d.banister) perf.push(line(d.date, d.banister, 'Banister model fit', css('--s7'), {{line: {{color: css('--s7'), width: 1.2}}}}));
-  Plotly.react('perf', perf, base({{shapes: bands(D.periods, () => css('--good')).concat(bands(D.declines, () => css('--bad'))).concat(bands(D.illness, () => css('--s7')).map(b => Object.assign(b, {{y0: 0.92, y1: 1, opacity: 0.6}}))),
+  Plotly.react('perf', perf, base({{shapes: bands(D.illness, () => css('--s7')).map(b => Object.assign(b, {{y0: 0.92, y1: 1, opacity: 0.6}}))),
     yaxis: {{title: 'Watts', gridcolor: css('--grid')}}}}), cfg);
   const zn = ['Z1 recovery', 'Z2 endurance', 'Z3 tempo', 'Z4 threshold', 'Z5 VO2max', 'Z6 anaerobic', 'Z7 sprint'];
   const zt = zn.map((n, i) => ({{x: w.week, y: w.zones['Z' + (i + 1)], name: n, type: 'bar', marker: {{color: css('--z' + (i + 1))}}, hovertemplate: '%{{y:.1f}} h'}}));

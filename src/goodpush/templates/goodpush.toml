@@ -51,17 +51,18 @@ keep_power = []
 
 [analysis]
 driver_window_weeks = 8   # training window preceding a performance change
-progress_min_gain = 0.04  # 4 % gain in eFTP marks a "progress period"
 
 # Adaptive training plan. Most of these are also in the app (Settings > Plan); saving there keeps
 # these comments. A change re-plans from today; sessions you ticked off or changed stay.
 [plan]
 enabled = false               # make a plan at all
-hours_per_week = 4.0          # most hours in a week (a phase can set its own; recovery weeks get less);
+hours_per_week = 0.0          # most hours in a week (a phase can set its own; recovery weeks get less); 0 = from
+                            # your rides: the most you averaged over 4 weeks in the last year.
                             # it builds up to it: each week at most 10 % more than your last 4 weeks' average (one
                             # more 10 % a week ahead), each ride the same from your longest recent ride
 plan_starting_hours = 0.0     # the build-up starts from at least this week's hours, if you can already ride more
-                            # than your last weeks show; 0 = your last 4 weeks' average
+                            # than your last weeks show; 0 = the hours your fitness (CTL) carries now, or your last
+                            # 4 weeks' average if that is more (after a break the build restarts nearer your usual)
 availability = []                        # hours you can ride each weekday, Mon..Sun; the longest
                             # day gets the long ride, 0 = no riding that day; [] = use the days below
 rest_days = ["mon"]          # days off (with availability: days set to 0)
@@ -90,8 +91,11 @@ load_model = "ctl"            # how much to ride each week:
                             #   ceiling rises as you reach new highs (once you have ~4 months of rides)
                             #   "ctl": fixed rules - CTL rises min_ramp..max_ramp a week, recovery weeks at
                             #   70 % of a steady week, races set the taper through TSB
-min_ramp = 1.5              # "ctl" only: CTL points a loading week should add at least ...
-max_ramp = 2.5              # ... and at most (the last loading week of a block may go further)
+min_ramp = 0.0              # "ctl" only: CTL points a loading week should add at least ... (0 = from your history:
+                            # the slowest ramp your power grew on; 1.5 until it shows)
+max_ramp = 0.0              # ... and at most (the last loading week of a block may go further); 0 = from your
+                            # history: the fastest ramp before you got ill more often, else the fastest you
+                            # sustained for 20+ weeks; 2.5 until it shows
 test_every_weeks = 6        # a 20-min FTP test when the last is older than this
 ramp_every_weeks = 6        # a ramp test with alphaHRV for LT1 / LT2 (0 = never); in a loading week
                             # a test day rides on in Z2 after the test, up to the day's time
@@ -119,14 +123,13 @@ start = ""
 # Your folder on several computers: pair them in Settings > Other computers (or over ssh: `goodpush peer add
 # NAME USER@HOST FOLDER`, then `goodpush peer sync NAME`; pip install -e goodpush[sync]). home = the computer that
 # downloads from Garmin / Strava (its name; "" = any); the others get the data from it.
-# serve = this computer lets the ones paired with it sync (home network / Tailscale addresses only); every_hours =
-# how often this computer syncs with the one it joined while both apps run (0 = only when you press Sync, and after
-# a ride). share_sign_ins = this computer gives the paired ones its Garmin and intervals.icu keys at each sync
-# (encrypted, kept with their own sign-ins), so they can use them while home is off. All three per computer.
+# Computers sync only when you press Sync, never by themselves.
+# serve = this computer lets the ones paired with it sync (home network / Tailscale addresses only).
+# share_sign_ins = this computer gives the paired ones its Garmin and intervals.icu keys at each sync
+# (encrypted, kept with their own sign-ins), so they can use them while home is off. Both per computer.
 [sync]
 home = ""
 serve = true
-every_hours = 2.0
 share_sign_ins = false
 
 # Ride on the trainer with a small always-on-top bar: `goodpush ride` (ANT+ USB stick;

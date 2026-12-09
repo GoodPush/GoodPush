@@ -536,7 +536,7 @@ def test_plan_and_the_shared_widgets_are_styled_with_utilities():
         assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
     for name, js in files.items():
         assert not re.search(r'style="[^"]*(margin|padding)', js), name
-    for kept in (".b-chip {", ".b-canvas {", ".b-bar {", ".b-rep {", ".b-ftp {", ".hrlim {", ".pushwk {", ".bar {"):
+    for kept in (".b-chip {", ".b-canvas {", ".b-bar {", ".b-rep {", ".b-ftp {", ".hrlim {", ".bar {"):
         assert kept in src, kept
     assert 'const LADDER = "grid grid-cols-[96px_1fr_84px] items-center gap-x-2.5 gap-y-1 py-1.5";' in files["plan.js"]
     assert '<div class="tiles grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">' in files["plan.js"]
@@ -686,17 +686,18 @@ def test_the_model_page_says_where_you_are_heading_and_what_the_fit_used():
 
 
 def test_the_intensity_colours_keep_their_order_in_both_themes():
-    """--z1 (easy) is the yellow end and --z7 (hard) the blue end in light and dark alike (the dark theme reversed
-    the scale before 2026-11-27); text on a zone colour (--on-z*) stays readable on it."""
+    """--z1 (easy) is the navy / blue end and --z7 (hard) the yellow end in light and dark alike: cividis' order, as
+    the Rider page's power over time (the highest power yellow; 2026-11-30, the other way round was wrong in both);
+    text on a zone colour (--on-z*) stays readable on it."""
     css = (Path(__file__).parents[1] / "styles" / "app.css").read_text(encoding="utf-8")
     zones = [dict(re.findall(r"--(z\d): (#\w{6})", z)) for z in re.findall(r"(--z1: #\w{6};.*)", css)]
     on = [dict(re.findall(r"--on-(z\d): (#\w{6})", z)) for z in re.findall(r"(--on-z1: #\w{6};.*)", css)]
     assert len(zones) == len(on) == 2
     for z, t in zip(zones, on):
         r, g, b = (int(z["z1"][i:i + 2], 16) for i in (1, 3, 5))
-        assert r > b + 60 and g > b + 60                         # z1 yellow
+        assert b > r + 40                                        # z1 blue
         r, g, b = (int(z["z7"][i:i + 2], 16) for i in (1, 3, 5))
-        assert b > r + 40                                        # z7 blue
+        assert r > b + 60 and g > b + 60                         # z7 yellow
         assert all(contrast(t[k], z[k]) >= 4.5 for k in t), (z, t)
 
 
@@ -768,8 +769,8 @@ def test_the_model_page_is_styled_with_utilities_and_keeps_css_for_its_phone_tab
 
 
 def test_fitness_rider_and_recovery_are_styled_with_utilities_and_have_no_css_of_their_own():
-    """Fitness, Rider and Recovery moved to Tailwind utilities, with the training breaks (dips.js: the list, the menu
-    by the pointer) and the illness / overreaching watch (markers.js: the 14-day strip; its chips also on Today, Ride,
+    """Fitness, Rider and Recovery moved to Tailwind utilities, with the training breaks (dips.js: the list and its
+    filter) and the illness watch (markers.js: the 14-day strip; its chips also on Today, Ride,
     Settings and the session dialog). Their markup holds the layout, spacing and colours (whole class names, so the
     build finds them), their old classes (.daylist, .day, .cchip, .mtab, .mdot ...) are gone from the stylesheet, and
     they write no inline spacing: inline styles stay for colours and widths the code works out."""
@@ -798,7 +799,7 @@ def test_fitness_rider_and_recovery_are_styled_with_utilities_and_have_no_css_of
     assert "style=" not in markers.split("  chipFor(cls, text) {", 1)[1].split("\n  }", 1)[0]
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     for built in (r".grid-cols-\[52px_1fr_auto\]{", r".max-md\:hidden{", r".\[\&_b\]\:ml-0",
-                  r".size-2\.25{", r".border-\[1\.5px\]{", r".max-w-65{", r".min-w-37\.5{", r".rounded-\[3px\]{"):
+                  r".size-2\.25{", r".border-\[1\.5px\]{", r".min-w-37\.5{", r".rounded-\[3px\]{"):
         assert built in css, built
 
 
@@ -851,3 +852,156 @@ def test_the_power_curve_colours_ignore_the_theme():
     assert "theme" not in body and "prefers-color-scheme" not in body
     assert "(1 - a) * j / (POWER_S.length - 1)" in body                         # the last duration ends on 1: yellow
     assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
+
+
+def test_at_your_hours_goes_to_the_hours_setting():
+    """2026-11-30: "at your hours" (the Calendar's week totals, the Plan page's weeks) is a link to Settings > Plan >
+    Hours per week; #settings/<section>/<setting> opens the section, centres that setting, focuses it and lights it."""
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    plan = (JS / "pages" / "plan.js").read_text(encoding="utf-8")
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    assert 'export const HOURS_SETTING = "#settings/plan/hours_per_week";' in cal
+    for js in (cal, plan):
+        assert re.search(r'<a class="[^"]*hrlim[^"]*" href="\$\{HOURS_SETTING\}"', js)
+        assert '<span class="hrlim"' not in js and '<div class="s hrlim"' not in js
+    assert '!e.target.closest("a") && e.target.closest(".ws")' in cal          # the week's own click leaves the link be
+    assert 'const want = router.routeArg(), [secId, key] = want.split("/");' in settings
+    jump = settings.split("  jumpTo(section, key) {", 1)[1].split("\n  }\n", 1)[0]
+    assert '.setting[data-key="${CSS.escape(key)}"]' in jump and ".focus(" in jump and '"lit"' in jump
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert ".setting.lit{" in css and "a.hrlim{" in css
+
+
+def test_a_base_or_build_dropped_on_the_calendar_is_one_3_plus_1_block():
+    """2026-11-30: a Base or Build chip dropped on the Calendar makes a 4-week phase (was 6): with its cadence of 3
+    loading weeks (season.PHASE_TYPES), that's 3 weeks on, 1 recovery week."""
+    from goodpush.planning.season import PHASE_TYPES, Phase
+    js = (JS / "calendar" / "season.js").read_text(encoding="utf-8")
+    weeks = dict(re.findall(r"(\w+): (\d+)", js.split("const NEW_WEEKS = ", 1)[1].split("};", 1)[0]))
+    for kind in ("base", "build"):
+        assert int(weeks[kind]) == PHASE_TYPES[kind][1] + 1 == 4
+        assert Phase(type=kind, start="2026-11-30", weeks=4).recovery_weeks == [3]
+
+
+def test_fitness_has_all_data_stacked_under_the_pinned_load_chart():
+    """2026-11-30: Fitness > All data: sleep, sleep score, HRV, resting HR, hours on the bike, TSS and the model (CP, LT1,
+    MAP), each a small chart in the load chart's group "pmc" (one zoom and crosshair), under the load chart, which stays
+    pinned (sticky from md up) while they scroll by; the server sends the day's wellness numbers with the load's."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    ids = re.findall(r'\["(ad\w+)", "', fit.split("const ALL_DATA = ", 1)[1].split("];", 1)[0])
+    assert ids == ["adSleep", "adScore", "adHrv", "adRhr", "adHours", "adTss", "adModel"]
+    charts = fit.split("  chartAllData() {", 1)[1].split("\n  }\n", 1)[0]
+    assert all(f'EChart.draw("{i}"' in charts for i in ids) and charts.count('group: "pmc"') == 3   # base, the weeks, the model
+    assert "this.chartAllData();" in fit.split("  chartPMC(", 1)[1].split("\n  }\n", 1)[0]
+    page = fit.split("  html() {", 1)[1]
+    assert page.index('<div id="pmc" class="chart h-[210px]">') < page.index("${this.allDataHtml()}")
+    assert '<div class="card md:sticky md:top-[calc(var(--nav-h)+8px)] md:z-5">' in page
+    assert '<div id="pmcForm" class="chart xs h-[105px]">' in page      # the pinned charts kept small
+    # the load chart sits in a selgrid beside the selection panel: All data uses the same columns, so the days line up
+    all_data = fit.split("  allDataHtml() {", 1)[1].split("\n  }\n", 1)[0]
+    assert '<div class="card selgrid"><div>' in all_data and "</div><aside></aside></div>" in all_data
+    server = (Path(__file__).parents[1] / "src" / "goodpush" / "app" / "server.py").read_text(encoding="utf-8")
+    pmc = server.split('out["pmc"] = _series(daily, days=None, cols=(', 1)[1].split("))", 1)[0]
+    assert all(f'"{c}"' in pmc for c in ("sleep_h", "sleep_score", "hrv", "hrv_base_low", "hrv_base_high", "rhr", "rhr_base"))
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    assert r".md\:sticky" in css and r".md\:z-5" in css and r".h-\[210px\]" in css and r".h-\[105px\]" in css
+
+
+def test_fitness_click_on_the_line_opens_a_ride_in_a_band_its_numbers():
+    """2026-11-30: a click on the load chart near the load / fatigue line opens that day's ride; away from it, inside
+    a found climb / fall band, it selects the band and shows its numbers (headed by the band's label). charts.js hands
+    onPick a second argument, away(v): pixels from the click to the value v; the form chart only opens rides."""
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert "this.spec.onPick(x, away)" in charts and "convertToPixel({yAxisIndex: 0}, v) - py" in charts
+    assert "select(range) {" in charts and "clear() { this.select(null); }" in charts
+    assert "static LINE_PX = 12;" in fit
+    assert "const onLine = !away || [s.ctl[k], s.atl[k]].some((v) => v != null && away(v) <= FitnessPage.LINE_PX);" in fit
+    assert "dropMenu" not in fit and "Mark periods" not in fit and "label_period" not in fit   # no labelling (2026-12-01)
+    assert "label: `${(CAUSE[q.cause] || [q.cause])[0]} in a ${q.days}-day break`" in fit   # a break: its numbers
+    assert fit.count("this.panel().select(this.band.range);") == 2
+    assert "onPick: (xv) => pick(xv)" in fit                       # the form chart: no band test, a click is a ride
+    assert "const g = hits[(hits.indexOf(this.band?.src) + 1) % (hits.length || 1)];" in fit   # shortest first, then the next
+    assert "const b = this.band?.range === r ? this.band : null;" in fit
+    assert "<b style=\"color:var(${b.color})\">${esc(change)}</b>" in fit   # the change in the band's colour
+
+
+def test_fitness_shows_the_load_trend_and_the_climb_review():
+    """2026-11-30: the Trend toggle shades climbs / holds / falls (models.load_trend, via the server's LoadBands); a
+    fold lists each climb with what it brought and the climb review's findings (models.climb_review)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert ">Trend</button>" in fit and "Load climbing" in fit
+    assert "${this.climbsHtml(ins.climbs)}" in fit and "climbsHtml(c) {" in fit
+    assert fit.count("r.end_jump == null") == 2 and fit.count("<th class=\"n\">Last wk</th>") == 2      # the end jump
+    assert "${this.fallsHtml(ins.falls)}" in fit and "fallsHtml(f) {" in fit and "r.unplanned ?" in fit
+    assert "${this.holdsHtml(ins.holds)}" in fit and "holdsHtml(h) {" in fit and "Sliding (stall)" in fit
+    assert "fitGains" not in fit and "ins.progress" not in fit                    # Biggest gains: retired (2026-12-01)
+    plan = (JS / "pages" / "plan.js").read_text(encoding="utf-8")
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    assert "push week" not in plan + cal and "PUSH_WEEK_TIP" not in plan + cal            # no push weeks (2026-12-01)
+    assert "(c.findings || []).map((f) => `<p class=\"text-sm\">${esc(f)}</p>`)" in fit
+
+
+def test_covered_charts_show_no_tooltips():
+    """2026-12-01: the charts under the sticky load chart follow its pointer (a group) but show their tooltip only
+    where they're on screen and not covered (ECharts' tips sit above everything); scrolling clears the tips."""
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "if (px == null || !this.seen(px, py)) { this.chart.dispatchAction({type: \"hideTip\"}); return; }" in charts
+    assert "return this.box.contains(document.elementFromPoint(r.left + px, r.top + py));" in charts
+    assert 'window.addEventListener("scroll", () => EChart.hideTips(), {passive: true});' in charts
+
+
+def test_every_module_parses():
+    """2026-12-01: a line break inside a string in one module stopped the whole app from loading (0.6.0); the checks
+    above read names, not syntax. Node parses each module (ES module syntax) where it's installed: on PATH, or
+    GOODPUSH_NODE; skipped without it."""
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    node = os.environ.get("GOODPUSH_NODE") or shutil.which("node")
+    if not node:
+        pytest.skip("node not found: set GOODPUSH_NODE to check the modules' syntax")
+    bad = []
+    for f in sorted(JS.rglob("*.js")):
+        r = subprocess.run([node, "--experimental-default-type=module", "--check", str(f)],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode:
+            bad.append(f"{f.relative_to(JS)}: {(r.stderr.strip().splitlines() or ['?'])[0]}")
+    assert not bad, "\n".join(bad)
+
+
+def test_fitness_breaks_follow_the_trend_and_all_data_is_smoothed():
+    """2026-12-01: the training breaks shade the load chart only with Trend on (with the climbs, holds and falls); the
+    All data charts' daily readings are faint, with a line smoothed over about a week (Hale's filter, expSmooth)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "drops = this.showGains.value ? dips.drops.data?.dips || [] : [];" in fit
+    assert 'id="pmcGainsKey"' in fit and "training breaks, by cause</span></div>" in fit   # in the trend's legend
+    assert "expSmooth(s[k] || [], boxSigma(FitnessPage.SMOOTH_DAYS))" in fit and "static SMOOTH_DAYS = 7;" in fit
+    assert fit.count("...daily(") == 2 and fit.count("series: daily(") == 2         # sleep, score, HRV, resting HR
+    assert "opacity: s.opacity ?? 1}" in charts                                      # a faint line
+    assert fit.count('class="chart xs h-[90px]"') == 1                               # narrow: more of them on screen
+    assert fit.count("positive: true") == 3 and "min: spec.positive ? Math.max(0, min) : min" in charts   # HRV can't be < 0
+    assert "yMax: 100" in fit and "Math.min(spec.yMax, max)" in charts             # a score tops out at 100
+
+
+def test_hours_and_tss_are_weekly():
+    """2026-12-01: All data's hours on the bike and TSS are a week's totals (Monday to Sunday) as lines, a point
+    mid-week; the week under way is a dashed last step with its total so far in the tooltip, headed by the week."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    charts = (JS / "charts.js").read_text(encoding="utf-8")
+    assert "weekly(s) {" in fit and "const w = this.weekly(s)" in fit and "(new Date(t).getDay() + 6) % 7" in fit
+    assert 'this.weekLine(w, w.hours, css("--s1")' in fit and 'this.weekLine(w, w.tss, css("--s4")' in fit
+    assert "open && i >= last - 1 ? v : null" in fit and "so far (${w.n[i]} of 7 days)" in fit
+    assert "s.hours || []" not in fit and "s.tss || []" not in fit                  # no daily bars left
+    assert "spec.tipHead ? spec.tipHead(xx)" in charts
+
+
+def test_the_load_line_is_drawn_over_fatigue():
+    """2026-12-01: the load chart draws fatigue (ATL) first, so the load (CTL) line is in front; its tooltip still
+    lists load first (tipReverse)."""
+    fit = (JS / "pages" / "fitness.js").read_text(encoding="utf-8")
+    assert fit.index('name: "Fatigue (ATL)"},') < fit.index('name: "Load (CTL)"},')
+    assert fit.index('name: "Fatigue, planned"') < fit.index('name: "Load, planned"')
+    assert "select: this.pmcSel, tipReverse: true," in fit

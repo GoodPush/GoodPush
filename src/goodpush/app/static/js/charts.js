@@ -102,10 +102,12 @@ export class SelectionPanel {
     TimeWindow.of(this.group).zoomTo([r[0] - pad, r[1] + pad]);
   }
 
-  clear() {
-    this.sel.range = null;
-    (selectGroups[this.group] || []).forEach((h) => h.show(null));
-    this.sel.onChange(null);
+  clear() { this.select(null); }
+
+  select(range) {               // select a stretch from code (a band clicked), as a drag would
+    this.sel.range = range;
+    (selectGroups[this.group] || []).forEach((h) => h.show(range));
+    this.sel.onChange(range);
   }
 }
 // EChart.draw(id, spec): spec {x:[...], xType:"date"|"num"|"log", series:[{y, kind:"line"|"bar"|"dots"|"band", y2 (band
@@ -114,7 +116,7 @@ export class SelectionPanel {
 // optional: group (charts sharing zoom, crosshair and selection), scrollbar, view [a, b] (the window it opens on),
 // yExtra [arrays on x] (also set the y axis, not drawn), xAxis false (no x labels: for charts stacked above one that
 // has them), xDomain [a, b] (the full x range, when it isn't just the data's), vline / hline, shade, bands, planFrom,
-// tipNote(x), tipReverse, onPick(x), onHover(x), onView, select, xStep, xName / yName (axis titles), yDomain [a, b]
+// tipNote(x), tipReverse, onPick(x, away) (away(v): pixels from the click to the value v), onHover(x), onView, select, xStep, xName / yName (axis titles), yDomain [a, b]
 // (a fixed y range, e.g. the same as xDomain for a predicted-vs-observed chart), tick (one tick step on both axes),
 // label (what the chart shows, in a sentence: its text alternative for screen readers). A dots series may set shape
 // ("circle" | "diamond" | "triangle" | "rect"), so its kind isn't told by colour alone.
@@ -304,11 +306,12 @@ export class EChart {
   pairs(X, y) { return X.map((x, i) => [x, y?.[i] ?? null]); }
 
   // {min, max} of the y axis when a series has range: false (ECharts can't leave one out): from the other series
-  // and yExtra in the x window shown, padded and rounded out to whole ticks as drawChart did; {} = ECharts' own
+  // and yExtra in the x window shown, padded and rounded out to whole ticks as drawChart did; {} = ECharts' own.
+  // spec.positive (a quantity that can't be below 0, e.g. HRV): worked out here too, never below 0
   yRange(view) {
     const spec = this.spec;
     if (spec.yDomain) return {min: spec.yDomain[0], max: spec.yDomain[1]};
-    if (!spec.series.some((s) => s.range === false)) return {};
+    if (!spec.positive && !spec.series.some((s) => s.range === false)) return {};
     const seen = (x) => !view || (x != null && x >= view[0] && x <= view[1]);
     const ys = [];
     for (const s of spec.series) {
@@ -323,8 +326,9 @@ export class EChart {
     const pad = (y1 - y0) * 0.06 || 1;
     if (!(spec.zero && y0 === 0)) y0 -= pad;
     y1 += pad;
-    const t = niceTicks(y0, y1, 5), step = t.length > 1 ? t[1] - t[0] : 1;
-    return {min: Math.floor(y0 / step) * step, max: Math.ceil(y1 / step) * step};   // whole ticks at both ends
+    const t = niceTicks(y0, y1, 5), step = t.length > 1 ? t[1] - t[0] : 1, min = Math.floor(y0 / step) * step;
+    const max = Math.ceil(y1 / step) * step;                                       // whole ticks at both ends;
+    return {min: spec.positive ? Math.max(0, min) : min, max: spec.yMax != null ? Math.min(spec.yMax, max) : max};   // yMax: a scale's top (a score of 100)
   }
 
   // one spec series as ECharts series: line (area, dash, markers, connect), bar, dots (hollow, alpha, lo / hi bars),
@@ -360,7 +364,7 @@ export class EChart {
       return out;
     }
     return [{type: "line", data: this.pairs(X, s.y), connectNulls: !!s.connect, showSymbol: !!s.markers, symbolSize: 5,
-      itemStyle: {color: col}, lineStyle: {color: col, width: s.width || 2, type: s.dash ? [5, 4] : "solid"},
+      itemStyle: {color: col}, lineStyle: {color: col, width: s.width || 2, type: s.dash ? [5, 4] : "solid", opacity: s.opacity ?? 1},
       ...(s.area ? {areaStyle: {color: col, opacity: 0.14}} : {})}];
   }
 
@@ -402,14 +406,14 @@ export class EChart {
   }
 
   // the tooltip: the date (or x), then each named series at that x (planFrom: after the last day of data the planned
-  // series show as plain "X" - before it they're left out), then tipNote(x)
+  // series show as plain "X" - before it they're left out), then tipNote(x). tipHead(x): a heading of its own (a week)
   tip(params) {
     const spec = this.spec, at = params?.[0]?.axisValue;
     const base = spec.series.find((q) => q.kind !== "band") || spec.series[0], BX = this.xs(base);
     const i = at == null ? -1 : this.nearest(BX, at);
     if (i < 0) return "";
     const xx = BX[i];
-    const head = spec.xType === "date" ? niceDate(spec.x[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"}) : (spec.xLabel ? spec.xLabel(xx) : xx);
+    const head = spec.tipHead ? spec.tipHead(xx) : spec.xType === "date" ? niceDate(spec.x[i], {weekday: "short", day: "numeric", month: "short", year: "numeric"}) : (spec.xLabel ? spec.xLabel(xx) : xx);
     const ahead = spec.planFrom != null && xx > spec.planFrom;
     const shown = spec.series.filter((q) => q.name && q.kind !== "band" && (!q.planned || ahead));
     const lines = (spec.tipReverse ? shown.reverse() : shown).map((q) => {
@@ -448,9 +452,19 @@ export class EChart {
   }
 
   showAt(x) {
-    if (x == null) { this.chart.dispatchAction({type: "hideTip"}); return; }
-    this.chart.dispatchAction({type: "showTip", x: this.chart.convertToPixel({xAxisIndex: 0}, x), y: this.chart.getHeight() / 2});
+    const px = x == null ? null : this.chart.convertToPixel({xAxisIndex: 0}, x), py = this.chart.getHeight() / 2;
+    if (px == null || !this.seen(px, py)) { this.chart.dispatchAction({type: "hideTip"}); return; }
+    this.chart.dispatchAction({type: "showTip", x: px, y: py});
   }
+
+  // the chart's point (px, py) is on screen and not under something else (the sticky load chart above the charts
+  // that follow it): ECharts' tooltips sit above everything, so a covered chart's tip would show through
+  seen(px, py) {
+    const r = this.box.getBoundingClientRect();
+    return this.box.contains(document.elementFromPoint(r.left + px, r.top + py));
+  }
+
+  static hideTips() { Object.values(EChart.live).forEach((c) => c.chart.dispatchAction({type: "hideTip"})); }
 
   // a plain wheel scrolls the page: ECharts' inside zoom takes every wheel over the plot (also with zoomOnMouseWheel
   // "ctrl"), so it never sees one without Ctrl (pinch) or Shift
@@ -510,9 +524,10 @@ export class EChart {
   click(e) {                     // a click (not a drag) in the plot: onPick(x), unless it becomes a double-click
     if (!this.spec.onPick || this.downX == null || Math.abs(e.offsetX - this.downX) > 4) return;
     if (!this.chart.containPixel({gridIndex: 0}, [e.offsetX, e.offsetY])) return;
-    const x = this.chart.convertFromPixel({xAxisIndex: 0}, e.offsetX);
+    const x = this.chart.convertFromPixel({xAxisIndex: 0}, e.offsetX), py = e.offsetY;
+    const away = (v) => Math.abs(this.chart.convertToPixel({yAxisIndex: 0}, v) - py);   // px from the click to a value
     clearTimeout(this.pickT);
-    this.pickT = setTimeout(() => this.spec.onPick(x), EChart.PICK_MS);
+    this.pickT = setTimeout(() => this.spec.onPick(x, away), EChart.PICK_MS);
   }
 }
 let rsT;
@@ -521,6 +536,8 @@ export const tail = (arr, n) => (arr || []).slice(Math.max(0, (arr || []).length
 // capture: ECharts' inside zoom stops the moves of every drag over a chart (also one it doesn't pan)
 window.addEventListener("pointermove", (ev) => EChart.selFollow(ev), true);
 window.addEventListener("pointerup", () => EChart.selDrop(), true);
+// scrolling moves charts away from the pointer (or under the sticky load chart): their tips go until it moves again
+window.addEventListener("scroll", () => EChart.hideTips(), {passive: true});
 
 window.addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(() => {
   EChart.resizeAll();

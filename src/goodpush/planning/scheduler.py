@@ -540,8 +540,8 @@ class Scheduler:
         return float(min(self.week_hours(row), self.ramp.week_steady(d)))
 
     def hours_cap(self, row, d: pd.Timestamp) -> float:
-        """The week's hours within the volume ramp (VolumeRamp: +GROWTH a loading week on what you rode). A push
-        week too (2026-11-18: safe increases first): its overload is the load target, not hours past the ramp."""
+        """The week's hours within the volume ramp (VolumeRamp: +GROWTH a loading week on what you rode), the
+        block's last loading week too (2026-11-18: safe increases first)."""
         if not self.ramp:
             return self.week_hours(row)
         return min(self.week_hours(row), self.ramp.week_cap(d))

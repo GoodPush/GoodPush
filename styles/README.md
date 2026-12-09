@@ -57,7 +57,6 @@ and check every page in light and dark at laptop and phone widths.
   | Toast | `toast` holding an `alert` | `Toast` in `api.js` |
   | Dialogs | `modal` + `modal-box` (`modal-open` on a `<div>`; Ask's `<dialog class="modal">`) | `MODAL`, `MODAL_BOX`, `MODAL_X` in `controls.js` |
   | Fields | `input`, `select`, `textarea`, `checkbox checkbox-xs checkbox-primary`, `range range-xs` | every field |
-  | Menu | `menu`, the picked item `menu-active` | the menu by the pointer (`dips.js`) |
   | Tables | `table` | every table (its look set by element: `table` is a Tailwind utility too) |
   | Top bar | `navbar`, its right end `navbar-end` | `index.html` (its layout in utilities) |
   | Page tabs | the app's pills on a laptop; `max-md:dock` on a phone (the bottom bar), labels `dock-label` | `#tabs` in `index.html`, `.on` from `main.js` |

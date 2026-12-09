@@ -18,7 +18,8 @@ import {router} from "../main.js";
 
 const KINDS = ["base", "build", "specialty", "maintenance", "recovery"];
 const PHASE_COLOR = {base: "--s3", build: "--s4", specialty: "--s2", maintenance: "--muted", recovery: "--s1"};
-const NEW_WEEKS = {base: 6, build: 6, specialty: 4, maintenance: 4, recovery: 1};
+// a dropped phase's weeks: Base and Build one block of their cadence (PHASE_TYPES: 3 loading weeks + 1 recovery)
+const NEW_WEEKS = {base: 4, build: 4, specialty: 4, maintenance: 4, recovery: 1};
 const BAND_Y = 4, BAND_H = 17;
 const SEASON_HELP = "Your season: blocks back to back\n" +
   "• Drag a block in from the chips; double-click one to add it at the end\n" +

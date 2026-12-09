@@ -1,6 +1,7 @@
 """goodpush backup / restore: a whole athlete to another computer that never meets this one (backup.py)."""
 import json
 import os
+import re
 import socket
 import zipfile
 from pathlib import Path
@@ -197,5 +198,6 @@ def test_the_settings_page_has_the_backup_section():
     js = (Path(__file__).parents[1] / "src/goodpush/app/static/js/pages/settings.js").read_text(encoding="utf-8")
     assert 'LOCAL ? this.section("backup"' in js                            # on the computer running the app only
     for act in ('action: "athlete_backup"', 'action: "athlete_restore"', '$("#bkgo")?.addEventListener',
-                '$("#rsgo")?.addEventListener', 'if (d.id === "set-backup") return;'):
+                '$("#rsgo")?.addEventListener'):
         assert act in js, act
+    assert re.search(r'if \(d\.id === "set-backup"( \|\| [^)]*)?\) return;', js)   # nothing to save: no "unsaved" mark

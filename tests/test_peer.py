@@ -367,7 +367,7 @@ def test_the_app_listens_only_while_needed(tmp_path):
         hub.server.stop()
 
 
-def test_syncs_when_you_say_after_a_ride_and_every_few_hours(tmp_path, monkeypatch):
+def test_syncs_only_when_you_press_sync(tmp_path, monkeypatch):
     from goodpush.app.server import Data, PeerHub
     from goodpush.config import init_project
     hub = PeerHub(Data(init_project(tmp_path / "mac")), QuietJobs(), 0, tmp_path / "s_mac")
@@ -376,26 +376,12 @@ def test_syncs_when_you_say_after_a_ride_and_every_few_hours(tmp_path, monkeypat
     hub.peers().add("pc", kind="app", address="10.0.0.2:8865", fingerprint="ab", token="t")
     monkeypatch.setattr(PeerHub, "reachable", staticmethod(lambda address: True))
     started = hub.jobs.started
-    assert hub.every_hours() == 2.0
-    hub.auto()
-    assert started == []                                             # not due yet
-    hub.after_ride()
-    hub.auto()
-    assert started == ["Syncing with pc"]
-    hub.last_auto -= 2 * 3600
-    hub.auto()
-    assert len(started) == 2
-    hub.set_every(0)                                                 # only when you press Sync
-    hub.last_auto -= 100 * 3600
-    hub.auto()
-    assert len(started) == 2 and hub.status()["every_hours"] == 0
-    hub.after_ride()                                                 # ... and after a ride
-    hub.auto()
-    assert len(started) == 3
-    hub.sync_all_job()
-    assert started[-1] == "Syncing"
-    with pytest.raises(ValueError):
-        hub.set_every(-1)
+    for _ in range(3):                                               # the app's minute loop: never a sync
+        hub.listen_if_needed()
+    hub.updated(False, "pc", lambda *a: None)                        # nothing new from Garmin: nothing sent
+    assert started == [] and not hasattr(hub, "auto") and "every_hours" not in hub.status()
+    hub.sync_all_job()                                               # you press Sync
+    assert started == ["Syncing"]
 
 
 def test_renaming_a_computer_only_changes_what_you_see(tmp_path, monkeypatch):
@@ -419,6 +405,24 @@ def test_renaming_a_computer_only_changes_what_you_see(tmp_path, monkeypatch):
     assert hub.peers().get("DESKTOP-X1")["token"] == "t"                          # still the same pairing
     hub.rename("Rider-MBP", "")                                                   # its own name again
     assert hub.status()["devices"][0]["label"] == "Rider-MBP"
+
+
+def test_changing_a_computers_address_keeps_the_pairing_and_its_port(tmp_path):
+    from goodpush.app.server import Data, PeerHub
+    from goodpush.config import init_project
+    hub = PeerHub(Data(init_project(tmp_path / "pc")), QuietJobs(), 0, tmp_path / "s_pc")
+    hub.peers().add("Rider-MBP", kind="app", address="10.0.0.5:8865", fingerprint="ab", token="t")
+    assert hub.set_address("Rider-MBP", " 10.0.0.9 ") == "10.0.0.9:8865"            # no port typed: kept
+    assert hub.set_address("Rider-MBP", "rider-mbp.local:9000") == "rider-mbp.local:9000"
+    p = hub.peers().get("Rider-MBP")
+    assert p["address"] == "rider-mbp.local:9000" and p["token"] == "t" and p["fingerprint"] == "ab"
+    with pytest.raises(ValueError):
+        hub.set_address("Rider-MBP", "  ")
+    with pytest.raises(KeyError):
+        hub.set_address("nobody", "10.0.0.1")
+    hub.peers().add("box", host="me@box", folder="/x")
+    with pytest.raises(ValueError):
+        hub.set_address("box", "10.0.0.1")
 
 
 def test_send_and_get_move_files_one_way_and_keep_the_rest_for_later(tmp_path):
@@ -459,7 +463,7 @@ def test_paired_both_ways_and_home_passes_on_what_it_gets(tmp_path):
         assert back["address"] == f"127.0.0.1:{hub_mac.server.port}" and back["kind"] == "app"
         assert [(c["name"], c["can_start"], c["lets_in"]) for c in hub_pc.status()["computers"]] == [("dl-mac", True, True)]
         put(pc.root, "data/raw/garmin/day.json", "sleep", 1_000)            # Garmin, downloaded at home
-        hub_pc.updated(True, lambda *a: None)                                # ... passed on
+        hub_pc.updated(True, "dl-mac", lambda *a: None)                      # ... sent to the one that asked
         assert (mac.root / "data/raw/garmin/day.json").read_text() == "sleep"
         put(mac.root, "data/raw/goodpush/ride.fit", "ride", 2_000)           # a ride on the laptop, sent home
         hub_mac.sync(name, lambda *a: None, "send")

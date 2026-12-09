@@ -158,29 +158,35 @@ def build_results(proj, r: dict) -> dict:
                       "table": drv["table"].round(3).to_dict("records") if len(drv["table"]) else [],
                       "model": {k: (v.round(4).to_dict() if isinstance(v, pd.Series) else v)
                                 for k, v in drv["model"].items()}}
-    gain = proj.cfg["analysis"].get("progress_min_gain", 0.04)
-    from ..models.dips import BreakLabels
-    found = I.find_periods(W, min_gain=gain).assign(yours=False)   # beside the gains you marked on the load chart
-    P = I.describe_periods(pd.concat([found, I.marked_periods(W, BreakLabels(proj.processed).periods("gain"))])
-                           .sort_values("start").reset_index(drop=True), W)
-    N = I.describe_periods(I.find_periods(W, min_gain=gain, direction=-1), W)
-    wkflags, eps = I.overreach_episodes(daily, W)
     br = I.breaks(W)
     perf = I.banister_performance(acts, daily)
     ban = Banister.fit(daily["tss"], perf)
-    res["progress_periods"] = _records(P)
-    res["decline_periods"] = _records(N)
-    res["episodes"] = _records(eps)
+    if daily["ctl"].notna().sum() >= 3:                 # climbs, plateaus, falls of CTL and what each climb brought
+        from ..models.climb_review import ClimbReview
+        from ..models.load_trend import LoadTrend
+        trend = LoadTrend(daily["ctl"])
+        sp = proj.processed / "physio_states.parquet"
+        states = pd.read_parquet(sp) if sp.exists() else None
+        review = ClimbReview(trend, daily, acts[acts["sport"].eq("ride")], states)
+        ramps = trend.ramps()[["start", "per_week", "steep_4w"]]
+        res["load_stretches"] = _records(trend.stretches().merge(ramps, on="start", how="left"))
+        res["climb_review"] = {"climbs": _records(review.table()), "tests": _records(review.tests()),
+                               "findings": review.findings()}
+        from ..models.dips import KnownFacts, TrainingBreaks          # breaks: known facts, else the evidence
+        from ..models.fall_review import FallReview
+        from ..models.illness import find_notes
+        breaks = TrainingBreaks(daily, find_notes(acts), list(proj.cfg.get("events") or []),
+                                KnownFacts.of(proj.root, proj.processed)).analyze()
+        falls = FallReview(review, breaks)
+        res["fall_review"] = {"falls": _records(falls.table()), "tests": _records(falls.tests()),
+                              "findings": falls.findings()}
+        from ..models.plateau_review import PlateauReview
+        holds = PlateauReview(review, falls)
+        res["plateau_review"] = {"holds": _records(holds.table()), "findings": holds.findings()}
     res["breaks"] = _records(br)
     from ..models import illness as IL
-    ill = IL.illness_analysis(acts, daily, N, proj.cfg.get("events"))
+    ill = IL.illness_analysis(acts, daily, proj.cfg.get("events"))
     ep_ill = ill["episodes"]
-    if len(eps) and len(ep_ill):
-        on = pd.to_datetime(ep_ill["onset"])
-        eps["illness_after"] = [", ".join(str(o.date()) for o in on
-                                          if pd.Timestamp(s) <= o <= pd.Timestamp(e) + pd.Timedelta(weeks=3))
-                                for s, e in zip(eps["start"], eps["end"])]
-        res["episodes"] = _records(eps)
     prof = ill["profile"]
     res["illness"] = {
         "notes_found": int(len(ill["notes"])),
@@ -189,11 +195,9 @@ def build_results(proj, r: dict) -> dict:
         "profile": _records(prof.reset_index()) if len(prof) else [],
         "pre_signals": _records(ill["pre_signals"]),
         "warning": ill["warning"],
-        "declines": _records(ill["declines"]),
     }
     from ..models.buildup import GROUPS, buildup_analysis
-    conf = ep_ill[~ep_ill["severity"].str.startswith("unconfirmed")] if len(ep_ill) else ep_ill
-    bu = buildup_analysis(W, P, conf["onset"] if len(conf) else [])
+    bu = buildup_analysis(W)
     # sessions per week by coarse group, in 4-week blocks, for the dashboard
     blocks = W.resample("4W-MON", label="left", closed="left").sum(numeric_only=True)
     nweeks = W["hours"].resample("4W-MON", label="left", closed="left").size().replace(0, 1)
@@ -202,11 +206,6 @@ def build_results(proj, r: dict) -> dict:
         "peak_week": bu["peak_week"].date().isoformat() if bu["peak_week"] is not None else None,
         "peak_value": _f(bu["peak_value"], 0),
         "peak_blocks": _records(bu["peak_blocks"]),
-        "builds": _records(bu["builds"]),
-        "ramp_table": _records(bu["ramp"]["table"]),
-        "ramp_runs": _records(bu["ramp"]["runs"]),
-        "illness_base_rate": bu["ramp"]["illness_base_rate"],
-        "illness_episodes": bu["ramp"]["illness_episodes"],
         "type_drivers": _records(bu["type_drivers"]),
         "sessions_by_group": {"block": [d.date().isoformat() for d in blocks.index],
                               **{g: [round(float(x), 2) for x in v] for g, v in grp.items()}},
@@ -220,7 +219,7 @@ def build_results(proj, r: dict) -> dict:
                        "coverage": (info.get("wellness_inventory") or {}).get("coverage", {})}
     res["banister"] = {k: (_f(v, 3) if isinstance(v, (float, np.floating)) else v)
                        for k, v in ban.items() if k != "fitted"}
-    r.update(buildup=bu, illness=ill, recovery=rec, drivers=drv, periods=P, declines=N, episodes=eps, week_flags=wkflags,
+    r.update(buildup=bu, illness=ill, recovery=rec, drivers=drv,
              banister=ban, banister_perf=perf)
     res["notes"] = data_quality_notes(res, acts, daily)
     return res

@@ -146,9 +146,8 @@ def test_end_to_end(tmp_path: Path):
     proj = load_project(tmp_path)
     ingest(proj, workers=1, progress=lambda *a: None)
     from goodpush.models import markers
-    from goodpush.models.dips import BreakLabels
-    BreakLabels(proj.processed).set_period("2024-02-07", "2024-04-01", "gain")     # marked on the load chart
-    BreakLabels(proj.processed).set_period("2024-05-01", "2024-05-06", "illness")
+    (proj.processed / "dip_labels.json").write_text(               # an old labels file: nothing reads it
+        '{"periods": {"2024-02-07/2024-04-01": "gain", "2024-05-01/2024-05-06": "illness"}}', encoding="utf-8")
     said = []
     r = run_analysis(proj, progress=said.append)
     from goodpush.models.physio import PhysioRun
@@ -157,9 +156,14 @@ def test_end_to_end(tmp_path: Path):
     assert (proj.reports / "dashboard.html").exists()
     assert 200 < res["power"]["ftp_now"] < 300
     assert res["load"]["ctl_peak"] > 20
-    mine = [p for p in res["progress_periods"] if p["yours"]]
-    assert [str(p["start"])[:10] for p in mine] == ["2024-02-05"] and mine[0]["what_was_different"]   # its weeks
-    assert "2024-05-01" in [e["onset"] for e in markers.learn(proj, progress=lambda *a: None)["illness"]["episode_list"]]
+    assert "progress_periods" not in res and "decline_periods" not in res and "builds" not in res["buildup"]   # retired (2026-12-01)
+    assert "load_stretches" in res and "climb_review" in res and "episodes" not in res
+    dash = (proj.reports / "dashboard.html").read_text(encoding="utf-8")
+    assert "Climbs, holds and falls of your load" in dash and "Overload blocks" not in dash   # the ACWR blocks retired
+    (proj.processed / "overreaching_markers.json").write_text("{}", encoding="utf-8")       # an old one: removed
+    learned = markers.learn(proj, progress=lambda *a: None)
+    assert "2024-05-01" not in [e["onset"] for e in learned["illness"]["episode_list"]]   # marked periods teach nothing
+    assert set(learned) == {"illness", "dips"} and not (proj.processed / "overreaching_markers.json").exists()
     # second run uses the cache
     out = ingest(proj, workers=1, progress=lambda *a: None)
     assert len(out) == len(rows)
@@ -713,27 +717,19 @@ def test_marker_levels_one_watch_two_warning_general_rule_warns():
     assert M.status(d, general)["level"] == "warning"                       # the general rule alone
 
 
-def test_marked_illness_absorbs_note_episodes_and_close_overreaching_is_one():
-    from goodpush.models.markers import Episodes
-    ep = pd.DataFrame({"onset": pd.to_datetime(["2024-04-25", "2024-05-03", "2024-08-01"]).date,
-                       "noticed": pd.to_datetime(["2024-04-24", "2024-05-02", "2024-08-01"]).date,
-                       "severity": ["unconfirmed (no gap)", "severe", "moderate"], "days_off": [3, 4, 5]})
-    told = [{"label": "illness", "start": "2024-05-01", "end": "2024-05-06", "days": 6},
-            {"label": "travel", "start": "2024-06-01", "end": "2024-06-10", "days": 10}]
-    ill = Episodes.illness(ep, told).sort_values("noticed").reset_index(drop=True)
-    assert len(ill) == 2                                                    # two note episodes + the period = one
-    assert str(ill["noticed"][0]) == "2024-04-24" and str(ill["onset"][0]) == "2024-04-25"
-    assert ill["severity"][0] == "severe" and ill["days_off"][0] == 6
-    assert str(ill["noticed"][1]) == "2024-08-01"                            # far away: on its own
-    assert len(Episodes.illness(ep, [])) == 3
-    alone = Episodes.illness(pd.DataFrame(), told[:1])
-    assert len(alone) == 1 and str(alone["noticed"][0]) == "2024-05-01" and alone["severity"][0] == "moderate"
-    over = Episodes.overreaching([{"label": "overreaching", "start": "2024-03-16", "end": "2024-03-25"},
-                                  {"label": "overreaching", "start": "2024-03-01", "end": "2024-03-08"},
-                                  {"label": "overreaching", "start": "2024-06-01", "end": "2024-06-07"},
-                                  {"label": "illness", "start": "2024-03-05", "end": "2024-03-07"}])
-    assert [str(x) for x in over["noticed"]] == ["2024-03-01", "2024-06-01"]   # 15 days apart: one, from the first
-    assert list(over["days_off"]) == [25, 7] and len(Episodes.overreaching([])) == 0
+def test_markers_learn_from_illnesses_not_labels(tmp_path: Path):
+    """the markers' sources are ride notes, events and sick days (2026-12-01): an old labels file changes nothing,
+    so it neither teaches them nor sets off a new learning."""
+    from types import SimpleNamespace
+    from goodpush.models import markers
+    proj = SimpleNamespace(processed=tmp_path, cfg={"events": [{"date": "2025-01-05", "type": "illness", "note": "flu"}]})
+    acts = pd.DataFrame({"date": pd.to_datetime(["2026-01-02"]), "name": ["easy, still a bit sick"],
+                         "description": [""], "private_note": [""], "type": ["Ride"]})
+    fp = markers.sources(proj, acts)
+    (tmp_path / "dip_labels.json").write_text('{"2026-02-01": "illness", "periods": {"2026-03-01/2026-03-10": '
+                                              '"overreaching"}}', encoding="utf-8")
+    assert markers.sources(proj, acts) == fp
+    assert not hasattr(markers, "Episodes") and not hasattr(markers, "OVERREACH_FAMILIES")
 
 
 def breaks_daily(seed: int = 5, wellness: bool = True) -> pd.DataFrame:
@@ -784,54 +780,21 @@ def test_training_breaks_found_as_before():
     assert run == [(days[70], days[81])]
 
 
-def test_training_breaks_causes_and_labels(tmp_path: Path):
+def test_training_breaks_causes():
     """the automatic causes (2026-11-11): travel, illness, overreaching only with a body sign, "unclear" without body
-    readings (not "life - no stress signs"), "life" when the readings say nothing; your label wins."""
-    from goodpush.models.dips import BreakLabels, TrainingBreaks
+    readings (not "life - no stress signs"), "life" when the readings say nothing. No labels (2026-12-01)."""
+    from goodpush.models.dips import TrainingBreaks
     d = breaks_daily()
     res = TrainingBreaks(d).analyze()
     by = {str(r["start"])[:7]: r for r in res.to_dict("records")}
-    assert by["2024-05"]["auto_cause"] == "travel" and by["2024-09"]["auto_cause"] == "illness"
-    assert by["2024-03"]["auto_cause"] == "overreaching"
-    assert by["2023-06"]["auto_cause"] == "unclear" and by["2023-06"]["confidence"] == "low"
+    assert by["2024-05"]["cause"] == "travel" and by["2024-09"]["cause"] == "illness"
+    assert by["2024-03"]["cause"] == "overreaching"
+    assert by["2023-06"]["cause"] == "unclear" and by["2023-06"]["confidence"] == "low"
     assert by["2023-06"]["reasons"] == ["no sleep / HRV / resting-HR data around this break"]
-    assert by["2023-10"]["auto_cause"] == "life"
+    assert by["2023-10"]["cause"] == "life"
     per, prof = TrainingBreaks.around(d, res)
     assert len(per) == len(res) and len(prof["offset"]) == 57 and {"travel", "illness"} <= set(prof["causes"])
-    labels = BreakLabels(tmp_path)
-    labels.set(str(by["2024-05"]["start"]), "life")
-    r2 = TrainingBreaks(d, labels=labels.load()).analyze().set_index("start").loc[by["2024-05"]["start"]]
-    assert r2["cause"] == "life" and r2["auto_cause"] == "travel"
-    labels.set(str(by["2024-05"]["start"]), "")
-    assert labels.load() == {}
-    with pytest.raises(ValueError):
-        labels.set("2024-05-01", "bored")
-
-
-def test_periods_you_mark_on_the_load_chart(tmp_path: Path):
-    """a period you mark (Fitness > Mark periods): kept beside a break label on the same day, its edges moved and its
-    cause changed via `was`, removed; a gain period described on its weeks like the found ones."""
-    from goodpush.models import insights as I
-    from goodpush.models.dips import BreakLabels, TrainingBreaks
-    lab = BreakLabels(tmp_path)
-    lab.set("2024-05-06", "travel")
-    lab.set_period("2024-05-12", "2024-05-06", "illness")                    # dragged right to left
-    assert lab.periods() == [{"start": "2024-05-06", "end": "2024-05-12", "cause": "illness"}]
-    assert lab.load()["2024-05-06"] == "travel"                                # the break's own label stays
-    lab.set_period("2024-05-04", "2024-05-14", "overreaching", was=("2024-05-06", "2024-05-12"))
-    lab.set_period("2024-01-01", "2024-03-10", "gain")
-    assert [(p["start"], p["cause"]) for p in lab.periods()] == [("2024-01-01", "gain"), ("2024-05-04", "overreaching")]
-    assert lab.periods("gain")[0]["end"] == "2024-03-10"
-    lab.set_period("2024-05-04", "2024-05-14", "", was=("2024-05-04", "2024-05-14"))
-    assert [p["cause"] for p in lab.periods()] == ["gain"]
-    with pytest.raises(ValueError):
-        lab.set_period("2024-05-01", "2024-05-03", "bored")
-    d = breaks_daily()
-    assert len(TrainingBreaks(d, labels=lab.load()).analyze())                 # the periods list is no break label
-    W = pd.DataFrame({"perf": np.linspace(200, 240, 20)}, index=pd.date_range("2024-01-01", periods=20, freq="7D"))
-    m = I.marked_periods(W, lab.periods("gain"))
-    assert (m["start"].iloc[0], m["end"].iloc[0]) == (pd.Timestamp("2024-01-01"), pd.Timestamp("2024-03-04"))
-    assert m["yours"].iloc[0] and m["weeks"].iloc[0] == 9 and 5 < m["change_pct"].iloc[0] < 10
+    assert not {"label", "auto_cause"} & set(res.columns)
 
 
 def test_overreaching_needs_a_body_sign():
@@ -841,7 +804,7 @@ def test_overreaching_needs_a_body_sign():
     d = breaks_daily()
     d.loc["2024-02-20":"2024-03-03", "hrv"] += 6           # the same block, the body fine
     r = TrainingBreaks(d).analyze().set_index("start").loc[pd.Timestamp("2024-03-04").date()]
-    assert r["auto_cause"] != "overreaching" and r["evidence"]["pre_tsb_min"] < -25
+    assert r["cause"] != "overreaching" and r["evidence"]["pre_tsb_min"] < -25
     assert not any("beyond what the load explains" in x for x in r["reasons"])
 
 
@@ -860,7 +823,7 @@ def test_load_cutoffs_follow_your_own_history():
 
 def test_known_facts_come_before_any_guess(tmp_path: Path):
     """what the app knows decides a break's cause directly, confidence high (2026-11-11): a day marked sick, days away
-    (travel when sleep / steps show it, else life), a planned recovery phase ("planned"); your label still wins."""
+    (travel when sleep / steps show it, else life), a planned recovery phase ("planned")."""
     import json
     from goodpush.models.dips import CAUSES, KnownFacts, TrainingBreaks
     from goodpush.planning.season import Phase, Season
@@ -872,13 +835,11 @@ def test_known_facts_come_before_any_guess(tmp_path: Path):
     Season([Phase("recovery", "2024-03-04", 2)]).save(tmp_path)
     known = KnownFacts.of(tmp_path, tmp_path)
     by = {str(r["start"])[:7]: r for r in TrainingBreaks(d, known=known).analyze().to_dict("records")}
-    assert (by["2023-10"]["auto_cause"], by["2023-10"]["confidence"], by["2023-10"]["reasons"]) == ("illness", "high", ["you marked yourself sick"])
-    assert by["2024-05"]["auto_cause"] == "travel" and by["2024-05"]["reasons"][0] == "days away: family visit"
-    assert (by["2023-06"]["auto_cause"], by["2023-06"]["reasons"]) == ("life", ["days away"])   # no travel signs
-    assert (by["2024-03"]["auto_cause"], by["2024-03"]["reasons"]) == ("planned", ["a planned recovery phase"])
-    assert by["2024-09"]["auto_cause"] == "illness" and "planned" in CAUSES        # untouched: the evidence's guess
-    labelled = TrainingBreaks(d, labels={str(by["2024-03"]["start"]): "overreaching"}, known=known).analyze()
-    assert labelled.set_index("start").loc[by["2024-03"]["start"], "cause"] == "overreaching"
+    assert (by["2023-10"]["cause"], by["2023-10"]["confidence"], by["2023-10"]["reasons"]) == ("illness", "high", ["you marked yourself sick"])
+    assert by["2024-05"]["cause"] == "travel" and by["2024-05"]["reasons"][0] == "days away: family visit"
+    assert (by["2023-06"]["cause"], by["2023-06"]["reasons"]) == ("life", ["days away"])   # no travel signs
+    assert (by["2024-03"]["cause"], by["2024-03"]["reasons"]) == ("planned", ["a planned recovery phase"])
+    assert by["2024-09"]["cause"] == "illness" and "planned" in CAUSES        # untouched: the evidence's guess
     assert KnownFacts.of(tmp_path / "nowhere", tmp_path / "nowhere").cause(pd.Timestamp("2024-03-04"), pd.Timestamp("2024-03-12"),
                                                                            {"bedtime_shift_nights": 0, "steps_high_days": 0}) is None
 
@@ -1639,35 +1600,30 @@ def test_app_offers_a_new_rider_the_general_block(tmp_path: Path, monkeypatch):
         srv.shutdown()
 
 
-def test_app_marks_a_period(tmp_path: Path, monkeypatch):
-    """Fitness > Mark periods: the action stores the period (moved via `was`) and /api/dips lists it; nothing is
-    learned until marking ends (periods_done); a found break's own days confirm that break instead of a copy."""
+def test_app_has_no_labelling(tmp_path: Path):
+    """the break labels and marked periods are gone (2026-12-01): /api/dips is the detected breaks as they are, and
+    the labelling actions are unknown."""
     import json
     import threading
+    import urllib.error
     import urllib.request
     from http.server import ThreadingHTTPServer
     from goodpush.app import server
     from goodpush.config import init_project, load_project
     init_project(tmp_path)
     proj = load_project(tmp_path)
-    started = []
-    monkeypatch.setattr(server.Jobs, "start", lambda self, name, fn, *a, **k: started.append(name) or "started")
     (proj.processed / "dips.json").write_text(json.dumps({"dips": [{"start": "2026-09-03", "end": "2026-09-14"}]}))
     srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(proj, "k" * 20, lan=False))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
-    post = lambda body: urllib.request.urlopen(urllib.request.Request(base + "/api/action", json.dumps(body).encode(),  # noqa: E731
-                                                                      {"Content-Type": "application/json", "X-GoodPush": "1"})).read()
     try:
-        post({"action": "label_period", "start": "2026-03-02", "end": "2026-03-08", "value": "travel"})
-        post({"action": "label_period", "start": "2026-03-01", "end": "2026-03-09", "value": "illness", "was": ["2026-03-02", "2026-03-08"]})
-        got = json.loads(urllib.request.urlopen(base + "/api/dips").read())["periods"]
-        assert got == [{"start": "2026-03-01", "end": "2026-03-09", "cause": "illness"}] and not started
-        post({"action": "label_period", "start": "2026-09-03", "end": "2026-09-14", "value": "travel"})   # the found break
-        from goodpush.models.dips import BreakLabels
-        assert BreakLabels(proj.processed).load()["2026-09-03"] == "travel" and len(BreakLabels(proj.processed).periods()) == 1
-        post({"action": "periods_done", "gain": False})
-        assert started == ["Re-learning from your labels"]
+        assert json.loads(urllib.request.urlopen(base + "/api/dips").read()) == {
+            "dips": [{"start": "2026-09-03", "end": "2026-09-14"}]}
+        for action in ("label_dip", "label_period", "periods_done"):
+            req = urllib.request.Request(base + "/api/action", json.dumps({"action": action}).encode(),
+                                         {"Content-Type": "application/json", "X-GoodPush": "1"})
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(req)
     finally:
         srv.shutdown()
 
@@ -1972,11 +1928,34 @@ def test_sick_days_count_as_illnesses(tmp_path: Path):
     assert markers.sources(proj, acts) != fp                                    # a new sick day: learn again
 
 
-def test_insights_send_every_gain():
+def test_insights_without_the_load_trend():
     from goodpush.app.server import _insights
-    res = {"progress_periods": [{"start": f"20{k:02d}-01-01", "end": f"20{k:02d}-03-01", "change_pct": 5.0 + k} for k in range(9)]}
+    res = {"buildup": {"peak_week": "2030-01-01", "peak_value": 300}}
+    out = _insights(res)                                       # results from before the load trend: no bands yet
+    assert out["gains"] == [] and "builds" not in out and out["peak"] == {"week": "2030-01-01", "value": 300}
+    assert out["climbs"] == out["falls"] == out["holds"] == {"findings": [], "table": []}
+
+
+def test_insights_bands_are_the_load_trend_when_the_results_have_it():
+    """climbs green, holds amber, falls red, each labelled with its numbers; the climb review's findings and table."""
+    from goodpush.app.server import _insights
+    res = {
+           "load_stretches": [
+               {"kind": "climb", "start": "2030-01-01T00:00:00", "end": "2030-02-12T00:00:00", "days": 42,
+                "ctl_start": 40.0, "ctl_end": 52.0, "ctl_min": 40.0, "ctl_max": 52.0, "per_week": 2.0, "steep_4w": 2.6},
+               {"kind": "plateau", "start": "2030-02-13", "end": "2030-03-14", "days": 30, "ctl_start": 51.0,
+                "ctl_end": 51.5, "ctl_min": 49.6, "ctl_max": 52.4, "per_week": None, "steep_4w": None},
+               {"kind": "fall", "start": "2030-03-14", "end": "2030-04-01", "days": 18, "ctl_start": 51.5,
+                "ctl_end": 41.2, "ctl_min": 41.2, "ctl_max": 51.5, "per_week": None, "steep_4w": None}],
+           "climb_review": {"findings": ["No clear pattern yet over 1 climbs."],
+                            "climbs": [{"start": "2030-01-01", "end": "2030-02-12", "climb": 12.0, "extra": 1}]}}
     out = _insights(res)
-    assert len(out["gains"]) == 9 and len(out["progress"]) == 6 and set(out["gains"][0]) == {"start", "end", "change_pct"}
+    g = out["gains"]
+    assert [b["color"] for b in g] == ["--good", "--warn", "--bad"] and g[0]["start"] == "2030-01-01"
+    assert g[0]["label"] == "↑ +12 in 42 d (2.0/wk, steepest 4 wk 2.6/wk)"
+    assert g[1]["label"] == "= 50–52 in 30 d" and g[2]["label"] == "↓ 10 (20 %) in 18 d"
+    assert out["climbs"]["findings"] == ["No clear pattern yet over 1 climbs."]
+    assert out["climbs"]["table"][0]["climb"] == 12.0 and "extra" not in out["climbs"]["table"][0]
 
 
 def test_installed_app_finds_its_project_and_runs_itself(tmp_path: Path, monkeypatch):

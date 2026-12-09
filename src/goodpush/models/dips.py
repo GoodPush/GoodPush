@@ -1,9 +1,9 @@
 """Training breaks: find the periods where training (and so CTL) fell away, and say why.
 
-What is known comes first: your own label (the app, data/processed/dip_labels.json) always wins; then what the app
-already knows (KnownFacts): a day you marked yourself sick, days away (the Calendar), a planned recovery phase (the
-season); then an [[events]] entry in goodpush.toml. Only then a guess from the evidence (BreakCause), kept simple
-and honest - there are no labels to score rules against yet:
+What is known comes first: what the app already knows (KnownFacts): a day you marked yourself sick, days away (the
+Calendar), a planned recovery phase (the season); then an [[events]] entry in goodpush.toml. Only then a guess from
+the evidence (BreakCause), kept simple and honest. There are no labels (2026-12-01: the old ones in
+data/processed/dip_labels.json weren't trusted as ground truth; the file is left as it is and nothing reads it):
 - illness:      sick note nearby, or resting HR / HRV / breathing rate went off right as training stopped
 - overreaching: the weeks before were heavy for you (load spike, monotony, deep fatigue or a fast build against your
                 own history) AND the body was already showing it (HRV down or resting HR up beyond what the load
@@ -11,8 +11,9 @@ and honest - there are no labels to score rules against yet:
 - travel:       your sleep moved to a different clock (time-zone change), lots of steps
 - life:         body readings there, nothing stands out (busy, holiday at home, weather, ...)
 - unclear:      no sleep / HRV / resting-HR readings around the break: nothing to judge by
-- planned:      a planned recovery phase; injury only from your label / [[events]]
-Your labels are what the marker learning uses (models/markers.py); automatic causes, planned ones included, never are.
+- planned:      a planned recovery phase; injury only from [[events]]
+The causes feed the fall review (an unplanned fall: illness or overreaching inside) and so the ramp range. The illness
+markers (models/markers.py) never learn from them: they're built from the signals the markers test.
 """
 from __future__ import annotations
 
@@ -25,60 +26,6 @@ import pandas as pd
 CAUSES = ["illness", "overreaching", "travel", "life", "injury", "planned", "unclear"]
 CAUSE_LABEL = {"illness": "Illness", "overreaching": "Overreaching / burnout", "travel": "Travel",
                "life": "Life / holiday", "injury": "Injury", "planned": "Planned recovery", "unclear": "Unclear"}
-
-
-class BreakLabels:
-    """Your own causes for breaks (the app's "What was it?"), by start day, in processed/dip_labels.json; and the
-    periods you marked on the load chart yourself (`periods`: start, end, cause - a cause or a gain), kept beside
-    the detected breaks (until detection learns from them)."""
-    FILE = "dip_labels.json"
-    KINDS = CAUSES + ["gain"]          # what a period you mark can be (gain: a stretch your fitness rose)
-
-    def __init__(self, processed: Path):
-        self.path = Path(processed) / self.FILE
-
-    def load(self) -> dict:
-        try:
-            return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-        except (OSError, ValueError):
-            return {}
-
-    def set(self, start: str, cause: str) -> dict:
-        """label the break starting on `start` ("" = back to the automatic guess)."""
-        if cause and cause not in CAUSES:
-            raise ValueError(f"cause must be one of {CAUSES}")
-        lab = self.load()
-        if cause:
-            lab[str(start)] = cause
-        else:
-            lab.pop(str(start), None)
-        return self.save(lab)
-
-    def save(self, lab: dict) -> dict:
-        self.path.write_text(json.dumps(lab, indent=1), encoding="utf-8")
-        return lab
-
-    def periods(self, kind: str | None = None) -> list[dict]:
-        """the periods you marked, by start ({start, end, cause}); `kind` = only that cause. Stored as
-        {"start/end": cause}: a peer sync merges them one by one."""
-        out = [dict(zip(("start", "end"), k.split("/")), cause=c) for k, c in sorted(self.load().get("periods", {}).items())]
-        return [p for p in out if kind is None or p["cause"] == kind]
-
-    def set_period(self, start: str, end: str, cause: str, was: tuple[str, str] | None = None) -> dict:
-        """mark the days start..end as `cause` ("" = remove the period); `was` = its (start, end) before, when you
-        moved its edges or changed it."""
-        if cause and cause not in self.KINDS:
-            raise ValueError(f"a period is one of {self.KINDS}")
-        start, end = sorted((str(pd.Timestamp(start).date()), str(pd.Timestamp(end).date())))
-        lab = self.load()
-        per = lab.setdefault("periods", {})
-        if was:
-            per.pop("/".join(was), None)
-        per.pop(f"{start}/{end}", None)
-        if cause:
-            per[f"{start}/{end}"] = cause
-        lab["periods"] = dict(sorted(per.items()))
-        return self.save(lab)
 
 
 class KnownFacts:
@@ -279,8 +226,8 @@ class BreakCause:
 
 
 class TrainingBreaks:
-    """Runs of (mostly) no training long enough to cost fitness, each with its cause: your label, else the
-    automatic guess (BreakCause) from the evidence around it (BreakEvidence)."""
+    """Runs of (mostly) no training long enough to cost fitness, each with its cause: a known fact (KnownFacts),
+    else the automatic guess (BreakCause) from the evidence around it (BreakEvidence)."""
     MIN_DAYS = 5               # a break: at least this many days ...
     MIN_CTL_DROP = 4.0         # ... costing at least this much CTL (and 8 % of it)
     MIN_CTL_SHARE = 0.08
@@ -292,8 +239,8 @@ class TrainingBreaks:
                        "tsb": "Form (TSB)"}
 
     def __init__(self, daily: pd.DataFrame, notes: pd.DataFrame | None = None, events: list | None = None,
-                 labels: dict | None = None, known: KnownFacts | None = None):
-        self.daily, self.notes, self.events, self.labels = daily, notes, events, labels or {}
+                 known: KnownFacts | None = None):
+        self.daily, self.notes, self.events = daily, notes, events
         self.known = known or KnownFacts()
 
     def runs(self) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
@@ -332,8 +279,7 @@ class TrainingBreaks:
         return pd.DataFrame(rows)
 
     def analyze(self) -> pd.DataFrame:
-        """each break with its automatic cause (a known fact, else the guess), confidence, reasons and evidence, your
-        label and the cause in use (your label, else the automatic one)."""
+        """each break with its cause (a known fact, else the guess), confidence, reasons and evidence."""
         breaks = self.detect()
         if breaks.empty:
             return breaks
@@ -342,9 +288,7 @@ class TrainingBreaks:
             s, e = pd.Timestamp(r["start"]), pd.Timestamp(r["end"])
             ev = evidence.of(s, e)
             cause, conf, why = self.known.cause(s, e, ev) or guess.classify(ev)
-            lab = self.labels.get(str(r["start"]))
-            r.update({"auto_cause": cause, "confidence": conf, "reasons": why, "evidence": ev,
-                      "label": lab or "", "cause": lab or cause})
+            r.update({"cause": cause, "confidence": conf, "reasons": why, "evidence": ev})
             out.append(r)
         return pd.DataFrame(out)
 

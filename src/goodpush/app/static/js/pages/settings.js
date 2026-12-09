@@ -141,6 +141,16 @@ class SettingsPage extends Page {
 
   jump(id, text) { return `<a href="#settings/${id}">${esc(text)}</a>`; }
 
+  // scroll to an open section, or to its setting `key` (centred, focused and briefly lit) when it has one
+  jumpTo(section, key) {
+    const field = key && section.querySelector(`.setting[data-key="${CSS.escape(key)}"]`);
+    if (!field) { section.scrollIntoView({block: "start"}); return; }
+    field.scrollIntoView({block: "center"});
+    field.querySelector("input, select")?.focus({preventScroll: true});
+    field.classList.add("lit");
+    setTimeout(() => field.classList.remove("lit"), 1600);
+  }
+
   static opened = new Pref("settings.open", null);    // the sections you left open (comma-separated ids)
 
   static openSet() { return new Set((SettingsPage.opened.value || "").split(",").filter(Boolean)); }
@@ -201,7 +211,8 @@ class SettingsPage extends Page {
           : "Syncs with this one; pair again to start syncs from here too"}</td>
       <td>${LOCAL ? `${c.can_start ? `<button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="send" title="Your rides and data from here to ${esc(c.label)}">Send to</button>
         <button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="get" title="Its rides, data and analysis to here">Get from</button>
-        <button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button> ` : ""}${rename(c)}
+        <button class="btn btn-sm" data-peer-sync="${esc(c.name)}" data-dir="both">Both ways</button>
+        <button class="btn btn-sm" data-peer-address="${esc(c.name)}" data-address="${esc(c.address || "")}">Address</button> ` : ""}${rename(c)}
         <button class="btn btn-sm" data-peer-forget="${esc(c.name)}">Forget</button>` : ""}</td></tr>`).join("");
     const joined = (P.computers || []).some((c) => c.can_start), devices = (P.computers || []).some((c) => c.lets_in);
     const home = P.home_here
@@ -219,11 +230,7 @@ class SettingsPage extends Page {
     ${rows ? `<div class="tw mt-2.5"><table class="table"><tbody>${rows}</tbody></table></div>
       <p class="${NOTE} mt-1.5 mb-0">Send / Get move rides, health data and the analysis one way; your plan,
         settings and other choices always merge both ways (nothing of yours is lost).</p>` : ""}
-    ${joined && LOCAL ? `<div class="${ROW} mt-2.5">
-      <label class="f max-w-65">Sync by itself every (hours, 0 = only when you press Sync)
-        <input class="input" type="number" id="peerevery" min="0" max="48" step="0.5" value="${esc(P.every_hours ?? 2)}"></label>
-      <button class="btn btn-sm self-end" id="saveevery">Save</button></div>
-      <p class="${NOTE} mt-1 mb-0">Also after each ride, and whenever you press <b>Sync</b> at the top. This computer only.</p>` : ""}
+    ${joined ? `<p class="${NOTE} mt-2.5 mb-0">Syncs only when you press <b>Sync</b> at the top, never by itself.</p>` : ""}
     ${devices && LOCAL ? `<label class="mt-2.5 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="peerserve" ${P.serve ? "checked" : ""}>
       Let the computers paired with this one sync with it</label>
       <p class="${NOTE} mt-1 mb-0">${P.listening ? `Listening on ${esc((P.addresses || [])[0] || "")} – your home network and Tailscale only, never the open internet.`
@@ -431,15 +438,16 @@ class SettingsPage extends Page {
       if (d.id === "set-backup" || d.id === "set-diagnostics") return;
       const mark = () => { d.querySelector("[data-dirty]").hidden = false; };
       d.querySelector("[data-body]").addEventListener("input", mark);
-      d.querySelectorAll(".days button").forEach((b) => b.addEventListener("click", mark));
+      d.querySelectorAll("[data-days] button").forEach((b) => b.addEventListener("click", mark));
     });
-    // #settings/<section>: open that section and scroll to it (links from Today, Plan and this page)
-    const want = router.routeArg();
-    const target = want && $(`#set-${CSS.escape(want)}`);
+    // #settings/<section>[/<setting>]: open that section and scroll to it, or to one of its settings, which gets
+    // the focus (links from Today, Plan, the Calendar's "at your hours" and this page)
+    const want = router.routeArg(), [secId, key] = want.split("/");
+    const target = secId && $(`#set-${CSS.escape(secId)}`);
     if (target && this.jumped !== location.hash) {
       this.jumped = location.hash;
       target.open = true;
-      requestAnimationFrame(() => target.scrollIntoView({block: "start"}));
+      requestAnimationFrame(() => this.jumpTo(target, key));
     }
     if (!want) this.jumped = "";
     diagnostics.wire($("#set-diagnostics"));
@@ -518,10 +526,6 @@ class SettingsPage extends Page {
       if (on) api.action(body, "Saved – writing your plan into Incyclist…");
       else api.saveOnly(body, "Saved – the plan isn't written into Incyclist any more");
     });
-    $("#saveevery")?.addEventListener("click", () => {
-      const h = Number($("#peerevery").value || 0);
-      api.saveOnly({action: "peer_every", hours: h}, h ? `Syncs by itself every ${h} h` : "Syncs only when you press Sync (and after a ride)");
-    });
     $("#peerserve")?.addEventListener("change", (e) => api.saveOnly({action: "peer_serve", on: e.target.checked},
       e.target.checked ? "Paired computers can sync with this one" : "Not listening for other computers any more"));
     $("#peershare")?.addEventListener("change", (e) => api.saveOnly({action: "peer_share", on: e.target.checked},
@@ -540,6 +544,12 @@ class SettingsPage extends Page {
       const label = await ask.prompt({title: `Rename ${b.dataset.peerRename}`, label: "Its name on this computer",
         text: "Leave it empty to use its own name.", value: b.dataset.label, yes: "Rename"});
       if (label !== null) api.saveOnly({action: "peer_rename", name: b.dataset.peerRename, label: label.trim()}, "Renamed");
+    }));
+    document.querySelectorAll("[data-peer-address]").forEach((b) => b.addEventListener("click", async () => {
+      const address = await ask.prompt({title: `Address of ${b.dataset.peerAddress}`, label: "Address (IP or name)",
+        text: "Its new IP, or a name that doesn't change, like name.local. The port stays unless you type one.",
+        value: b.dataset.address, yes: "Save"});
+      if (address !== null) api.saveOnly({action: "peer_address", name: b.dataset.peerAddress, address: address.trim()}, "Address saved");
     }));
     document.querySelectorAll("[data-peer-forget]").forEach((b) => b.addEventListener("click", async () => {
       if (await ask.confirm({title: `Stop syncing with ${b.dataset.peerForget}?`, yes: "Stop syncing", danger: true,

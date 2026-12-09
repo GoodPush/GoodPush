@@ -6,8 +6,8 @@ totals, so the constraints are exact for that spread:
 
 * loading weeks (base / build): CTL rises at least min_ramp a week (soft) and at most the week's
   step of the min -> max staircase (hard); specialty holds 0..+1, maintenance -0.5..+0.5
-* the last loading week of a block is the push: no ramp cap, instead form (TSB) at its end comes down
-  to TSB_PUSH - tired enough to want the recovery week, short of overreaching (TSB < -30)
+* the last loading week of a block is capped like the others (2026-12-01: no push week - a recovery week
+  coming is no reason to overshoot; keep every week within the ramp and don't overload anyone)
 * weekly load grows at most 15 % on the last loading week
 * recovery weeks: at most 70 % of a steady week's load (7 x CTL; about 40 % under the loading weeks); a recovery phase 50 %
 * each week within your hours: the planned days' availability and the weekly cap, at
@@ -29,7 +29,6 @@ RECOVERY_PHASE_SHARE = 0.5
 TSS_GROWTH = 1.15             # weekly load (per day) vs the last loading week
 TSB_A = (10.0, 25.0)          # race-morning form for an A race
 TSB_B = -5.0                  # B race: a mini-taper (2-3 easier days), not a fresh week
-TSB_PUSH = -20.0              # form at the end of a block's last loading week
 PENALTY_RAMP, PENALTY_TSB = 10.0, 100.0
 WEIGHT_RACE_CTL, WEIGHT_END_CTL = 10.0, 1.0
 
@@ -88,43 +87,129 @@ class VolumeRamp:
         """most minutes of riding on day `d`."""
         return 60 * self.ride_h * (1 + self.GROWTH) ** self.steps(d)
 
+    HISTORY_WEEKS = 52       # the history the settings' "0 = from your history" look at
+
+    @classmethod
+    def history(cls, daily: pd.DataFrame, today: pd.Timestamp) -> pd.DataFrame:
+        """the whole weeks (Monday-Sunday) of the last HISTORY_WEEKS before this week: hours and TSS each."""
+        start = (today - pd.Timedelta(days=today.weekday())).normalize()
+        past = daily.loc[start - pd.Timedelta(weeks=cls.HISTORY_WEEKS): start - pd.Timedelta(days=1)]
+        cols = [c for c in ("hours", "tss") if c in past]
+        return past[cols].resample("W-SUN").sum() if len(past) else past[cols]
+
+    @classmethod
+    def usual_hours(cls, daily: pd.DataFrame, today: pd.Timestamp) -> float | None:
+        """hours per week from your history (the plan setting hours_per_week = 0): the most you averaged over
+        LOOKBACK_WEEKS weeks in a row in the last HISTORY_WEEKS - what you have shown you can fit in - rounded down
+        to the half hour; None with fewer weeks than that."""
+        w = cls.history(daily, today)
+        if len(w) < cls.LOOKBACK_WEEKS or "hours" not in w:
+            return None
+        best = float(w["hours"].rolling(cls.LOOKBACK_WEEKS).mean().max())
+        return float(max(cls.MIN_WEEK_H, np.floor(2 * best) / 2))
+
+    @classmethod
+    def carried_hours(cls, daily: pd.DataFrame, today: pd.Timestamp) -> float | None:
+        """the hours a week your fitness now carries (plan_starting_hours = 0): today's CTL as weekly TSS, at your
+        usual TSS an hour of the last HISTORY_WEEKS. After a break CTL fades over weeks while the hours dropped at
+        once, so the build-up restarts near what you can still ride instead of from the break's weeks. None without
+        CTL or riding."""
+        w = cls.history(daily, today)
+        if "ctl" not in daily or not len(w) or "tss" not in w or float(w["hours"].sum()) <= 0:
+            return None
+        ctl = daily.loc[:today - pd.Timedelta(days=1), "ctl"].dropna()
+        tph = float(w["tss"].sum()) / float(w["hours"].sum())
+        return round(7 * float(ctl.iloc[-1]) / tph, 1) if len(ctl) and tph > 0 else None
+
 
 class RampRange:
-    """How fast your fitness may build: the 4-week CTL ramp (points a week, as in the profile's "How fast can you
-    ramp?" table) below which you gained little and above which you got ill more often - from your history where
-    it has enough weeks (and, for the top, enough illnesses), else the usual guidance. `flag` marks the plan's
-    weeks outside it ("slow" / "fast"); n = 1 and observational: a hint, not a rule."""
+    """How fast your fitness may build, in CTL points a week, from your climbs and falls (models.climb_review /
+    fall_review: results' climb_review.climbs, fall_review.falls and .tests) where there are enough of them, else
+    the usual guidance:
+    - bottom: the overall rate of the climbs that brought gains (their lower quartile);
+    - top: below the steepest 4 weeks of the climbs that ran into an unplanned fall (illness / overreaching) - only
+      when the fall review found steeper climbs went with unplanned falls; otherwise those ramps were as steep as
+      the safe ones and say nothing about a limit. The plan then uses the ramp you sustained without a bad fall.
+    A climb's steep ramp is its steepest 4 weeks (its overall rate when it's shorter). `flag` marks the plan's weeks
+    outside the range ("slow" / "fast"); n = 1 and observational: a hint, not a rule."""
     USUAL = (1.5, 5.0)       # below ~1.5 a week fitness barely moves; ~5+ for weeks on end is an aggressive build
-    MIN_WEEKS = 20           # a ramp band counts with at least this many weeks ...
-    MIN_ILLNESSES = 3        # ... and the top only with this many illnesses on record
-    GAIN_PCT = 2.0           # bottom: the slowest band whose weeks were followed by at least this power gain
-    ILL_FACTOR = 1.5         # top: the fastest band (from the bottom up) whose illness rate stayed under this x usual
+    GAIN_PCT = 2.0           # bottom: climbs that gained at least this much CP (%, the model's) ...
+    MIN_CLIMBS = 5           # ... at least this many of them; the bottom at their LO_QUANTILE
+    LO_QUANTILE = 0.25
+    # top: the climbs that ran into an unplanned fall, when steepness and unplanned falls are linked (the fall
+    # review's test below Q_LINK). With MIN_BREAKS of them above the bottom, the top sits at their BREAK_QUANTILE
+    MIN_BREAKS = 3
+    BREAK_QUANTILE = 0.25
+    Q_LINK = 0.1             # the fall review's false-discovery rate for "steeper -> more unplanned falls"
+    SUSTAIN_QUANTILE = 0.75  # sustained: this quantile of the steep ramps of climbs without an unplanned fall after
 
-    def __init__(self, buildup: dict | None = None):
-        """buildup: the analysis' results["buildup"] (ramp_table, illness_base_rate, illness_episodes)."""
-        from ..models.buildup import RAMP_BINS, RAMP_LABELS
-        b = buildup or {}
-        edges = dict(zip(RAMP_LABELS, zip(RAMP_BINS[:-1], RAMP_BINS[1:])))
-        rows = [(edges[r["ctl_ramp_per_week"]], r) for r in b.get("ramp_table") or []
-                if edges.get(r.get("ctl_ramp_per_week"), (-1, 0))[0] >= 0 and (r.get("weeks") or 0) >= self.MIN_WEEKS]
+    def __init__(self, climbs: list[dict] | None = None, falls: list[dict] | None = None, linked: bool = False):
+        """climbs: ClimbReview's rows (end, per_week, steep_4w, climb, cp_per_ctl); falls: FallReview's (climb_end,
+        unplanned) - each fall carries the end of the climb before it; linked: the fall review found steeper climbs
+        went with unplanned falls (`linked_in`)."""
+        C = pd.DataFrame(climbs or [], columns=["end", "per_week", "steep_4w", "climb", "cp_per_ctl"])
+        F = pd.DataFrame(falls or [], columns=["climb_end", "unplanned"])
+        ramp, rate = self.ramp_of(C), pd.to_numeric(C["per_week"], errors="coerce")
+        gain = pd.to_numeric(C["cp_per_ctl"], errors="coerce") * pd.to_numeric(C["climb"], errors="coerce")
         self.lo, self.hi = self.USUAL
         self.lo_learned = self.hi_learned = False
-        gains = [lo for (lo, _), r in rows if (r.get("power_change_pct") or -99) >= self.GAIN_PCT]
-        if gains:
-            self.lo, self.lo_learned = float(gains[0]), True
-        base = b.get("illness_base_rate")
-        if (b.get("illness_episodes") or 0) >= self.MIN_ILLNESSES and base and base == base and rows:
-            hi = None
-            for (lo, top), r in rows:
-                ill = r.get("illness_next_6wk")
-                if ill is None or ill != ill or ill > self.ILL_FACTOR * base:
-                    break
-                hi = top
-            if hi is not None and hi > self.lo:
-                self.hi, self.hi_learned = float(hi), True
+        self.hi_from = ""
+        self.linked = linked
+        gained = rate[(gain >= self.GAIN_PCT) & rate.notna()]
+        self.gained = len(gained)
+        if self.gained >= self.MIN_CLIMBS:
+            self.lo, self.lo_learned = float(gained.quantile(self.LO_QUANTILE)), True
+        bad_ends = set(F.loc[pd.to_numeric(F["unplanned"], errors="coerce") > 0, "climb_end"].dropna().astype(str))
+        bad = C["end"].astype(str).isin(bad_ends)
+        r = ramp[bad].dropna().to_numpy(float)
+        self.breaks = r[r > self.lo]
+        if linked and len(self.breaks) >= self.MIN_BREAKS:
+            hi = float(np.quantile(self.breaks, self.BREAK_QUANTILE))
+            if hi > self.lo:
+                self.hi, self.hi_learned, self.hi_from = hi, True, "breaks"
+        safe = ramp[~bad].dropna()
+        self.sustained = float(safe.quantile(self.SUSTAIN_QUANTILE)) if len(safe) >= self.MIN_CLIMBS else None
+
+    @staticmethod
+    def ramp_of(C: pd.DataFrame) -> pd.Series:
+        """each climb's ramp: its steepest 4 weeks, else (shorter than 4 weeks) its overall rate."""
+        steep = pd.to_numeric(C["steep_4w"], errors="coerce")
+        return steep.fillna(pd.to_numeric(C["per_week"], errors="coerce"))
+
+    @classmethod
+    def linked_in(cls, tests: list[dict] | None) -> bool:
+        """the fall review's tests (feature, outcome, rho, q) found steeper or faster climbs before unplanned falls."""
+        return any(t.get("outcome") == "unplanned" and t.get("feature") in ("steep_4w", "per_week")
+                   and (t.get("rho") or 0) > 0 and (t.get("q") if t.get("q") is not None else 1) < cls.Q_LINK
+                   for t in tests or [])
+
+    @classmethod
+    def of_results(cls, res: dict | None) -> RampRange:
+        """from the analysis' results (results.json): its climb and fall reviews."""
+        res = res or {}
+        fr = res.get("fall_review") or {}
+        return cls((res.get("climb_review") or {}).get("climbs"), fr.get("falls"), cls.linked_in(fr.get("tests")))
+
+    PLAN_FALLBACK = (1.5, 2.5)   # the CTL rules' ramp without the history to learn one
+
+    def plan_bounds(self) -> tuple[float, float]:
+        """the CTL rules' ramp from your history (the plan settings min_ramp / max_ramp = 0): at least `lo`, from the
+        climbs that brought gains; at most `hi` where the climbs that ran into an unplanned fall tell it, else the
+        ramp you have sustained without one (no more than USUAL's top without that evidence); PLAN_FALLBACK for what
+        history can't tell."""
+        lo = self.lo if self.lo_learned else self.PLAN_FALLBACK[0]
+        if self.hi_learned:
+            hi = self.hi
+        elif self.sustained is not None:
+            hi = min(self.sustained, self.USUAL[1])
+        else:
+            hi = self.PLAN_FALLBACK[1]
+        return round(float(lo), 1), round(float(max(hi, lo)), 1)
 
     def to_dict(self) -> dict:
-        return {"lo": self.lo, "hi": self.hi, "lo_learned": self.lo_learned, "hi_learned": self.hi_learned}
+        return {"lo": self.lo, "hi": self.hi, "lo_learned": self.lo_learned, "hi_learned": self.hi_learned,
+                "hi_from": self.hi_from, "breaks": len(self.breaks), "gained": self.gained, "sustained": self.sustained,
+                "linked": self.linked}
 
     def flag(self, weeks: list[dict], daily: pd.DataFrame) -> None:
         """Each plan week row gets ramp_4wk (CTL at its end vs 4 weeks before, per week; earlier weeks from
@@ -175,7 +260,7 @@ class LoadModel:
 
         weeks: per week {"days": planned days, "kind": "load" | "recovery" | "recovery_phase",
         "ramp": (lo, hi), "cap": max TSS, "races": [(planned days before the race, "A" | "B")],
-        "taper": bool (optional: no minimum ramp), "push": bool (optional: TSB_PUSH instead of the ramp cap)}.
+        "taper": bool (optional: no minimum ramp)}.
         ctl0 / atl0: yesterday's values; ctl_week0: CTL at the start of the first week (its ramp
         counts from there). Returns {"tss", "ctl" (end of each week), "ok"}."""
         W = len(weeks)
@@ -203,17 +288,12 @@ class LoadModel:
             prev, const = (C + w - 1, 0.0) if w else (None, ctl_week0)
             if wk["kind"] == "load":
                 lo, hi = wk["ramp"]
-                r = np.zeros(n)
-                if wk.get("push"):                        # C_w - A_w >= TSB_PUSH (the objective pushes to it)
-                    r[A + w], r[C + w] = 1, -1
-                    ub.append(r)
-                    bub.append(-TSB_PUSH)
-                else:                                     # C_w - C_prev <= hi
-                    r[C + w] = 1
-                    if prev is not None:
-                        r[prev] = -1
-                    ub.append(r)
-                    bub.append(hi + const)
+                r = np.zeros(n)                           # C_w - C_prev <= hi: every loading week, the last too
+                r[C + w] = 1
+                if prev is not None:
+                    r[prev] = -1
+                ub.append(r)
+                bub.append(hi + const)
                 r = np.zeros(n)                           # C_w - C_prev + s_w >= lo (not while tapering)
                 if wk.get("taper"):
                     lo = -1e3

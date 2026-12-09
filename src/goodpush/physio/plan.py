@@ -49,7 +49,7 @@ KEEP_WEIGHT = 2e-3          # ~ what 0.2 % on the target is worth
 RAMP_WEIGHT = 0.05          # per hour^2 short of the block shape
 RAMP_MIN = 0.08             # loading weeks: +8 % hours a week within a block
 STEADY_WEIGHT = 1e-3        # per hour^2 short of the steady hours: ~ 0.1 % on the target; decides a flat week
-RECOVERY_MAX = 0.65         # recovery week: at most 65 % of the push week's hours
+RECOVERY_MAX = 0.65         # recovery week: at most 65 % of the block's last loading week's hours
 LONG_AFTER_H = 2.0
 
 

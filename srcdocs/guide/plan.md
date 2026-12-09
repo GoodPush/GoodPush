@@ -85,8 +85,8 @@ your average week of the last 4, one ride at most 10 % above your longest recent
   time on target) moves you a step up; **partly** or **above target** repeats the step; **fell short** goes one step
   back. Two weeks without a type's intervals take its level a step down, then one more every 10 days. Set a level
   yourself on the Plan page (Interval progression).
-* **Push week.** The last loading week of a base or build block aims to end at form about -20: tired enough to want
-  the recovery week, well short of overreaching {cite:p}`aubry2014,meeusen2013`.
+* **No push weeks.** Every loading week stays within your ramp range, the last one before a recovery week too: a
+  recovery week ahead is no reason to overshoot ([your ramp range](load_trend.md#your-ramp-range)).
 * **Adapting.** A missed key session is made up on a free easy day later that week; after an unplanned hard ride the
   next key session moves back. If your threshold and sweet-spot sessions keep landing 3 % or more above target, it
   proposes FTP +3 % (well short twice: -3 %).

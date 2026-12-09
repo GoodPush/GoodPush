@@ -74,19 +74,6 @@ def render(res: dict) -> str:
     L.append("\n## What drove progress")
     L.append("Performance marker = best *tested* 20-min-equivalent power over the previous 6 weeks "
              "(from hard rides only, so weeks without hard efforts are 'untested', not 'detrained').\n")
-    if res["progress_periods"]:
-        L.append("### Biggest gains")
-        for q in res["progress_periods"]:
-            L.append(f"- **{q['start']} -> {q['end']}** ({q['weeks']} wk): {q['perf_start_w']} -> "
-                     f"{q['perf_end_w']} W (+{q['change_pct']}%). {q['hours_wk']:.1f} h/wk, "
-                     f"{q['hard_wk']:.1f} hard/wk, Z1-2 {q['f_z12']:.0%}, Z4 {q['f_z4']:.0%}, "
-                     f"Z5+ {q['f_z5p']:.0%}. _{q['what_was_different']}_")
-    if res["decline_periods"]:
-        L.append("\n### Biggest declines")
-        for q in res["decline_periods"]:
-            L.append(f"- **{q['start']} -> {q['end']}** ({q['weeks']} wk): {q['perf_start_w']} -> "
-                     f"{q['perf_end_w']} W ({q['change_pct']}%). {q['hours_wk']:.1f} h/wk, "
-                     f"{q['hard_wk']:.1f} hard/wk. _{q['what_was_different']}_")
     d = res["drivers"]
     rows = [r for r in d["table"] if r.get("strong")]
     if rows:
@@ -104,23 +91,12 @@ def render(res: dict) -> str:
              "weeks/window. 'Performance level at start' being negative is regression to the mean "
              "(you gain more from a lower starting point)._")
 
-    L.append("\n## When it was too much")
-    eps = res["episodes"]
-    if eps:
-        L.append("| Start | Weeks | Peak ATL | Min TSB | Max ACWR | h/wk | Flags | Recovery flags | "
-                 "Perf after | Verdict |")
-        L.append("|---|---|---|---|---|---|---|---|---|---|")
-        for e in eps:
-            ch = e.get("change_after_pct")
-            L.append(f"| {e['start']} | {e['weeks']} | {e['peak_atl']:.0f} | {e['min_tsb']:.0f} | "
-                     f"{e['max_acwr']:.1f} | {e['hours_wk']:.1f} | {e['load_flags']} | "
-                     f"{e['recovery_flags'] or '-'} | {'n/a' if ch is None else f'{ch:+.1f}%'} | "
-                     f"**{e['verdict']}** |")
-        n_bad = sum(e["verdict"] == "too much" for e in eps)
-        n_good = sum(e["verdict"] == "productive overload" for e in eps)
-        L.append(f"\n{n_good} overload blocks were followed by higher tested power within 6 weeks; "
-                 f"{n_bad} look like too much (performance fell, a forced break followed, or "
-                 "several recovery markers went red).")
+    L.append("\n## Climbs, holds and falls of your load")
+    for title, key in (("Climbs", "climb_review"), ("Holds", "plateau_review"), ("Falls", "fall_review")):
+        found = (res.get(key) or {}).get("findings") or []
+        if found:
+            L.append(f"\n**{title}**\n")
+            L.extend(f"- {x}" for x in found)
     L.extend(_recovery_section(res))
     L.extend(_illness_section(res))
     L.extend(_buildup_section(res))
@@ -247,14 +223,6 @@ def _illness_section(res) -> list:
         L.append(f"\n**Rule check - {w['rule']}:** fires {w['alarms_per_year']:.0f}x a year; "
                  f"{w['alarms_near_illness']} of {w['alarms']} alarms were at an illness, and it caught "
                  f"{w['illnesses_caught']} of {w['illnesses']} illnesses within 3 days of onset.")
-    dec = il.get("declines") or []
-    if dec:
-        n = sum(1 for x in dec if x.get("explained_by_illness"))
-        L.append(f"\n**Big power drops vs illness:** {n} of {len(dec)} decline periods had an illness "
-                 "starting within 6 weeks before or during them:")
-        for x in dec:
-            L.append(f"- {x['start']} -> {x['end']} ({x['change_pct']:+.0f}%): "
-                     + (f"illness {x['illness_onsets']}" if x["illness_onsets"] else "no illness recorded"))
     return L
 
 
@@ -279,37 +247,6 @@ def _buildup_section(res) -> list:
                  f"{_f(b['ramp_wk'], '{:+.1f}')} | {_f(b['best_test'], '{:.0f}')} | "
                  f"{_f(b['hr_z12'], '{:.0%}')} | {_f(b['rest_days_wk'], '{:.1f}')} | "
                  + " | ".join(_f(b.get(t), "{:.2f}") for t, _ in _TL) + " |")
-    builds = bu.get("builds") or []
-    if builds:
-        L.append("\n### The 16 weeks before each big gain vs the last 16 weeks")
-        L.append("| Build | h/wk | CTL | Max 4-wk ramp | HR Z1-2 | Rest days | Long/wk | Quality/wk | "
-                 "Thr | VO2 | SS+Tempo | Tests | Sleep |")
-        L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-        for b in builds:
-            L.append(f"| {b['label']} | {_f(b['hours_wk'], '{:.1f}')} | {_f(b['ctl_end'], '{:.0f}')} | "
-                     f"{_f(b['max_ramp_4wk'], '{:.1f}')} | {_f(b['hr_z12'], '{:.0%}')} | "
-                     f"{_f(b['rest_days_wk'], '{:.1f}')} | {_f(b['long_wk'], '{:.2f}')} | "
-                     f"{_f(b['quality_wk'], '{:.2f}')} | {_f(b['threshold'], '{:.2f}')} | "
-                     f"{_f(b['vo2max'], '{:.2f}')} | {_f((b['sweetspot'] or 0) + (b['tempo'] or 0), '{:.2f}')} | "
-                     f"{_f(b['test'] * 16 if b.get('test') is not None else None, '{:.0f}')} | "
-                     f"{_f(b['sleep_h'], '{:.1f}')} |")
-    rt = bu.get("ramp_table") or []
-    if rt:
-        L.append("\n### How fast can you ramp? (CTL change per week, averaged over 4 weeks)")
-        L.append(f"Illness base rate: {bu['illness_base_rate']:.0%} of weeks are followed by an "
-                 "illness within 6 weeks.\n")
-        L.append("| CTL ramp/wk | Weeks | Illness next 6 wk | Power change | Efficiency change | RHR after (z) |")
-        L.append("|---|---|---|---|---|---|")
-        for r in rt:
-            L.append(f"| {r['ctl_ramp_per_week']} | {r['weeks']} | {_f(r['illness_next_6wk'], '{:.0%}')} | "
-                     f"{_f(r['power_change_pct'], '{:+.1f}%')} | {_f(r['ef_change_pct'], '{:+.1f}%')} | "
-                     f"{_f(r['rhr_z_after'], '{:+.2f}')} |")
-    runs = bu.get("ramp_runs") or []
-    if runs:
-        L.append("\nLongest sustained ramps (4-week ramp >= 3 CTL/week):")
-        for r in runs:
-            L.append(f"- {r['start']} -> {r['end']}: CTL {r['ctl_from']:.0f} -> {r['ctl_to']:.0f} "
-                     f"({r['avg_ramp']:.1f}/wk), illness within 3 wk: {'yes' if r['illness_within_3wk'] else 'no'}")
     td = [t for t in bu.get("type_drivers") or [] if t.get("notable")]
     if td:
         L.append("\nNotable session-type associations (8-week windows): " + "; ".join(

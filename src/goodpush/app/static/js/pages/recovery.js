@@ -1,8 +1,8 @@
-// Recovery: how your body is doing - illness / overreaching watch, HRV, resting HR, sleep and warm-up alpha1 on one
+// Recovery: how your body is doing - illness watch, HRV, resting HR, sleep and warm-up alpha1 on one
 // time axis, then the history folded: training breaks and how the markers were chosen (RecoveryPage).
 import {Segmented} from "../controls.js";
 import {Page} from "./page.js";
-import {api, S} from "../api.js";
+import {S} from "../api.js";
 import {$, css, fmt, hhmm} from "../util.js";
 import {hint} from "../widgets.js";
 import {router} from "../main.js";
@@ -21,12 +21,11 @@ class RecoveryPage extends Page {
 
   html() {
     const alpha = S.alpha && S.alpha.rides?.length;
-    const stats = markers.stats() + markers.stats("overreaching");
+    const stats = markers.stats();
     return `
   <h1>Recovery</h1>
-  <p class="sub">How your body is doing: the illness and overreaching watch, overnight HRV, resting heart rate, sleep${alpha ? " and warm-up alpha1" : ""}, and your training breaks.</p>
+  <p class="sub">How your body is doing: the illness watch, overnight HRV, resting heart rate, sleep${alpha ? " and warm-up alpha1" : ""}, and your training breaks.</p>
   ${markers.status()}
-  ${markers.status("overreaching")}
   <h2>Body signs${hint("The charts share one time axis: zoom or scroll one, the others follow.\n" + ZOOM_HELP)}</h2>
   <div class="card"><h3>Overnight HRV</h3><div class="legend"><span><i class="bg-s1"></i>${NIGHTS}-night mean</span><span><i class="bg-s1"></i>Each night (median of its 5-min readings)</span><span><i class="band bg-s1"></i>Middle half of the night's readings</span><span><i class="band bg-muted"></i>Your normal range</span></div><div id="hrv" class="chart sm"></div></div>
   <div class="${G2} mt-3">
@@ -77,10 +76,6 @@ class RecoveryPage extends Page {
     $("#recBreaks")?.addEventListener("toggle", (e) => { this.breaksOpen = e.target.open; if (e.target.open) requestAnimationFrame(() => dips.drawDipProfiles()); });
     $("#recStats")?.addEventListener("toggle", (e) => { this.statsOpen = e.target.open; });
     document.querySelectorAll("details.dip").forEach((det) => det.addEventListener("toggle", () => { if (det.open) requestAnimationFrame(() => dips.drawDip(det.dataset.start)); }));
-    document.querySelectorAll("select[data-dip]").forEach((sel) => sel.addEventListener("change", () => {
-      api.action({action: "label_dip", start: sel.dataset.dip, value: sel.value}, "Saved – re-learning your markers…");
-      dips.drops.forget();
-    }));
     new Segmented("#dipfilt", (b) => { dips.dipFilter = b.dataset.c; router.render(); });
     $("#dipslist")?.addEventListener("toggle", (e) => { dips.dipsOpen = e.target.open; });
   }

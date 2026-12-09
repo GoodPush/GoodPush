@@ -3,8 +3,9 @@ then watch them every day.
 
 How it works
 1. Illness episodes come from sickness words in your ride notes, [[events]] of type "illness" in
-   goodpush.toml, days you marked "sick" in the app and training breaks you labelled illness - see
-   models/illness.py and models/dips.py.
+   goodpush.toml and days you marked "sick" in the app (models/illness.py): nothing derived from the signals
+   tested. Training breaks' causes don't teach them (the automatic ones are built from those signals), and
+   overreaching isn't learned (too few fair cases; the ramp range and the morning signs guard against it).
 2. For each candidate marker (resting HR above baseline, HRV below baseline, short sleep,
    sleep score, all-day stress, body battery, breathing rate, Garmin readiness, training
    monotony, load spikes) and each threshold / "how many days in a row" variant, we replay
@@ -31,7 +32,7 @@ WINDOW_AFTER = 1       # ... or the day after
 TRUE_AFTER = 3         # alarms up to 3 days after noticing still count as true (not false) alarms
 MAX_ALARMS_PER_YEAR = 12
 MIN_EPISODES = 4
-LEARN_FORMAT = 2       # bumped when learn() changes: stored markers are learned again once (2: one illness, one episode)
+LEARN_FORMAT = 3       # bumped when learn() changes: stored markers are learned again once (3: no labels)
 
 # key, label, column (computed below), direction, thresholds, days-in-a-row options, unit
 FAMILIES = [
@@ -56,17 +57,7 @@ ALPHA_FAMILIES = [
     ("a1_sess_off", "Alpha1 unusual as the session gets going", "a1_session_absz", ">=", [1.5, 2.0, 2.5], [1], "z"),
 ]
 FAMILIES = FAMILIES + ALPHA_FAMILIES
-# overreaching / burnout builds up over weeks: trends and load, tested 14 days ahead
-OVERREACH_FAMILIES = [
-    ("hrv_trend", "HRV trending below baseline (7-day average)", "hrv_7z", "<=", [-0.5, -0.75, -1.0], [1, 3], "z"),
-    ("rhr_trend", "Resting HR trending up (7-day average)", "rhr_7d", ">=", [1.0, 1.5, 2.0], [1, 3], "bpm"),
-    ("sleep_trend", "Sleep below usual (7-day average)", "sleep_7d", "<=", [-0.4, -0.6, -0.8], [1, 3], "h"),
-    ("tsb", "Deep fatigue (form / TSB)", "tsb", "<=", [-20, -25, -30], [1, 3], ""),
-    ("ramp", "Fast load build (CTL change over 4 weeks)", "ramp28", ">=", [8, 10, 12], [1], ""),
-    ("monotony", "Training monotony high", "monotony", ">=", [1.5, 1.8, 2.2], [1, 3], ""),
-    ("acwr", "Load spike (acute:chronic ratio)", "acwr", ">=", [1.3, 1.5], [1, 3], ""),
-] + ALPHA_FAMILIES
-LABELS = {f[0]: f[1] for f in FAMILIES + OVERREACH_FAMILIES}
+LABELS = {f[0]: f[1] for f in FAMILIES}
 
 
 def _base(x: pd.Series):
@@ -173,7 +164,7 @@ def _rule_text(key, op, thr, days, unit):
 
 
 def discover(daily: pd.DataFrame, episodes: pd.DataFrame, families=None, before: int = WINDOW_BEFORE,
-             min_episodes: int = MIN_EPISODES, target: str = "illness") -> dict:
+             min_episodes: int = MIN_EPISODES) -> dict:
     families = families or FAMILIES
     f = features(daily)
     ep = episodes.copy() if episodes is not None else pd.DataFrame()
@@ -223,7 +214,7 @@ def discover(daily: pd.DataFrame, episodes: pd.DataFrame, families=None, before:
             c["status"] = "chosen"
         elif c["status"] == "candidate":
             c["status"] = "weak" if c.get("n_eval", 0) >= min_episodes else "too few episodes with this data"
-    out = {"target": target, "window_days": before, "min_episodes": min_episodes,
+    out = {"window_days": before, "min_episodes": min_episodes,
            "analyzed": str(pd.Timestamp.now().date()), "episodes": int(len(ep)),
            "confirmed_episodes": len(anchors), "base_rate": round(base_rate, 3),
            "candidates": cands, "chosen": [_slim(c) for c in chosen], "combined": None,
@@ -241,8 +232,6 @@ def discover(daily: pd.DataFrame, episodes: pd.DataFrame, families=None, before:
             if best is None or (ev["f1"], -ev["alarms_per_year"]) > (best["f1"], -best["alarms_per_year"]):
                 best = cand
         out["combined"] = best
-    elif target != "illness":   # nothing general to fall back on
-        out["chosen"], out["combined"] = [], None
     else:   # not enough history to learn from - fall back to the general resting-HR rule
         out["chosen"] = [{"key": "rhr", "label": LABELS["rhr"], "column": "rhr_d", "op": ">=",
                           "threshold": 3, "days": 2, "unit": "bpm",
@@ -282,20 +271,20 @@ def status(daily: pd.DataFrame, learned: dict, days: int = 14) -> dict:
             "level": level, "as_of": dates[li], "firing": [r["label"] for r in rows if r["fired"][li]]}
 
 
-def path(processed: Path, target: str = "illness") -> Path:
-    return Path(processed) / ("illness_markers.json" if target == "illness" else f"{target}_markers.json")
+def path(processed: Path) -> Path:
+    return Path(processed) / "illness_markers.json"
 
 
-def load(processed: Path, target: str = "illness") -> dict | None:
-    p = path(processed, target)
+def load(processed: Path) -> dict | None:
+    p = path(processed)
     try:
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     except Exception:
         return None
 
 
-def save(processed: Path, learned: dict, target: str = "illness") -> Path:
-    p = path(processed, target)
+def save(processed: Path, learned: dict) -> Path:
+    p = path(processed)
     p.write_text(json.dumps(learned, indent=1, default=str), encoding="utf-8")
     return p
 
@@ -323,18 +312,17 @@ def illness_events(proj) -> list[dict]:
 
 
 def sources(proj, acts: pd.DataFrame) -> str:
-    """a fingerprint of everything markers learn from (sick notes, events, sick days, your break labels):
-    when it changes, they're learned again."""
+    """a fingerprint of everything markers learn from (sick notes, events, sick days): when it changes, they're
+    learned again."""
     import hashlib
     from . import illness as IL
-    from .dips import BreakLabels
     notes = IL.find_notes(acts)
-    key = [LEARN_FORMAT, sorted(map(str, notes["date"])), illness_events(proj), BreakLabels(proj.processed).load()]
+    key = [LEARN_FORMAT, sorted(map(str, notes["date"])), illness_events(proj)]
     return hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 def learn_if_due(proj, progress=print) -> dict | None:
-    """learn() when nothing's been learned yet or an illness / label was recorded since (see `sources`);
+    """learn() when nothing's been learned yet or an illness was recorded since (see `sources`);
     after a rebuild or a history import, and when you mark a sick day."""
     from ..io.store import load_tables
     try:
@@ -349,20 +337,19 @@ def learn_if_due(proj, progress=print) -> dict | None:
 
 
 def learn(proj, progress=print, tables: dict | None = None) -> dict:
-    """Analyse training breaks and learn your early-warning markers (see models/dips.py and
-    models/markers.py). Your own cause labels win over the automatic guesses; only breaks you
-    confirmed (plus illnesses from your ride notes and sick days) are used to learn from - never an automatic
-    cause, so a planned recovery phase teaches nothing."""
+    """Analyse training breaks (dips.json, causes from known facts and the evidence) and learn your illness markers
+    from the illnesses nothing here derives from the signals tested: sickness words in your ride notes, illness
+    events and the days you marked sick. Neither break causes nor labels teach them (2026-12-01): the automatic
+    causes are built from the same signals, and overreaching isn't learned at all (too few fair cases; the ramp
+    range and the morning signs guard against it)."""
     from ..io.store import load_tables
     from . import illness as IL
-    from .dips import BreakLabels, KnownFacts, TrainingBreaks
+    from .dips import KnownFacts, TrainingBreaks
     t = tables or load_tables(proj.processed)
     daily = t["daily"]
-    events = illness_events(proj)
     notes = IL.find_notes(t["acts"])
     progress(f"{len(notes)} ride notes mention being sick")
-    labels = BreakLabels(proj.processed).load()      # sick days: a known fact there, not an [[events]] entry
-    dips = TrainingBreaks(daily, notes, list(proj.cfg.get("events") or []), labels,
+    dips = TrainingBreaks(daily, notes, list(proj.cfg.get("events") or []),
                           KnownFacts.of(proj.root, proj.processed)).analyze()
     progress(f"{len(dips)} training breaks found")
     recs = json.loads(dips.to_json(orient="records", date_format="iso")) if len(dips) else []
@@ -376,21 +363,7 @@ def learn(proj, progress=print, tables: dict | None = None) -> dict:
     (proj.processed / "dips.json").write_text(json.dumps({"analyzed": str(pd.Timestamp.now().date()),
                                                           "dips": recs, "profile": profile}),
                                               encoding="utf-8")
-
-    ep = IL.build_episodes(daily, notes, events)
-    # what you said: labelled breaks, and the periods you marked yourself (gains aside); a labelled break inside one
-    # of yours with the same cause counts once
-    yours = [{**p, "label": p["cause"], "days": (pd.Timestamp(p["end"]) - pd.Timestamp(p["start"])).days + 1}
-             for p in BreakLabels(proj.processed).periods() if p["cause"] != "gain"]
-    told = yours + [r for r in recs if r.get("label") and not any(
-        p["label"] == r["label"] and p["start"] <= r["end"] and r["start"] <= p["end"] for p in yours)]
-    # a break you said was NOT illness (e.g. travel) removes a note-based episode inside it
-    not_ill = [(pd.Timestamp(r["start"]), pd.Timestamp(r["end"])) for r in told if r["label"] != "illness"]
-    if len(ep) and not_ill:
-        keep = [not any(s - pd.Timedelta(days=3) <= pd.Timestamp(o) <= e for s, e in not_ill)
-                for o in ep["onset"]]
-        ep = ep[keep]
-    ill = Episodes.illness(ep, told)
+    ill = IL.build_episodes(daily, notes, illness_events(proj))
     progress(f"learning illness markers from {len(ill)} illnesses")
     learned = discover(daily, ill)
     learned["episode_list"] = [{"onset": str(e["onset"]), "noticed": str(e.get("noticed", "")),
@@ -398,68 +371,9 @@ def learn(proj, progress=print, tables: dict | None = None) -> dict:
                                for _, e in ill.iterrows()] if len(ill) else []
     learned["sources"] = sources(proj, t["acts"])
     save(proj.processed, learned)
-
-    over = Episodes.overreaching(told)
-    progress(f"learning overreaching markers from {len(over)} confirmed breaks")
-    lo = discover(daily, over, families=OVERREACH_FAMILIES, before=14, min_episodes=3,
-                    target="overreaching")
-    save(proj.processed, lo, "overreaching")
+    (proj.processed / "overreaching_markers.json").unlink(missing_ok=True)   # learned until 0.7.0; nothing reads it
     if learned["fallback"]:
         progress("Illness: not enough history yet - using the general resting-HR rule.")
     else:
         progress("Illness markers: " + "; ".join(c["rule"] for c in learned["chosen"]))
-    progress("Overreaching markers: " + ("; ".join(c["rule"] for c in lo["chosen"]) if lo["chosen"] else
-                                          f"none - nothing came reliably before the {len(over)} periods you marked"
-                                          if len(over) >= lo["min_episodes"] else
-                                          "none yet - confirm at least 3 training breaks as overreaching"))
-    return {"illness": learned, "overreaching": lo, "dips": recs}
-
-
-class Episodes:
-    """The episodes markers learn from, one per illness / overreaching spell: the illnesses from your notes, events
-    and sick days merged with the periods you marked and the breaks you labelled, so one illness counts once."""
-    COLUMNS = ["onset", "noticed", "severity", "days_off"]
-    ILLNESS_NEAR = 10        # a note-based episode starting inside a marked illness, or this many days from its ends, joins it
-    OVERREACH_GAP = 21       # overreaching periods starting at most this many days apart are one
-
-    @classmethod
-    def illness(cls, ep: pd.DataFrame, told: list[dict]) -> pd.DataFrame:
-        """`ep` (IL.build_episodes) with each illness you told (label "illness": start, end, days) absorbing the
-        episodes that start inside it or within ILLNESS_NEAR days of either end: one episode, anchored at the
-        earliest "noticed" (yours = its start), confirmed whatever the notes said."""
-        per = pd.DataFrame([r for r in told if r["label"] == "illness"], columns=["start", "end", "days"])
-        ep = ep.reset_index(drop=True) if len(ep) else pd.DataFrame(columns=cls.COLUMNS)
-        if not len(per):
-            return ep
-        s, e = pd.to_datetime(per["start"]).to_numpy(), pd.to_datetime(per["end"]).to_numpy()
-        near = np.timedelta64(cls.ILLNESS_NEAR, "D")
-        onset = pd.to_datetime(ep["onset"]).to_numpy()[:, None]
-        inside = (onset >= s - near) & (onset <= e + near)                 # (episodes, periods)
-        owner = np.where(inside.any(axis=1), inside.argmax(axis=1), -1)
-        took = ep[owner >= 0]
-        sev = took["severity"].astype(str)
-        parts = pd.concat([
-            pd.DataFrame({"group": owner[owner >= 0], "onset": pd.to_datetime(took["onset"]).to_numpy(),
-                          "noticed": pd.to_datetime(took["noticed"]).to_numpy(),
-                          "severity": sev.where(~sev.str.startswith("unconfirmed")).to_numpy(),
-                          "days_off": took["days_off"].astype(float).to_numpy()}),
-            pd.DataFrame({"group": np.arange(len(per)), "onset": s, "noticed": s, "severity": None,
-                          "days_off": per["days"].astype(float).to_numpy()})])
-        g = parts.sort_values("noticed").groupby("group")
-        merged = pd.DataFrame({"onset": g["onset"].min().dt.date, "noticed": g["noticed"].min().dt.date,
-                               "severity": g["severity"].first().fillna("moderate"),
-                               "days_off": g["days_off"].max().astype(int)})
-        return pd.concat([ep[owner < 0], merged], ignore_index=True)
-
-    @classmethod
-    def overreaching(cls, told: list[dict]) -> pd.DataFrame:
-        """the overreaching you told (label "overreaching"), periods starting at most OVERREACH_GAP days apart as
-        one, anchored at the first start."""
-        per = pd.DataFrame([r for r in told if r["label"] == "overreaching"], columns=["start", "end"])
-        if not len(per):
-            return pd.DataFrame(columns=cls.COLUMNS)
-        per = per.assign(start=pd.to_datetime(per["start"]), end=pd.to_datetime(per["end"])).sort_values("start")
-        g = per.groupby((per["start"].diff() > pd.Timedelta(days=cls.OVERREACH_GAP)).cumsum())
-        start, end = g["start"].min(), g["end"].max()
-        return pd.DataFrame({"onset": start.dt.date, "noticed": start.dt.date, "severity": "confirmed",
-                             "days_off": (end - start).dt.days + 1}).reset_index(drop=True)
+    return {"illness": learned, "dips": recs}

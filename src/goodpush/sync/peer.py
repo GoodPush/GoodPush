@@ -89,7 +89,7 @@ class PeerRules:
     DERIVED = ("data/processed/", "reports/")
     REBUILT = "data/raw/garmin/api/"                   # Garmin's combined files: rebuilt from the per-day ones (raw/)
     MACHINE = {"paths": ("downloads",), "incyclist": None, "ride": ("x", "y", "scale", "opacity", "click_through"),
-               "sync": ("serve", "every_hours", "share_sign_ins")}
+               "sync": ("serve", "every_hours", "share_sign_ins")}   # (every_hours: older goodpush)
 
     @classmethod
     def kind(cls, rel: str) -> str:
