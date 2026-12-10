@@ -33,7 +33,8 @@ from .io.stamps import in_seconds
 from .metrics.power import ride_seconds
 from .progress import Progress
 
-ALPHA_VERSION = 3       # 2: alpha1 times on the ride timeline (long stops cut); 3: indoors goodpush's own alpha1
+ALPHA_VERSION = 4       # 2: alpha1 times on the ride timeline (long stops cut); 3: indoors goodpush's own alpha1;
+                        # 4: clusters of bad beats no longer fail a ride, beats known lost (read_spans) split exactly
 INDOOR = {"indoor_cycling", "virtual_activity"}    # FIT sub-sports ridden indoors: goodpush's own alpha1 there
 INDEX = "alpha_index.csv"
 BIN_S = 5
@@ -71,21 +72,23 @@ def extract(job: tuple) -> dict:
         if not path.lower().replace(".gz", "").endswith(".fit") or not (
                 b"Alpha1" in data or HRV_DEF.search(data) or HRV_DEF.search(mine)):
             return row
-        from .io.fit import read_activity, read_developer_fields, read_rr
+        from .io.fit import read_activity, read_developer_fields, read_rr, read_spans
         act = read_activity(data)
         rec = act["records"]
         own_rec = read_activity(mine)["records"] if mine else None
         rr = read_rr(mine) if mine else np.zeros(0)
         rr_rec = own_rec if rr.size >= MIN_BEATS else rec                 # the beats' own clock
+        beats_from = mine if rr.size >= MIN_BEATS else data
         if rr.size < MIN_BEATS:
             rr = read_rr(data)
+        spans = read_spans(beats_from, rr.size)                          # beats a goodpush recorder knew it lost
         dev = read_developer_fields(data)["values"] if b"Alpha1" in data else {}
         a1 = dev.get("Alpha1") if dev.get("Alpha1") and len(dev["Alpha1"]) == len(rec["time"]) else None
         indoor = bool(own) or act["sub_sport"] in INDOOR
         if rr.size >= MIN_BEATS and (indoor or a1 is None):          # goodpush's own, from the beats
             from .metrics import dfa
             t = np.asarray(rr_rec["time"], float)
-            ours, share = dfa.series(rr, t[0], t)
+            ours, share = dfa.series(rr, t[0], t, spans=spans)
             df = pd.DataFrame({"t": t, "a1": ours, "p": rr_rec["power"], "hr": rr_rec["heart_rate"],
                                "art": share * 100}).apply(pd.to_numeric, errors="coerce")
             row["source"] = "own"      # our own alpha1

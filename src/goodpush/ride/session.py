@@ -248,12 +248,12 @@ class RideSession:
         """(alpha1, artifact share, share of the window filled) from the beats of the last dfa.WINDOW_S
         (metrics.dfa: corrected, detrended). alpha1 is NaN until the beats fill the window; shown whatever its
         artifact share (the bar shows that next to it)."""
-        b = np.array([x[:2] for x in self.recorder.beats[-self.LIVE_BEATS:]], float).reshape(-1, 2)
+        b = np.array([x[:3] for x in self.recorder.beats[-self.LIVE_BEATS:]], float).reshape(-1, 3)
         filled = min(b[:, 1].sum() / dfa.WINDOW_S, 1.0)
         if filled < 1:
             return float("nan"), float("nan"), filled
         rr, end = b[:, 1], b[-1, 0]
-        a, share = dfa.series(rr, end - rr.sum(), np.array([end]), max_artifacts=1.0)
+        a, share = dfa.series(rr, end - rr.sum(), np.array([end]), max_artifacts=1.0, spans=b[:, 2])
         return float(a[0]), float(share[0]), filled
 
     def control(self, now: float) -> None:

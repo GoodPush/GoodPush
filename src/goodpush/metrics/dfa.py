@@ -62,7 +62,8 @@ def detrended(rr: np.ndarray, bad: np.ndarray | None = None, lam: float = LAMBDA
     """the intervals less their smoothness-priors trend (plus their mean). The trend solves
     (I + lam^2 D2'D2) trend = rr, D2 the (n-2) x n second-difference matrix; D2'D2 is banded (diagonals
     1 5 6 ... 6 5 1, -2 -4 ... -4 -2 and 1 ... 1), so the whole ride is one banded solve. `bad` beats count
-    as their neighbours' median for the trend, so one long gap doesn't bend it."""
+    as their neighbours' median for the trend, so one long gap doesn't bend it; bad beats with too few good
+    neighbours for a median (a cluster of them) are drawn straight between the good beats around them."""
     from scipy.linalg import solveh_banded
     n = rr.size
     if n < 3:
@@ -73,20 +74,31 @@ def detrended(rr: np.ndarray, bad: np.ndarray | None = None, lam: float = LAMBDA
     ab[1, 1:] = lam ** 2 * np.convolve(ones, [-2, -2])
     ab[2] = 1 + lam ** 2 * np.convolve(ones, [1, 4, 1])
     x = rr if bad is None or not bad.any() else np.where(bad, local_median(np.where(bad, np.nan, rr)), rr)
+    gap = np.isnan(x)
+    if gap.any():
+        good = np.flatnonzero(~gap)
+        x = np.interp(np.arange(n), good, x[good]) if good.size else rr
     return rr - solveh_banded(ab, x) + x.mean()
 
 
-def corrected(rr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def corrected(rr: np.ndarray, spans: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(intervals, artifact flags): runs of odd beats replaced by the whole number (up to RESOLVES) of equal beats
-    they span (flag 1), odd runs that don't resolve kept as they are (flag 2); 0 = a normal beat."""
+    they span (flag 1), odd runs that don't resolve kept as they are (flag 2); 0 = a normal beat. `spans`: how many
+    beats each interval is known to span (a recorder that lost messages on the radio knows it): those intervals are
+    split into that many equal beats (flag 1) instead of guessed at."""
     import pandas as pd
     rr = np.asarray(rr, float)
     if not rr.size:
         return rr, np.zeros(0, int)
+    known = np.zeros(rr.size, bool)
+    if spans is not None:
+        spans = np.maximum(np.asarray(spans, int), 1)
+        known = np.repeat(spans > 1, spans)
+        rr = np.repeat(rr / spans, spans)
     med = local_median(rr)
     dev = pd.Series(rr - med).rolling(SPREAD_BEATS, center=True, min_periods=11)
     qd = (dev.quantile(0.75) - dev.quantile(0.25)).to_numpy() / 2
-    off = np.abs(rr - med) > np.maximum(SPREAD_K * np.nan_to_num(qd), OFF_MIN * med)
+    off = (np.abs(rr - med) > np.maximum(SPREAD_K * np.nan_to_num(qd), OFF_MIN * med)) & ~known
     run = np.cumsum(np.r_[True, ~(off[1:] & off[:-1])]) - 1          # odd neighbours share a run
     total = np.bincount(run, rr)
     ref = np.bincount(run, med) / np.bincount(run)
@@ -102,8 +114,8 @@ def corrected(rr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     n = np.where(fix[run[first[order]]], m[run[first[order]]], 1).astype(int)
     out = np.repeat(np.bincount(gid, rr) / n, n)
     odd = np.bincount(gid, off) > 0
-    flag = np.repeat(np.where(odd, np.where(fix[run[first[order]]], 1, 2), 0), n)
-    return out, flag
+    flag = np.where(np.bincount(gid, known) > 0, 1, np.where(odd, np.where(fix[run[first[order]]], 1, 2), 0))
+    return out, np.repeat(flag, n)
 
 
 def box_residuals(rr: np.ndarray, n: int) -> np.ndarray:
@@ -142,12 +154,12 @@ def alpha1(rr: np.ndarray, starts: np.ndarray, counts: np.ndarray, bad: np.ndarr
     return np.where(good >= MIN_BEATS, a, np.nan)
 
 
-def series(rr: np.ndarray, t0: float, t: np.ndarray, max_artifacts: float = MAX_ARTIFACTS
-           ) -> tuple[np.ndarray, np.ndarray]:
-    """(alpha1, artifact share) at times `t` from intervals `rr` whose first beat ends at t0 + rr[0]: corrected,
-    detrended, windowed (WINDOW_S); NaN alpha1 where a window has too few beats or a larger artifact share than
-    `max_artifacts`."""
-    rr, flag = corrected(rr)
+def series(rr: np.ndarray, t0: float, t: np.ndarray, max_artifacts: float = MAX_ARTIFACTS,
+           spans: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """(alpha1, artifact share) at times `t` from intervals `rr` whose first beat ends at t0 + rr[0]: corrected
+    (`spans`: the beats each interval is known to span, see `corrected`), detrended, windowed (WINDOW_S); NaN alpha1
+    where a window has too few beats or a larger artifact share than `max_artifacts`."""
+    rr, flag = corrected(rr, spans)
     beat_t = t0 + np.cumsum(rr)                             # the beats' times from the intervals as they were
     a, k = windows(beat_t, t)
     c = np.r_[0, np.cumsum(flag > 0)]

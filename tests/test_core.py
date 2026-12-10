@@ -2146,6 +2146,39 @@ def test_dfa_beat_correction_and_detrending():
     assert flat == pytest.approx(dfa.alpha1(white, s, k).mean(), abs=0.02) and raw > flat
 
 
+def test_dfa_survives_a_cluster_of_bad_beats():
+    """bad beats too close together for a neighbours' median (a strap losing contact on and off) are drawn straight
+    between the good beats around them for the trend: the ride keeps its alpha1 instead of failing."""
+    from goodpush.metrics import dfa
+    rng = np.random.default_rng(5)
+    rr = 0.5 + 0.005 * rng.standard_normal(2000)
+    bad = np.zeros(rr.size, bool)
+    bad[1000:1020] = True                                                    # 20 bad beats in a row
+    flat = dfa.detrended(rr, bad)
+    assert np.isfinite(flat).all()
+    assert np.isfinite(dfa.detrended(rr, np.ones(rr.size, bool))).all()      # nothing good at all: no crash either
+    messy = rr.copy()
+    messy[1000:1020] = [3.2, 2.7, 4.1, 0.13, 2.9, 3.7, 0.11, 3.3, 2.6, 4.4] * 2      # 20 odd beats that don't resolve
+    a, _ = dfa.series(messy, 0.0, np.arange(150.0, 900.0, 5.0), max_artifacts=1.0)
+    assert np.isfinite(a).any()
+
+
+def test_dfa_splits_beats_known_lost_exactly():
+    """a recorder that lost beats on the radio knows how many an interval spans: split into that many equal beats,
+    flagged as corrected - also where the guess can't (more than RESOLVES beats, or uneven beats around it)."""
+    from goodpush.metrics import dfa
+    rr = np.r_[np.full(20, 0.5), 2.5, np.full(20, 0.5), 1.1, np.full(20, 0.5)]   # 5 beats in one; 2 uneven beats
+    spans = np.r_[np.ones(20), 5, np.ones(20), 2, np.ones(20)].astype(int)
+    out, flag = dfa.corrected(rr, spans)
+    assert out.size == 67 and out.sum() == pytest.approx(rr.sum())
+    assert np.allclose(out[20:25], 0.5) and np.allclose(out[45:47], 0.55)
+    assert list(np.flatnonzero(flag)) == [*range(20, 25), 45, 46] and (flag[flag > 0] == 1).all()
+    guess, gflag = dfa.corrected(rr)                                          # without the spans: 5 beats unresolved
+    assert guess.size < 67 and (gflag == 2).any()
+    same, sflag = dfa.corrected(rr, np.ones(rr.size, int))                    # all 1: the same as without
+    assert np.array_equal(same, guess) and np.array_equal(sflag, gflag)
+
+
 def test_a_restarted_app_reloads_the_open_page_instead_of_opening_another(tmp_path: Path, monkeypatch):
     import http.client
     import json

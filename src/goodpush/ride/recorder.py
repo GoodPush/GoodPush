@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..io.fit import MESG_BEAT_SPANS
 from ..io.fit_workout import FIT_EPOCH_OFFSET, _Writer
 from ..io.strava import API_COLUMNS, RIDES_TABLE
 from ..metrics.power import normalized_power
@@ -89,6 +90,10 @@ class RideRecorder:
         rr = self.hrv_ms()
         if rr.size:                         # beat-to-beat intervals: FIT hrv messages, 5 a message (ms)
             w.messages(78, [(0, ("uint16", HRV_PER_MESSAGE))], [rr.reshape(-1, HRV_PER_MESSAGE)])
+        spans = np.array([b[2] for b in self.beats], int)
+        lost = np.flatnonzero(spans > 1)
+        if lost.size:                       # intervals over beats lost on the radio: which, and how many beats
+            w.messages(MESG_BEAT_SPANS, [(0, "uint32"), (1, "uint8")], [lost, np.minimum(spans[lost], 0xFE)])
         s = self.summary()
         w.message(18, [(253, "uint32", t1, None), (2, "uint32", t0, None), (7, "uint32", n * 1000, None),
                        (8, "uint32", s["timer_s"] * 1000, None),
@@ -109,8 +114,9 @@ class RideRecorder:
         return w.bytes()
 
     def hrv_ms(self) -> np.ndarray:
-        """the beat-to-beat intervals in ms for FIT hrv messages (one over missed beats as it was: the reader's
-        artifact filter sees it), padded to whole messages with 0xFFFF (invalid, as Garmin pads)."""
+        """the beat-to-beat intervals in ms for FIT hrv messages (one over missed beats as it was, other apps' artifact
+        filters see it; how many beats it spans goes in MESG_BEAT_SPANS), padded to whole messages with 0xFFFF
+        (invalid, as Garmin pads)."""
         ms = np.minimum(np.round(np.array([b[1] for b in self.beats], float) * 1000), 0xFFFE).astype(int)
         return np.r_[ms, np.full(-ms.size % HRV_PER_MESSAGE, 0xFFFF)]
 

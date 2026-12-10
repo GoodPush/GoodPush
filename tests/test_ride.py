@@ -706,6 +706,31 @@ def test_beats_recorded_and_written_to_the_fit(tmp_path):
     data = back.fit_bytes()
     assert fit_crc(data) == 0
     assert np.allclose(fit.read_rr(data), [0.8, 0.79, 1.6, 0.81])
+    assert list(fit.read_spans(data, 4)) == [1, 1, 2, 1]                   # the beats lost on the radio, kept
+    r.beats = [(T0, 0.8, 1)] * 5
+    assert list(fit.read_spans(r.fit_bytes(), 5)) == [1] * 5               # none lost: no spans message, all 1
+
+
+def test_alpha1_from_a_recording_that_lost_beats_on_the_radio(tmp_path):
+    """beats the recorder knew it lost (one interval over several beats) are split exactly from the FIT file's
+    spans, so a window with lost beats keeps its alpha1 where the guess at them would leave beats unresolved."""
+    from goodpush.alpha import extract
+    r = recorder(hr=True)
+    rng = np.random.default_rng(6)
+    rr = 0.5 + 0.01 * rng.standard_normal(600)
+    beats, i = [], 0
+    while i < rr.size:                                    # every 150 beats: 4 lost in one interval (ANT+ messages)
+        n = 4 if i % 150 == 20 else 1
+        beats.append((T0 + i * 0.5, float(rr[i:i + n].sum()), n))
+        i += n
+    r.beats = beats
+    f = tmp_path / "ride.fit"
+    f.write_bytes(r.fit_bytes())
+    row = extract(("goodpush_1", str(f), "k", str(tmp_path), "s"))
+    assert row["has_alpha"] and row["source"] == "own", row
+    z = np.load(tmp_path / "goodpush_1.a1.npz")
+    a = z["a1"][np.isfinite(z["a1"])]
+    assert a.size and 0.35 < np.median(a) < 0.8 and (z["art"] > 0).any()
 
 
 def test_alpha1_from_a_goodpush_recordings_beats(tmp_path):

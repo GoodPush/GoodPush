@@ -231,6 +231,21 @@ def read_rr(src) -> np.ndarray:
     v = np.array([x for m in read_messages(src, [MESG_HRV]).get(MESG_HRV, []) for x in (m.get(0) or ())], float)
     return v[v != 0xFFFF] / 1000
 
+
+MESG_BEAT_SPANS = 0xFF47     # goodpush's own (FIT's manufacturer range, other readers skip it): field 0 the index of
+                             # an interval in the hrv messages (padding left out), field 1 the beats it spans (> 1)
+
+
+def read_spans(src, n: int) -> np.ndarray:
+    """how many beats each of the `n` intervals read_rr gives spans: 1, except where the recorder knew it lost
+    beats on the radio (MESG_BEAT_SPANS; files without it: all 1)."""
+    out = np.ones(n, int)
+    m = [(x.get(0), x.get(1)) for x in read_messages(src, [MESG_BEAT_SPANS]).get(MESG_BEAT_SPANS, [])]
+    i, k = np.array([a for a, b in m if a is not None and b], int), np.array([b for a, b in m if a is not None and b], int)
+    ok = i < n
+    out[i[ok]] = np.maximum(k[ok], 1)
+    return out
+
 SPORTS = {0: "generic", 1: "running", 2: "cycling", 5: "swimming", 10: "training",
           11: "walking", 17: "hiking", 4: "fitness_equipment"}
 SUB_SPORTS = {58: "virtual_activity", 6: "indoor_cycling", 7: "road", 8: "mountain",
