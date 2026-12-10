@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..folders import Folders
+from ..sync import TLS
 
 
 class UpdateCheck:
@@ -60,7 +61,7 @@ class UpdateCheck:
         """GitHub's latest release: its version and page."""
         req = urllib.request.Request(self.LATEST, headers={"Accept": "application/vnd.github+json",
                                                            "User-Agent": "GoodPush"})
-        with urllib.request.urlopen(req, timeout=self.TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=self.TIMEOUT_S, context=TLS) as r:
             rel = json.loads(r.read())
         return {"latest": str(rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url") or self.REPO}
 

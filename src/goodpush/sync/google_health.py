@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import FIRST_SYNC_DAYS, read_secret, secrets_dir, write_secret
+from . import FIRST_SYNC_DAYS, TLS, read_secret, secrets_dir, write_secret
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -117,7 +117,7 @@ class GoogleHealth:
         req = urllib.request.Request(TOKEN_URL, data=urllib.parse.urlencode(form).encode(), method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA})
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=30, context=TLS) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             msg = (e.read() or b"")[:300].decode("utf-8", "ignore")
@@ -147,7 +147,7 @@ class GoogleHealth:
             req = urllib.request.Request(url, headers={"Authorization": f"Bearer {self.access_token(force=attempt > 0)}",
                                                        "Accept": "application/json", "User-Agent": UA})
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=60, context=TLS) as r:
                     return json.loads(r.read() or b"{}")
             except urllib.error.HTTPError as e:
                 body = (e.read() or b"")[:300].decode("utf-8", "ignore")

@@ -22,6 +22,7 @@ dependencies = [
     "platformdirs>=4",
     "tomlkit>=0.13",
     "tzdata",
+    "truststore>=0.10",     # HTTPS with the system's certificates (macOS Keychain, Windows store): sync.TLS
 ]
 
 [project.optional-dependencies]

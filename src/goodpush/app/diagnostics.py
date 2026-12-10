@@ -130,7 +130,7 @@ class AppLogStream:
 
 class Diagnostics:
     """the facts and logs for one athlete's project, as the app runs now."""
-    PACKAGES = ("numpy", "pandas", "scipy", "jax", "numba", "pyarrow", "h5py", "garminconnect", "PySide6")
+    PACKAGES = ("numpy", "pandas", "scipy", "jax", "numba", "pyarrow", "h5py", "garminconnect", "PySide6", "truststore")
     LOG_BYTES = 512_000            # a log's last half megabyte at most
     LOG_LINES = 400                # lines shown by default
     MAX_LINES = 5000
@@ -195,8 +195,18 @@ class Diagnostics:
                 Fact("Started", time.strftime("%Y-%m-%d %H:%M", time.localtime(self.STARTED))),
                 Fact("Computer", f"{system} ({platform.machine()})"),
                 Fact("Python", platform.python_version()),
+                Fact("HTTPS certificates", self.tls()),
                 Fact("Port", f"{self.port}" + (" (also on your network: --lan)" if self.lan else ""), private=True),
                 Fact("Last job", f"{job} ({state})" if job else "none since it started")]
+
+    @staticmethod
+    def tls() -> str:
+        """what the services' HTTPS is checked against (sync.TLS): a "certificate verify failed" starts here"""
+        import truststore
+
+        from ..sync import TLS
+        return ("this computer's own (truststore)" if isinstance(TLS, truststore.SSLContext)
+                else "Python's own (may be missing in the installed app)")
 
     def update_facts(self) -> list[Fact]:
         """the update check (UpdateCheck): the latest version it saw and when it last asked."""

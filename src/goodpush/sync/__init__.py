@@ -8,9 +8,17 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 from pathlib import Path
 
+import truststore
+
 from ..folders import Folders
+
+# HTTPS to the services (urlopen(..., context=TLS)) checked against the operating system's certificates (macOS
+# Keychain, Windows store, Linux's CA bundle): Python's own default finds none in the macOS app, and this also
+# trusts what an antivirus or a company network adds there. Peer sync pins its own certificate instead.
+TLS = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 # a first sync (nothing from that source yet) reaches this far back; older history comes from the
 # services' account exports (`goodpush import`), not from their APIs

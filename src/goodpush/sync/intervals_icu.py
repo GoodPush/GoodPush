@@ -21,7 +21,7 @@ import pandas as pd
 
 from ..io.strava import API_COLUMNS, ICU_TABLE
 from ..report.plan_out import outbound_title
-from . import read_secret, secrets_dir, write_secret
+from . import TLS, read_secret, secrets_dir, write_secret
 from .strava import TYPE_MAP
 
 
@@ -140,7 +140,7 @@ class IntervalsIcu:
         for attempt in range(self.RETRIES + 1):
             req = urllib.request.Request(url, data=data, method=method, headers=headers)
             try:
-                with urllib.request.urlopen(req, timeout=self.TIMEOUT) as r:
+                with urllib.request.urlopen(req, timeout=self.TIMEOUT, context=TLS) as r:
                     return r.read()
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt < self.RETRIES:

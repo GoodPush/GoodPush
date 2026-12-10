@@ -1,4 +1,5 @@
 import gzip
+import io
 import json
 
 import pandas as pd
@@ -300,3 +301,52 @@ def test_automatic_checks_follow_the_last_update_not_the_app_start():
     assert not auto.due(0, [iso(30)], now=now) and not auto.due(24, [], now=now)   # off; nothing connected
     auto.tried = now
     assert not auto.due(24, [iso(30)], now=now + 60) and auto.due(24, [iso(30)], now=now + AutoSync.RETRY_S + 1)
+
+
+def test_https_uses_the_systems_certificates_and_checks_them():
+    """sync.TLS: the operating system's certificates (the macOS app has none of Python's own: "certificate verify
+    failed"), with the certificate and the host name checked."""
+    import ssl
+
+    import truststore
+
+    from goodpush.sync import TLS
+    assert isinstance(TLS, truststore.SSLContext)
+    assert TLS.verify_mode == ssl.CERT_REQUIRED and TLS.check_hostname
+
+
+def test_every_call_to_a_service_passes_the_tls_context():
+    """each urlopen in the package passes context=TLS, except to this computer's own app (http://127.0.0.1)"""
+    import ast
+    from pathlib import Path
+
+    src = Path(__file__).parents[1] / "src" / "goodpush"
+    missing = []
+    for p in src.rglob("*.py"):
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "urlopen"):
+                continue
+            local = "http://127.0.0.1" in ast.unparse(node.args[0]) if node.args else False
+            ctx = [k for k in node.keywords if k.arg == "context"]
+            if not local and not (ctx and ast.unparse(ctx[0].value) == "TLS"):
+                missing.append(f"{p.relative_to(src)}:{node.lineno}")
+    assert not missing
+
+
+class FakeUrlopen:
+    """urllib.request.urlopen without the network: remembers the SSL context it was given."""
+    context = None
+
+    def __call__(self, req, timeout=None, context=None):
+        self.context = context
+        return io.BytesIO(b'{"name": "Rider"}')
+
+
+def test_intervals_icu_requests_go_through_the_tls_context(monkeypatch):
+    import urllib.request
+
+    from goodpush.sync import TLS
+    fake = FakeUrlopen()
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    assert IntervalsIcu("k" * 20).athlete_name() == "Rider"
+    assert fake.context is TLS

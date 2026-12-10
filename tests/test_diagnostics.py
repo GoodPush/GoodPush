@@ -39,7 +39,8 @@ def test_the_report_has_versions_model_athletes_and_folders(tmp_path: Path):
     assert f["data"]["Activities"]["value"] == "0"
     assert {x["folder"] for x in f["folders"].values()} == {"athlete", "logs", "app_logs", "machine"}
     assert all(x["private"] for x in f["folders"].values())
-    assert {"numpy", "pandas"} <= set(f["packages"])
+    assert {"numpy", "pandas", "truststore"} <= set(f["packages"])
+    assert f["app"]["HTTPS certificates"]["value"].startswith("this computer's own")
     # the model page's fit, when there is one: its version and days, a stale one said so
     (proj.processed / "physio_diagnostics.json").write_text(json.dumps(
         {"version": VERSION - 1, "day": "2026-01-31", "draws_day": ""}), encoding="utf-8")

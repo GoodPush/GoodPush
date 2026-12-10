@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import FIRST_SYNC_DAYS, read_secret, write_secret
+from . import FIRST_SYNC_DAYS, TLS, read_secret, write_secret
 from ..io.strava import API_COLUMNS, API_SUBDIR, API_TABLE, load_activities_csv
 
 API = "https://www.strava.com/api/v3"
@@ -61,7 +61,7 @@ def _request(url, data=None, token=None, method=None):
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=60, context=TLS) as r:
             return json.loads(r.read().decode() or "null"), dict(r.headers)
     except urllib.error.HTTPError as e:
         if e.code == 429:

@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import FIRST_SYNC_DAYS, read_secret, secrets_dir, write_secret
+from . import FIRST_SYNC_DAYS, TLS, read_secret, secrets_dir, write_secret
 
 BASE = "https://personal.connectapi.garmin.com"
 TOKEN_URL = BASE + "/personalapitoken-service/personal-api/personal-api-key/token"
@@ -84,7 +84,7 @@ def _request(url: str, headers: dict, method="GET", timeout=60):
     # no body on the token POST (like Garmin's curl example), so no Content-Type is sent
     req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, **headers})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=TLS) as r:
             return r.status, r.read(), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read() or b"", dict(e.headers or {})
