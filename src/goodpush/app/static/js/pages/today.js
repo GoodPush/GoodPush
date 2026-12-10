@@ -5,8 +5,8 @@ import {Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S} from "../api.js";
 import {$, addDays, esc, fmt, hhmm} from "../util.js";
-import {delta, hint, ICON, morningsStrip, niceDate, profileSVG, rideIt, markButtons, sessionOn, sessions, signsRow,
-  STATUS_LABEL, stepsList, TYPE_LABEL, today} from "../widgets.js";
+import {BADGE, delta, hint, ICON, morningsStrip, niceDate, profileSVG, rideIt, markButtons, sessionOn, sessions, signsRow,
+  STATUS_LABEL, stepsList, today, tone, TYPE_LABEL} from "../widgets.js";
 import {router} from "../main.js";
 import {markers} from "../markers.js";
 import {syncIcon, morningLabel, wellnessAge} from "../status_bar.js";
@@ -21,8 +21,8 @@ const NUMBERS_TIP = "Your fitness from the physiology model, fresh, and how it m
 const NO_VERDICT = '<svg viewBox="0 0 24 24"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17.5v.01"/></svg>';
 
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
-// a verdict's colours: its badge, and its word
-const BADGE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};
+// a verdict's colours: its circle, and its word
+const CIRCLE = {green: "bg-good-bg text-good", amber: "bg-warn-bg text-warn", red: "bg-bad-bg text-bad"};
 const WORD = {green: "text-good", amber: "text-warn", red: "text-bad"};
 const CHANGE = {up: "text-good", down: "text-bad", mid: "text-warn"};   // a number against your usual, or its change
 // the card's two columns (the verdict, the session); side by side from lg, the verdict on top below that
@@ -64,14 +64,14 @@ class TodayPage extends Page {
     const prev = addDays(d, -1), next = addDays(d, 1);
     const arrow = (to, dir, label) => {
       const ok = r && to >= r[0] && to <= r[1];
-      return `<a class="btn sm ghost circle text-2xl leading-none text-ink2 no-underline aria-disabled:pointer-events-none aria-disabled:opacity-30"
+      return `<a class="btn btn-sm btn-ghost btn-circle text-2xl leading-none text-ink2 no-underline aria-disabled:pointer-events-none aria-disabled:opacity-30"
         ${ok ? `href="${this.dayHref(to)}"` : 'aria-disabled="true"'} aria-label="${label}" title="${label} (${dir === -1 ? "←" : "→"})">${dir === -1 ? "‹" : "›"}</a>`;
     };
     return `<div class="mb-3.5 flex flex-wrap items-center gap-2">
       ${arrow(prev, -1, "Previous day")}
       <div class="min-w-0"><h1 class="m-0">${title}</h1><p class="sub m-0">${niceDate(d, {weekday: "long", day: "numeric", month: "long"})}</p></div>
       ${arrow(next, 1, "Next day")}
-      ${off ? `<a class="chip today ml-1 no-underline" href="#today">Back to today</a>` : ""}
+      ${off ? `<a class="${BADGE} ${tone("today")} ml-1 no-underline" href="#today">Back to today</a>` : ""}
     </div>`;
   }
 
@@ -80,22 +80,22 @@ class TodayPage extends Page {
     if (d !== today() || wellnessAge() != null || S.garmin_api?.configured) return "";
     return `<div class="ico mb-3.5 flex flex-wrap items-center gap-3 rounded-box border border-dashed border-line bg-surface px-3.5 py-2.5 text-sm [&>svg]:size-5.5 [&>svg]:text-muted">
       ${syncIcon("off")}<span class="min-w-0 flex-[1_1_260px]"><b>Connect Garmin</b> to get a readiness verdict: your sleep, HRV and resting HR
-      each morning. The Personal API key goes in once.</span><a class="btn sm primary" href="#settings/keys">Connect Garmin</a></div>`;
+      each morning. The Personal API key goes in once.</span><a class="btn btn-sm btn-primary" href="#settings/keys">Connect Garmin</a></div>`;
   }
 
   feel() {
     const ov = S.plan?.override || "";
-    return `<div class="flex flex-wrap items-center gap-2.5 text-sm text-muted"><span>How do you feel?</span><div class="seg small" id="feel">
-      <button data-v="" class="${ov === "" ? "on" : ""}">Normal</button>
-      <button data-v="off" class="${ov === "off" ? "on" : ""}">A bit off</button>
-      <button data-v="sick" class="${ov === "sick" ? "on" : ""}">Sick</button></div></div>`;
+    return `<div class="flex flex-wrap items-center gap-2.5 text-sm text-muted"><span>How do you feel?</span><div class="join" id="feel">
+      <button data-v="" class="btn btn-sm join-item${ov === "" ? " btn-active" : ""}">Normal</button>
+      <button data-v="off" class="btn btn-sm join-item${ov === "off" ? " btn-active" : ""}">A bit off</button>
+      <button data-v="sick" class="btn btn-sm join-item${ov === "sick" ? " btn-active" : ""}">Sick</button></div></div>`;
   }
 
   // the verdict column: its badge and word in the verdict's colours (st: green / amber / red; none: grey), what it is
   // based on, a line of why, then the rest
   verdictColumn(st, icon, word, basis, why, rest = "") {
     return `<div class="${COLUMN} border-b border-line lg:border-r lg:border-b-0">
-      <div class="flex items-center gap-3"><span class="ico grid size-13 flex-none place-items-center rounded-full ${BADGE[st] || "bg-surface2 text-muted"} [&>svg]:size-7 [&>svg]:stroke-[2.6]">${icon}</span>
+      <div class="flex items-center gap-3"><span class="ico grid size-13 flex-none place-items-center rounded-full ${CIRCLE[st] || "bg-surface2 text-muted"} [&>svg]:size-7 [&>svg]:stroke-[2.6]">${icon}</span>
         <div><h2 class="m-0 text-2xl tracking-tight ${WORD[st] || ""}">${word}</h2><div class="text-xs text-muted">${basis}</div></div></div>
       <p class="m-0 text-base">${why}</p>${rest}</div>`;
   }
@@ -119,7 +119,7 @@ class TodayPage extends Page {
     const st = rd.status || "green", reasons = rd.reasons || [];
     const basis = age === 0 ? "From this morning's sleep and HRV" : `From ${morningLabel(S.today.wellness_date)}'s data · this morning isn't in yet`;
     const more = `${signsRow(rd)}${morningsStrip(rd)}
-      ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="muted">${esc(r)}</li>`).join("")}</ul>` : ""}
+      ${reasons.length > 1 || rd.notes?.length ? `<ul class="reasons">${reasons.slice(1).map((r) => `<li>${esc(r)}</li>`).join("")}${(rd.notes || []).map((r) => `<li class="text-muted">${esc(r)}</li>`).join("")}</ul>` : ""}
       ${markers.illWatchLine()}${markers.alphaLine()}`;
     return this.verdictColumn(st, ICON[st] || "", esc(STATUS_LABEL[st] || st), basis,
       esc(reasons[0] || "Nothing flagged in sleep, HRV, resting HR or load."),
@@ -135,7 +135,7 @@ class TodayPage extends Page {
   session(d) {
     const td = today(), pl = S.plan || {};
     const proposal = d === td && pl.proposal?.length ? `<div class="flex flex-wrap items-center gap-2 rounded-field bg-surface2 px-2.5 py-2 text-sm">
-      <b>Plan update proposed</b><span class="muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
+      <b>Plan update proposed</b><span class="text-muted">${pl.proposal.length} change${pl.proposal.length > 1 ? "s" : ""} from how your recent sessions went</span>
       <a class="ml-auto" href="#calendar">Review</a></div>` : "";
     const label = d === td ? "Today's session" : d < td ? "What you rode" : "Planned";
     const s = sessionOn(d);
@@ -223,7 +223,7 @@ class TodayPage extends Page {
 
   html() {
     const td = today();
-    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card muted">No data yet. Connect Garmin
+    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card text-muted">No data yet. Connect Garmin
       (the sync icon at the top: two arrows) or drop your Garmin or Strava export (.zip) anywhere on this page.</div>`;
     const d = this.day();
     return `${this.header(d)}
@@ -252,14 +252,14 @@ class DaySteps {
 
   key(e) {
     if (router.route() !== "today" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.target.closest?.("input, textarea, select, [contenteditable], .seg, .stpop")) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable], .join, .stpop")) return;
     if (e.key === "ArrowLeft") { e.preventDefault(); todayPage.step(-1); }
     if (e.key === "ArrowRight") { e.preventDefault(); todayPage.step(1); }
   }
 
   start(e) {
     this.touch = router.route() === "today" && e.touches.length === 1 && e.target.closest("#main")
-      && !e.target.closest("svg, .seg, details") ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null;
+      && !e.target.closest("svg, .join, details") ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null;
   }
 
   end(e) {

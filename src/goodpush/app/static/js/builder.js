@@ -1,7 +1,7 @@
 // The workout builder (WorkoutBuilder): blocks on a timeline, or text (planning/builder.py does the parsing).
 import {api, S, toast} from "./api.js";
 import {esc, fmt, hhmm} from "./util.js";
-import {ask} from "./controls.js";
+import {ask, MODAL, MODAL_BOX, MODAL_X} from "./controls.js";
 import {adjustRow, niceDate, TYPE_LABEL, zoneVar} from "./widgets.js";
 import {calendarPage} from "./calendar/calendar.js";
 import {el} from "./charts.js";
@@ -30,6 +30,11 @@ const ADJUST_TIP = "Make the workout a step easier or harder: its main set chang
   + "• Harder: a rep, a rep, then a set more with a rep fewer; then shorter rests – same power\n"
   + "• Easier: fewer reps, then a set fewer (3x5, 3x4, 3x3, 2x4); then longer recovery, then power\n"
   + "• Edit it yourself and that is the new start";
+// The dialog is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+// The timeline (.b-canvas, its bars and handles, placed from here) and the palette's chips keep their CSS.
+const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
+const FIELDS = "mt-2.5 flex flex-wrap items-end gap-x-3 gap-y-2";    // labelled fields side by side, their bottoms lined up
+const NOTE = "text-sm text-muted";                                   // a quiet line of explanation
 
 class WorkoutBuilder {
   BLD = null;
@@ -67,21 +72,21 @@ class WorkoutBuilder {
     this.BLD = {items: [], sel: null, title: o.title || "", type: o.type || "", typeAuto: !o.type, date: o.date || calendarPage.CAL?.today || "",
            key: o.key || null, wid: o.wid || null, text: "", errors: [], tab: "bars"};
     const el = document.createElement("div");
-    el.className = "modal";
-    el.innerHTML = `<div class="modal-box wide" role="dialog" aria-modal="true" aria-label="Workout builder">
-    <button class="modal-x" aria-label="Close">×</button>
-    <div class="row" style="padding-right:40px"><h2 style="margin:0">Workout builder</h2><span class="spacer"></span>
-      <div class="seg" id="b-tab"><button data-t="bars" class="on">Blocks</button><button data-t="text">Text</button></div></div>
+    el.className = MODAL;
+    el.innerHTML = `<div class="${MODAL_BOX} max-w-250" role="dialog" aria-modal="true" aria-label="Workout builder">
+    ${MODAL_X}
+    <div class="${ROW} pr-10"><h2 class="m-0">Workout builder</h2><span class="flex-1"></span>
+      <div class="join" id="b-tab"><button data-t="bars" class="btn join-item btn-active">Blocks</button><button class="btn join-item" data-t="text">Text</button></div></div>
     <div id="b-body"></div></div>`;
     const close = () => { el.remove(); document.removeEventListener("keydown", key_); this.BLD = null; };
     const key_ = (e) => {
       if (e.key === "Escape") close();
       else if ((e.key === "Delete" || e.key === "Backspace") && this.BLD?.sel && !e.target.closest("input, textarea, select")) { this.bDelete(); }
     };
-    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".modal-x")) close(); });
+    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-close]")) close(); });
     document.addEventListener("keydown", key_);
     el.querySelectorAll("#b-tab button").forEach((b) => b.addEventListener("click", () => {
-      this.BLD.tab = b.dataset.t; el.querySelectorAll("#b-tab button").forEach((x) => x.classList.toggle("on", x === b)); this.bRender();
+      this.BLD.tab = b.dataset.t; el.querySelectorAll("#b-tab button").forEach((x) => x.classList.toggle("btn-active", x === b)); this.bRender();
     }));
     document.body.appendChild(el);
     this.BLD.el = el; this.BLD.close = close;
@@ -155,32 +160,32 @@ class WorkoutBuilder {
     const box = this.BLD.el.querySelector("#b-body"), ftp = S.plan?.ftp || 0;
     const mine = Object.entries(S.my_workouts || {});
     box.innerHTML = `
-    ${this.BLD.tab === "bars" ? `<div class="b-palette">${Object.entries(BLOCKS).map(([k, [n, b]]) =>
+    ${this.BLD.tab === "bars" ? `<div class="my-2.5 flex flex-wrap gap-1.5">${Object.entries(BLOCKS).map(([k, [n, b]]) =>
         `<span class="b-chip" data-b="${k}"
           style="--c:${zoneVar(b.reps ? this.bMid(b.steps[0]) : Math.max(this.bMid(b), this.bMidEnd(b)))}"
           title="Drag onto the timeline, or double-click to add at the end">${esc(n)}</span>`).join("")}</div>
     <div class="b-canvas" id="b-canvas"></div>
-    <div id="b-edit"></div>` : `<textarea id="b-text" class="snip b-text" rows="12" spellcheck="false" placeholder="Warm up 10m 50%>70%&#10;3x&#10;  Threshold 8m 95-100%&#10;  Recover 4m 55%&#10;Cool down 10m 50%">${esc(this.BLD.text)}</textarea>
+    <div id="b-edit"></div>` : `<textarea id="b-text" class="textarea snip mt-2.5 min-h-57.5" rows="12" spellcheck="false" placeholder="Warm up 10m 50%>70%&#10;3x&#10;  Threshold 8m 95-100%&#10;  Recover 4m 55%&#10;Cool down 10m 50%">${esc(this.BLD.text)}</textarea>
     <div id="b-errors"></div>
-    <details class="small"><summary>How to write it</summary><div class="small muted" style="margin-top:6px">One step per line: a name (optional), a duration
+    <details class="text-sm"><summary>How to write it</summary><div class="mt-1.5 ${NOTE}">One step per line: a name (optional), a duration
       (90s, 10m, 1h30m, 1:30) and a power: 95% or 90-95% of FTP, a ramp 50%>70%, a zone Z1-Z7, or watts 200W / 200-220W; optionally 90rpm.
       <b>3x</b> repeats the indented lines under it (or the lines up to a blank one); <b>5x 30s 120%, 30s 50%</b> on one line.
       Names starting with "warm" / "cool" make a warm-up / cool-down; an easy step inside a repeat is the recovery. # starts a comment.</div></details>`}
-    <div class="b-sum" id="b-sum"></div>
+    <div class="mt-2" id="b-sum"></div>
     ${this.BLD.items.length ? adjustRow(this.BLD.adjust?.offset || 0, this.BLD.adjust?.easier ?? true,
       this.BLD.adjust?.harder ?? true, "as built", ADJUST_TIP) : ""}
-    <div class="b-fields" style="margin-top:10px">
-      <label class="f">Name<input id="b-title" value="${esc(this.BLD.title)}" placeholder="My workout" style="width:220px"></label>
-      <label class="f">Type<select id="b-type">${BLD_TYPES.map((t) => `<option value="${t}"${t === this.BLD.type ? " selected" : ""}>${esc(TYPE_LABEL[t] || t)}</option>`).join("")}</select></label>
-      <label class="f">Day<input type="date" id="b-date" value="${esc(this.BLD.date)}"></label>
+    <div class="${FIELDS}">
+      <label class="f">Name<input id="b-title" value="${esc(this.BLD.title)}" placeholder="My workout" class="input w-55"></label>
+      <label class="f">Type<select class="select" id="b-type">${BLD_TYPES.map((t) => `<option value="${t}"${t === this.BLD.type ? " selected" : ""}>${esc(TYPE_LABEL[t] || t)}</option>`).join("")}</select></label>
+      <label class="f">Day<input class="input" type="date" id="b-date" value="${esc(this.BLD.date)}"></label>
     </div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn sm primary" id="b-add">${this.BLD.key ? "Replace the session" : "Add to the calendar"}</button>
-      ${this.BLD.key ? '<button class="btn sm" id="b-addnew">Add as another session</button>' : ""}
-      <button class="btn sm" id="b-save">${this.BLD.wid ? "Update in my workouts" : "Save to my workouts"}</button>
-      ${this.BLD.wid ? '<button class="btn sm danger" id="b-del">Delete from my workouts</button>' : ""}
-      <span class="spacer"></span>
-      ${mine.length ? `<select id="b-load"><option value="">Open one of my workouts…</option>${mine.map(([id, w]) => `<option value="${esc(id)}">${esc(w.title)} · ${hhmm(w.minutes)}</option>`).join("")}</select>` : ""}
+    <div class="${ROW} mt-2.5">
+      <button class="btn btn-sm btn-primary" id="b-add">${this.BLD.key ? "Replace the session" : "Add to the calendar"}</button>
+      ${this.BLD.key ? '<button class="btn btn-sm" id="b-addnew">Add as another session</button>' : ""}
+      <button class="btn btn-sm" id="b-save">${this.BLD.wid ? "Update in my workouts" : "Save to my workouts"}</button>
+      ${this.BLD.wid ? '<button class="btn btn-sm btn-error btn-outline" id="b-del">Delete from my workouts</button>' : ""}
+      <span class="flex-1"></span>
+      ${mine.length ? `<select class="select" id="b-load"><option value="">Open one of my workouts…</option>${mine.map(([id, w]) => `<option value="${esc(id)}">${esc(w.title)} · ${hhmm(w.minutes)}</option>`).join("")}</select>` : ""}
     </div>`;
     if (this.BLD.tab === "bars") { this.bCanvas(); this.bEditor(); this.bWirePalette(); }
     else { const t = box.querySelector("#b-text"); t.addEventListener("input", () => this.bTextInput(t.value)); this.bErrors(); }
@@ -210,12 +215,12 @@ class WorkoutBuilder {
     const st = this.bFlat(this.BLD.items), min = st.reduce((a, s) => a + s.minutes, 0), tss = this.bTss(this.BLD.items), ftp = S.plan?.ftp || 0;
     const IF = min ? Math.sqrt(tss / (min / 60) / 100) : 0;
     el.innerHTML = min ? `<b>${hhmm(min)}</b> · ${fmt(tss)} TSS · IF ${fmt(IF, 2)}${ftp ? ` · at FTP ${fmt(ftp)} W` : ""}${this.BLD.type ? ` · ${esc(TYPE_LABEL[this.BLD.type] || this.BLD.type)}` : ""}`
-      : '<span class="muted">Drag blocks onto the timeline, or write it on the Text tab.</span>';
+      : '<span class="text-muted">Drag blocks onto the timeline, or write it on the Text tab.</span>';
   }
 
   bErrors() {
     const el = this.BLD.el.querySelector("#b-errors"); if (!el) return;
-    el.innerHTML = this.BLD.errors.length ? `<ul class="b-errs">${this.BLD.errors.map((e) => `<li>Line ${e.line}: ${esc(e.message)}</li>`).join("")}</ul>` : "";
+    el.innerHTML = this.BLD.errors.length ? `<ul class="my-1.5 pl-4.5 text-bad">${this.BLD.errors.map((e) => `<li>Line ${e.line}: ${esc(e.message)}</li>`).join("")}</ul>` : "";
   }
 
   bCanvas() {
@@ -249,25 +254,25 @@ class WorkoutBuilder {
 
   bEditor() {
     const el = this.BLD.el.querySelector("#b-edit"); if (!el) return;
-    if (!this.BLD.sel) { el.innerHTML = '<p class="small muted" style="margin:6px 0 0">Click a bar to change it: drag its top for power, its right edge for time, the bar itself to move it. Delete removes it.</p>'; return; }
+    if (!this.BLD.sel) { el.innerHTML = `<p class="mt-1.5 mb-0 ${NOTE}">Click a bar to change it: drag its top for power, its right edge for time, the bar itself to move it. Delete removes it.</p>`; return; }
     const {x} = this.bAt(this.BLD.sel), inRep = this.BLD.sel.length > 1;
     const pct = (v) => v == null ? "" : Math.round(v * 1000) / 10;
-    el.innerHTML = x.reps ? `<div class="b-fields">
-      <label class="f">Repeats<input type="number" id="be-reps" min="1" max="50" value="${x.reps}"></label>
-      <button class="btn sm" id="be-addstep">+ step in the set</button><button class="btn sm" id="be-unwrap">Undo the set</button>
-      <button class="btn sm" data-mv="-1">←</button><button class="btn sm" data-mv="1">→</button>
-      <button class="btn sm" id="be-dup">Duplicate</button><button class="btn sm danger" id="be-del">Delete</button></div>`
-      : `<div class="b-fields">
-      <label class="f">Name<input id="be-name" value="${esc(x.name)}" style="width:150px"></label>
-      <label class="f">Time<input id="be-min" value="${this.bDur(x.minutes)}" style="width:80px"></label>
-      <label class="f">% FTP<input id="be-lo" type="number" step="1" value="${pct(x.lo)}" style="width:64px"></label>
-      <label class="f">to %<input id="be-hi" type="number" step="1" value="${pct(x.hi)}" style="width:64px"></label>
-      <label class="f">Ramp to %<input id="be-end" type="number" step="1" value="${pct(x.lo_end != null ? this.bMidEnd(x) : null)}" placeholder="–" style="width:64px"></label>
-      <label class="f">rpm<input id="be-cad" type="number" step="5" value="${x.cadence || ""}" placeholder="–" style="width:60px"></label>
-      <label class="f">Kind<select id="be-kind">${["warmup", "active", "rest", "cooldown"].map((k) => `<option${k === x.kind ? " selected" : ""}>${k}</option>`).join("")}</select></label></div>
-    <div class="row" style="margin-top:6px"><button class="btn sm" data-mv="-1">←</button><button class="btn sm" data-mv="1">→</button>
-      <button class="btn sm" id="be-dup">Duplicate</button>${inRep ? "" : '<button class="btn sm" id="be-wrap">Repeat it…</button>'}
-      <button class="btn sm danger" id="be-del">Delete</button></div>`;
+    el.innerHTML = x.reps ? `<div class="${FIELDS}">
+      <label class="f">Repeats<input type="number" id="be-reps" min="1" max="50" value="${x.reps}" class="input w-17.5"></label>
+      <button class="btn btn-sm" id="be-addstep">+ step in the set</button><button class="btn btn-sm" id="be-unwrap">Undo the set</button>
+      <button class="btn btn-sm" data-mv="-1">←</button><button class="btn btn-sm" data-mv="1">→</button>
+      <button class="btn btn-sm" id="be-dup">Duplicate</button><button class="btn btn-sm btn-error btn-outline" id="be-del">Delete</button></div>`
+      : `<div class="${FIELDS}">
+      <label class="f">Name<input id="be-name" value="${esc(x.name)}" class="input w-37.5"></label>
+      <label class="f">Time<input id="be-min" value="${this.bDur(x.minutes)}" class="input w-20"></label>
+      <label class="f">% FTP<input id="be-lo" type="number" step="1" value="${pct(x.lo)}" class="input w-16"></label>
+      <label class="f">to %<input id="be-hi" type="number" step="1" value="${pct(x.hi)}" class="input w-16"></label>
+      <label class="f">Ramp to %<input id="be-end" type="number" step="1" value="${pct(x.lo_end != null ? this.bMidEnd(x) : null)}" placeholder="–" class="input w-16"></label>
+      <label class="f">rpm<input id="be-cad" type="number" step="5" value="${x.cadence || ""}" placeholder="–" class="input w-15"></label>
+      <label class="f">Kind<select class="select" id="be-kind">${["warmup", "active", "rest", "cooldown"].map((k) => `<option${k === x.kind ? " selected" : ""}>${k}</option>`).join("")}</select></label></div>
+    <div class="${ROW} mt-1.5"><button class="btn btn-sm" data-mv="-1">←</button><button class="btn btn-sm" data-mv="1">→</button>
+      <button class="btn btn-sm" id="be-dup">Duplicate</button>${inRep ? "" : '<button class="btn btn-sm" id="be-wrap">Repeat it…</button>'}
+      <button class="btn btn-sm btn-error btn-outline" id="be-del">Delete</button></div>`;
     const on = (id, f) => el.querySelector(id)?.addEventListener("change", (e) => { f(e.target.value); this.bChanged(); });
     on("#be-reps", (v) => { x.reps = Math.max(1, Math.round(+v || 1)); });
     on("#be-name", (v) => { x.name = v; });

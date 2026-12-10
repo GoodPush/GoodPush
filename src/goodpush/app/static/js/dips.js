@@ -11,6 +11,16 @@ export const CAUSE = {illness: ["Illness", "--s2"], overreaching: ["Overreaching
 // illness markers
 export const LEVEL = {clear: ["green", "Clear"], watch: ["amber", "Watch"], warning: ["red", "Illness warning"]};
 
+// Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
+const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";         // two columns from md, one on a phone
+const SWATCH = "inline-block size-2.5 flex-none rounded-[3px]";    // a cause's colour, in the chip
+const NOTE = "mt-1.5 mb-0 text-sm text-muted";                     // a line under the charts
+// a break in the list: a card that opens; its summary a row of the date, what it was, and an empty end column
+const BREAK = "dip overflow-hidden rounded-xl border border-line bg-surface";
+const BREAK_HEAD = "grid cursor-pointer list-none grid-cols-[52px_1fr_auto] items-center gap-2.5 px-3.25 py-2.75 text-ink " +
+  "[&::-webkit-details-marker]:hidden";
+
 class DipsSection {
   drops = new Lazy("/api/dips", () => { if (["recovery", "fitness"].includes(router.route())) router.render(); });
   dipFilter = "";
@@ -18,53 +28,53 @@ class DipsSection {
 
   causeChip(c, conf) {
     const [lab, col] = CAUSE[c] || [c, "--line"];
-    return `<span class="cchip"><i style="background:var(${col})"></i>${esc(lab)}${conf ? ` <span class="muted">· ${esc(conf)}</span>` : ""}</span>`;
+    return `<span class="inline-flex items-center gap-1.5 font-semibold"><i class="${SWATCH}" style="background:var(${col})"></i>${esc(lab)}${conf ? ` <span class="text-muted">· ${esc(conf)}</span>` : ""}</span>`;
   }
 
   html() {
     if (!S.markers) return "";
-    if (!this.drops.data) { this.drops.load(); return `<div class="card muted small">Loading…</div>`; }
+    if (!this.drops.data) { this.drops.load(); return `<div class="card text-sm text-muted">Loading…</div>`; }
     const list = (this.drops.data.dips || []).slice().reverse();
-    if (!list.length) return `<div class="card small">No breaks long enough to cost fitness were found. Press "Analyze again" under "How your markers were chosen" after new data.</div>`;
+    if (!list.length) return `<div class="card text-sm">No breaks long enough to cost fitness were found. Press "Analyze again" under "How your markers were chosen" after new data.</div>`;
     const P = this.drops.data.profile || {}, causes = Object.keys(P.causes || {});
     const counts = list.reduce((o, d) => ((o[d.cause] = (o[d.cause] || 0) + 1), o), {});
     const legend = causes.map((c) => `<span><i style="background:var(${(CAUSE[c] || ["", "--line"])[1]})"></i>${esc((CAUSE[c] || [c])[0])} (${P.causes[c].n})</span>`).join("");
     const shown = list.filter((d) => !this.dipFilter || d.cause === this.dipFilter);
     const rows = shown.map((d) => `
-    <details class="day dip" data-start="${esc(d.start)}">
-      <summary>
-        <div class="dd"><span>${new Date(d.start + "T12:00:00").toLocaleDateString(undefined, {month: "short"})}</span><b>${new Date(d.start + "T12:00:00").getDate()}</b><span>${d.start.slice(0, 4)}</span></div>
-        <div class="tt"><div>${this.causeChip(d.cause, d.confidence + " confidence")}</div>
+    <details class="${BREAK}" data-start="${esc(d.start)}">
+      <summary class="${BREAK_HEAD}">
+        <div class="text-center leading-[1.1]"><span class="text-xs text-ink2 uppercase">${new Date(d.start + "T12:00:00").toLocaleDateString(undefined, {month: "short"})}</span><b class="block text-lg">${new Date(d.start + "T12:00:00").getDate()}</b><span class="text-2xs text-ink2 uppercase">${d.start.slice(0, 4)}</span></div>
+        <div class="min-w-0"><div class="font-semibold">${this.causeChip(d.cause, d.confidence + " confidence")}</div>
           <div class="meta">${d.days} days off · load ${fmt(d.ctl_before)} → ${fmt(d.ctl_min)} (−${fmt(d.ctl_drop_pct)} %)</div></div>
         <span></span>
       </summary>
-      <div class="body">
-        <ul class="reasons" style="margin-top:0">${(d.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-        <div class="grid g2" style="margin-top:10px">
-          <div><div class="legend"><span><i style="background:var(--s2)"></i>Resting HR vs baseline</span></div><div class="chart xs" id="dr_${esc(d.start)}"></div></div>
-          <div><div class="legend"><span><i style="background:var(--s1)"></i>HRV vs baseline</span></div><div class="chart xs" id="dh_${esc(d.start)}"></div></div>
-          <div><div class="legend"><span><i style="background:var(--s7)"></i>Sleep vs usual</span></div><div class="chart xs" id="ds_${esc(d.start)}"></div></div>
-          <div><div class="legend"><span><i style="background:var(--s3)"></i>Training load, last 7 days</span></div><div class="chart xs" id="dl_${esc(d.start)}"></div></div>
+      <div class="px-3.25 pb-3.25">
+        <ul class="reasons mt-0">${(d.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+        <div class="${G2} mt-2.5">
+          <div><div class="legend"><span><i class="bg-s2"></i>Resting HR vs baseline</span></div><div class="chart xs" id="dr_${esc(d.start)}"></div></div>
+          <div><div class="legend"><span><i class="bg-s1"></i>HRV vs baseline</span></div><div class="chart xs" id="dh_${esc(d.start)}"></div></div>
+          <div><div class="legend"><span><i class="bg-s7"></i>Sleep vs usual</span></div><div class="chart xs" id="ds_${esc(d.start)}"></div></div>
+          <div><div class="legend"><span><i class="bg-s3"></i>Training load, last 7 days</span></div><div class="chart xs" id="dl_${esc(d.start)}"></div></div>
         </div>
-        <p class="small muted" style="margin:6px 0 0">Four weeks either side of the start (day 0); the shaded part is the break.</p>
+        <p class="${NOTE}">Four weeks either side of the start (day 0); the shaded part is the break.</p>
       </div>
     </details>`).join("");
-    const filt = `<div class="seg small" id="dipfilt"><button data-c="" class="${this.dipFilter ? "" : "on"}">All ${list.length}</button>${Object.keys(counts).map((c) => `<button data-c="${c}" class="${this.dipFilter === c ? "on" : ""}">${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${counts[c]}</button>`).join("")}</div>`;
-    return `<p class="small muted" id="drops">Every break long enough to cost fitness, with the 4 weeks before and after it. What the app already knows comes first (days away, a planned recovery phase, a day you marked yourself sick); otherwise each gets an automatic guess from what your body and training did around it (resting HR / HRV / breathing rate as training stopped, heavy load with body signs before, sleep on another clock and lots of steps for travel), or "unclear" when there are no body readings. Illness and overreaching breaks mark a fall in your load as unplanned, which sets the top of your ramp range; your illness markers learn from your ride notes and sick days instead.</p>
+    const filt = `<div class="join flex-wrap" id="dipfilt"><button data-c="" class="btn btn-sm join-item${this.dipFilter ? "" : " btn-active"}">All ${list.length}</button>${Object.keys(counts).map((c) => `<button data-c="${c}" class="btn btn-sm join-item${this.dipFilter === c ? " btn-active" : ""}">${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${counts[c]}</button>`).join("")}</div>`;
+    return `<p class="text-sm text-muted" id="drops">Every break long enough to cost fitness, with the 4 weeks before and after it. What the app already knows comes first (days away, a planned recovery phase, a day you marked yourself sick); otherwise each gets an automatic guess from what your body and training did around it (resting HR / HRV / breathing rate as training stopped, heavy load with body signs before, sleep on another clock and lots of steps for travel), or "unclear" when there are no body readings. Illness and overreaching breaks mark a fall in your load as unplanned, which sets the top of your ramp range; your illness markers learn from your ride notes and sick days instead.</p>
   <div class="card"><h3>What your breaks look like, by cause</h3>
     <div class="legend">${legend}</div>
-    <div class="grid g2" style="margin-top:6px">
-      <div><div class="small muted">Resting HR vs baseline (bpm)</div><div class="chart xs" id="pf_rhr_d"></div></div>
-      <div><div class="small muted">HRV vs baseline (SD)</div><div class="chart xs" id="pf_hrv_z"></div></div>
-      <div><div class="small muted">Sleep vs usual (h)</div><div class="chart xs" id="pf_sleep_d"></div></div>
-      <div><div class="small muted">Training load, last 7 days (TSS)</div><div class="chart xs" id="pf_load7"></div></div>
+    <div class="${G2} mt-1.5">
+      <div><div class="text-sm text-muted">Resting HR vs baseline (bpm)</div><div class="chart xs" id="pf_rhr_d"></div></div>
+      <div><div class="text-sm text-muted">HRV vs baseline (SD)</div><div class="chart xs" id="pf_hrv_z"></div></div>
+      <div><div class="text-sm text-muted">Sleep vs usual (h)</div><div class="chart xs" id="pf_sleep_d"></div></div>
+      <div><div class="text-sm text-muted">Training load, last 7 days (TSS)</div><div class="chart xs" id="pf_load7"></div></div>
     </div>
-    <p class="small muted" style="margin:6px 0 0">Average of all breaks of each cause (5-day smoothed), lined up on the day training stopped (0). Days before 0 are the warning signs; after 0, how you came back.</p>
+    <p class="${NOTE}">Average of all breaks of each cause (5-day smoothed), lined up on the day training stopped (0). Days before 0 are the warning signs; after 0, how you came back.</p>
   </div>
-  <details class="card dipslist" id="dipslist" ${this.dipsOpen ? "open" : ""}>
-    <summary><b>All ${list.length} training breaks</b> <span class="small muted">${Object.entries(counts).map(([c, k]) => `${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${k}`).join(" · ")}</span></summary>
-    <div class="row" style="margin:12px 0 8px">${filt}</div>
-    <div class="daylist">${rows}</div>
+  <details class="card mt-3" id="dipslist" ${this.dipsOpen ? "open" : ""}>
+    <summary><b>All ${list.length} training breaks</b> <span class="text-sm text-muted">${Object.entries(counts).map(([c, k]) => `${esc((CAUSE[c] || [c])[0].split(" /")[0])} ${k}`).join(" · ")}</span></summary>
+    <div class="${ROW} mt-3 mb-2">${filt}</div>
+    <div class="flex flex-col gap-2">${rows}</div>
   </details>`;
   }
 

@@ -3,6 +3,8 @@ export const $ = (sel, el = document) => el.querySelector(sel);
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 export const fmt = (v, nd = 0) => (v == null || Number.isNaN(Number(v)) ? "–" : (Math.abs(v) < 0.5 * 10 ** -nd ? 0 : Number(v)).toFixed(nd));
 export const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// something under way: daisyUI's spinner, in the accent colour (a whole class name, so the build finds it)
+export const SPINNER = '<span class="loading loading-spinner loading-xs text-(--accent)"></span>';
 export const LOCAL = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 // durations: seconds as m:ss, from an hour as h:mm ("1:05 h"); minutes under an hour as "45 min", else h:mm
 export const mmss = (sec) => { sec = Math.round(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;

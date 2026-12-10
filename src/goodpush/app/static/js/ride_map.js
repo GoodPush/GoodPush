@@ -66,7 +66,7 @@ class RideMap {
     const sc = Math.min((W - 2 * pad) / (xmax - xmin || 1e-6), (H - 2 * pad) / (ymax - ymin || 1e-6));
     const ox = (W - (xmax - xmin) * sc) / 2, oy = (H - (ymax - ymin) * sc) / 2;
     const P = tr.map((_, i) => [ox + (xsv[i] - xmin) * sc, oy + (ysv[i] - ymin) * sc]);
-    const svg = el("svg", {width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Route"}, box);
+    const svg = el("svg", {width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Route", class: "block"}, box);
     el("path", {d: "M" + P.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L"), fill: "none", stroke: css("--surface"), "stroke-width": 6, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
     el("path", {d: "M" + P.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L"), fill: "none", stroke: css("--s1"), "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
     const dot = (p, c, t) => { const d = el("circle", {cx: p[0], cy: p[1], r: 6, fill: c, stroke: css("--surface"), "stroke-width": 2}, svg); const ti = el("title", {}, d); ti.textContent = t; };
@@ -77,8 +77,8 @@ class RideMap {
       hide: () => mk.setAttribute("visibility", "hidden")};
     const mid = tr[Math.floor(tr.length / 2)];
     const link = document.createElement("div");
-    link.className = "small maplink"; link.style.marginTop = "6px";
-    link.innerHTML = `<span class="legend" style="display:inline-flex"><span><i class="dot" style="background:var(--s3)"></i>Start</span><span><i class="dot" style="background:var(--s2)"></i>Finish</span></span> · <a href="https://www.openstreetmap.org/?mlat=${mid[0]}&mlon=${mid[1]}#map=13/${mid[0]}/${mid[1]}" target="_blank" rel="noopener">Open in OpenStreetMap</a>`;
+    link.className = "maplink mt-1.5 text-sm";                    // maplink: found and removed on a redraw
+    link.innerHTML = `<span class="legend inline-flex"><span><i class="dot" style="background:var(--s3)"></i>Start</span><span><i class="dot" style="background:var(--s2)"></i>Finish</span></span> · <a href="https://www.openstreetmap.org/?mlat=${mid[0]}&mlon=${mid[1]}#map=13/${mid[0]}/${mid[1]}" target="_blank" rel="noopener">Open in OpenStreetMap</a>`;
     box.after(link);
   }
 

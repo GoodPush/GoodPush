@@ -1,7 +1,7 @@
 // Account exports (Strava / Garmin .zip) dropped anywhere on the app, or chosen in the setup checklist: sent to
 // /api/upload (progress in the job chip), then imported by a job (ExportDrop).
 import {jobs, toast} from "./api.js";
-import {$, esc} from "./util.js";
+import {$, esc, SPINNER} from "./util.js";
 
 class ExportDrop {
   dropDepth = 0;
@@ -10,11 +10,11 @@ class ExportDrop {
     if (!/\.zip$/i.test(file.name)) { toast.show("Drop the .zip from Garmin or Strava, still zipped"); return; }
     const chip = $("#jobchip"), xhr = new XMLHttpRequest();
     chip.hidden = false;
-    chip.innerHTML = `<span class="spin"></span>Uploading ${esc(file.name)}…`;
+    chip.innerHTML = `${SPINNER}Uploading ${esc(file.name)}…`;
     xhr.open("POST", "/api/upload");
     xhr.setRequestHeader("X-GoodPush", "1");
     xhr.setRequestHeader("X-Filename", file.name);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) chip.innerHTML = `<span class="spin"></span>Uploading ${esc(file.name)}… ${Math.round(e.loaded / e.total * 100)}%`; };
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) chip.innerHTML = `${SPINNER}Uploading ${esc(file.name)}… ${Math.round(e.loaded / e.total * 100)}%`; };
     xhr.onload = () => {
       let j = {};
       try { j = JSON.parse(xhr.responseText); } catch (err) { /* not JSON */ }

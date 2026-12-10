@@ -14,6 +14,10 @@ const FORM_WORDS = [[5, "fresh"], [-10, "neutral"], [-30, "building"], [-Infinit
 // All data: your daily numbers stacked under the load chart (pinned above them), on its time axis: [chart id, title]
 const ALL_DATA = [["adSleep", "Sleep"], ["adScore", "Sleep score"], ["adHrv", "HRV"], ["adRhr", "Resting HR"],
   ["adHours", "Hours on the bike a week"], ["adTss", "TSS a week"], ["adModel", "The model: CP · LT1 · MAP"]];
+// Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
+const ROW = "flex flex-wrap items-center gap-2.5";                 // a line of things, wrapping
+const G2 = "grid items-start gap-3 md:grid-cols-2 *:mt-0";         // two columns from md, one on a phone
+const TIP_NOTE = "mt-0.5 max-w-80 whitespace-normal [&_b]:ml-0";  // a ride's title or note in the load chart's tooltip
 
 class FitnessPage extends Page {
   showGains = new Pref("pmc_gains", false);   // the load chart's trend bands (climbing / holding / falling)
@@ -64,7 +68,7 @@ class FitnessPage extends Page {
     const b = this.band?.range === r ? this.band : null;               // a found climb / fall clicked: what it is,
     const [change, rest] = b?.label ? b.label.split(/(?= in )/) : ["", ""];   // its change in the band's colour
     const label = change ? `<div><b style="color:var(${b.color})">${esc(change)}</b>${esc(rest || "")}</div>` : "";
-    this.selPanel.draw(`<b>${d(s.start)} – ${d(s.end)}</b> <span class="muted">(${s.n} days${s.planned ? ", partly planned" : ""})</span>${label}`, `<div class="tiles">
+    this.selPanel.draw(`<b>${d(s.start)} – ${d(s.end)}</b> <span class="text-muted">(${s.n} days${s.planned ? ", partly planned" : ""})</span>${label}`, `<div class="tiles">
       ${tile("Ramp rate", s.ramp == null ? "–" : sign(s.ramp), "CTL/wk", `load ${fmt(s.ctl0)} → ${fmt(s.ctl1)}`, "",
         "How fast your load (CTL) rose or fell over the stretch, per week.\n• Your range (Plan page): ramps that brought gains without more illness\n• Else the usual 1.5–5 a week")}
       ${tile("Steepest week", s.steep == null ? "–" : sign(s.steep), "CTL", rr ? `your range ${fmt(rr.lo, 1)}–${fmt(rr.hi, 1)}/wk${word}` : "", "",
@@ -89,25 +93,25 @@ class FitnessPage extends Page {
   </div>
   <h2>Load, fatigue and form${hint("• Load (CTL): training load over ~6 weeks · Fatigue (ATL): over ~1 week\n• Form (TSB) = load − fatigue: negative while building, positive when rested\n• A ride's load is TSS (an hour all-out = 100)\n• Dashed: the plan\n• Trend on: shades climbs, holds, falls and breaks (illness, travel, time off)\n• Click the load line: that day’s ride · a break, climb, hold or fall (Trend on): its numbers · hover: titles and notes\n• Drag across a chart: that stretch's numbers and ramp rate; double-click clears it\nZoom:\n• Ctrl + wheel, pinch, Zoom to it on a stretch, or the ends of the bar under the charts\n• Zoomed in: Shift + drag, Shift + wheel or the bar moves sideways; All shows it all")}</h2>
   <div class="card md:sticky md:top-[calc(var(--nav-h)+8px)] md:z-5">
-    <div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>Load (CTL)</span><span><i style="background:var(--s2)"></i>Fatigue (ATL)</span><span><i class="dash" style="border-color:var(--muted)"></i>Planned (if you ride the plan)</span></div><span class="spacer"></span>
-    <div class="seg"><button id="pmcgains" class="${this.showGains.value ? "on" : ""}" title="Shade where your load climbed (green), held (amber) and fell (red), and your training breaks">Trend</button></div>
-    <div class="seg" id="pmcrange"><button data-d="90">3 m</button><button data-d="180" class="on">6 m</button><button data-d="365">1 y</button><button data-d="0">All</button></div></div>
+    <div class="${ROW}"><div class="legend"><span><i class="bg-s1"></i>Load (CTL)</span><span><i class="bg-s2"></i>Fatigue (ATL)</span><span><i class="dash border-muted"></i>Planned (if you ride the plan)</span></div><span class="flex-1"></span>
+    <div class="join"><button id="pmcgains" class="btn join-item${this.showGains.value ? " btn-active" : ""}" title="Shade where your load climbed (green), held (amber) and fell (red), and your training breaks">Trend</button></div>
+    <div class="join" id="pmcrange"><button class="btn join-item" data-d="90">3 m</button><button data-d="180" class="btn join-item btn-active">6 m</button><button class="btn join-item" data-d="365">1 y</button><button class="btn join-item" data-d="0">All</button></div></div>
     <div class="selgrid"><div>
     <div id="pmc" class="chart h-[210px]"></div>
-    <div class="legend"><span><i class="band" style="background:var(--s3)"></i>Form (TSB): above 0 fresh, below 0 tired</span></div>
+    <div class="legend"><span><i class="band bg-s3"></i>Form (TSB): above 0 fresh, below 0 tired</span></div>
     <div id="pmcForm" class="chart xs h-[105px]"></div>
     </div><aside id="pmcsel" class="selpanel"></aside></div>
-    <div class="legend" style="margin-top:6px"><span id="pmcGainsKey" ${this.showGains.value ? "" : "hidden"}><i class="band" style="background:var(--good)"></i>Load climbing <i class="band" style="background:var(--warn)"></i>holding <i class="band" style="background:var(--bad)"></i>falling <i class="band" style="background:var(--s2)"></i>training breaks, by cause</span></div>
+    <div class="legend mt-1.5"><span id="pmcGainsKey" ${this.showGains.value ? "" : "hidden"}><i class="band bg-good"></i>Load climbing <i class="band bg-warn"></i>holding <i class="band bg-bad"></i>falling <i class="band bg-s2"></i>training breaks, by cause</span></div>
   </div>
   ${this.allDataHtml()}
-  <div class="grid g2" style="margin-top:12px">
-    <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i style="background:var(--s1)"></i>FTP</span><span><i class="dot" style="background:var(--s2)"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
-    <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i style="background:var(--s1)"></i>Last 90 days</span><span><i style="background:var(--muted)"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
+  <div class="${G2} mt-3">
+    <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i class="bg-s1"></i>FTP</span><span><i class="dot bg-s2"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
+    <div class="card"><h3>Power-duration curve${hint("Your best power for every duration, 5 s to hours.\n• Blue: last 90 days · grey: all-time best\n• Blue far below grey: the most to regain")}</h3><div class="legend"><span><i class="bg-s1"></i>Last 90 days</span><span><i class="bg-muted"></i>All-time best</span></div><div id="pdc" class="chart sm"></div></div>
   </div>
   ${this.climbsHtml(ins.climbs)}
   ${this.fallsHtml(ins.falls)}
   ${this.holdsHtml(ins.holds)}
-  <p class="small muted" style="margin-top:16px">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
+  <p class="mt-4 text-sm text-muted">Your rides are on the <a href="#calendar">Calendar</a>, or search them all in <a href="#rides">All rides</a>.
     The full analysis dashboard is still here: <a href="/dashboard" target="_blank">open dashboard.html</a>. Where the methods come from: <a href="#sources">Sources</a>.</p>`;
   }
 
@@ -121,8 +125,8 @@ class FitnessPage extends Page {
       <td class="n">${fmt(r.intermittent, 2)}</td><td class="n">${fmt(r.tempo, 2)}</td><td class="n">${pct(r.hrv)}</td>
       <td class="n">${pct(r.rhr_last)}</td><td class="n">${pct(r.cp_per_ctl, 2)}</td><td class="n">${pct(r.best20)}</td></tr>`).join("");
     return `<details class="fold" id="fitClimbs"><summary>Your climbs: what each brought${hint("Every stretch your load (CTL) rose by 5 or more, and what came of it.\n• CP / pt: the model's CP gain (%) per CTL point, to its high within 6 weeks of the top (gains show late)\n• Best 20′: best 20-min power in the 6 weeks after the top vs the 6 before the start (%)\n• Last wk: its last week's CTL gain against its pace before (1× = the same, 3× = a sharp end)\n• Interm. / tempo: share of riding time (%)\n• HRV, RHR: against your baseline (SD); RHR over the last 2 weeks\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)\n• More climbs, firmer answers")}</summary>
-  <div class="card">${(c.findings || []).map((f) => `<p class="small">${esc(f)}</p>`).join("")}
-  <div class="tw"><table><thead><tr><th>Climb</th><th class="n">CTL</th><th class="n">/wk</th><th class="n">Steepest 4 wk</th><th class="n">Last wk</th><th class="n">Interm. %</th><th class="n">Tempo %</th><th class="n">HRV</th><th class="n">RHR end</th><th class="n">CP / pt %</th><th class="n">Best 20′ %</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
+  <div class="card">${(c.findings || []).map((f) => `<p class="text-sm">${esc(f)}</p>`).join("")}
+  <div class="tw"><table class="table"><thead><tr><th>Climb</th><th class="n">CTL</th><th class="n">/wk</th><th class="n">Steepest 4 wk</th><th class="n">Last wk</th><th class="n">Interm. %</th><th class="n">Tempo %</th><th class="n">HRV</th><th class="n">RHR end</th><th class="n">CP / pt %</th><th class="n">Best 20′ %</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
   }
 
   fallsHtml(f) {   // each fall of your load: the breaks in it, what it cost, the climb before (models/fall_review.py)
@@ -135,8 +139,8 @@ class FitnessPage extends Page {
       <td class="n">${fmt(r.per_week, 1)}</td><td class="n">${r.end_jump == null ? "–" : fmt(r.end_jump, 1) + "×"}</td>
       <td class="n">${r.rhr_last == null ? "–" : fmt(r.rhr_last, 1)}</td></tr>`).join("");
     return `<details class="fold" id="fitFalls"><summary>Your falls: what each cost${hint("Every stretch your load (CTL) fell by 5 or more.\n• Days off: training breaks inside it; cause from what the app knows (a day marked sick), else your body's readings\n• Red cause: illness or overreaching (an unplanned fall)\n• CP lost: the model's CP, top to lowest (%)\n• Back in: days until your load was back at the top\n• Climb /wk, Last wk, RHR end: the climb before it (Last wk: its last week against its pace)\nFindings:\n• Only patterns unlikely to be chance (n = 1: hypotheses)")}</summary>
-  <div class="card">${(f.findings || []).map((s) => `<p class="small">${esc(s)}</p>`).join("")}
-  <div class="tw"><table><thead><tr><th>Fall</th><th class="n">CTL</th><th class="n">Depth</th><th class="n">Days off</th><th>Cause</th><th class="n">CP lost %</th><th class="n">Back in (d)</th><th class="n">Climb /wk</th><th class="n">Last wk</th><th class="n">RHR end</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
+  <div class="card">${(f.findings || []).map((s) => `<p class="text-sm">${esc(s)}</p>`).join("")}
+  <div class="tw"><table class="table"><thead><tr><th>Fall</th><th class="n">CTL</th><th class="n">Depth</th><th class="n">Days off</th><th>Cause</th><th class="n">CP lost %</th><th class="n">Back in (d)</th><th class="n">Climb /wk</th><th class="n">Last wk</th><th class="n">RHR end</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
   }
 
   holdsHtml(h) {   // each hold of your load and what fitness did through it: the stall marker (models/plateau_review.py)
@@ -151,8 +155,8 @@ class FitnessPage extends Page {
       <td class="n">${r.rhr == null ? "–" : fmt(r.rhr, 1)}</td>
       <td class="n">${r.next_fall_pct == null ? "–" : fmt(r.next_fall_pct, 0) + " %" + (r.next_unplanned ? " (ill)" : "")}</td></tr>`; }).join("");
     return `<details class="fold" id="fitHolds"><summary>Your holds: did fitness keep coming?${hint("Every stretch your load (CTL) held near its top for 3 weeks or more.\n• Fitness /wk: the model's CP, LT1 and MAP together, % a week through the hold\n• Still rising: the climb's gains still landing\n• Sliding: load held but fitness going down, a stall (often the first sign of overreaching, or of training that's all one kind)\n• HRV, RHR: against your baseline through the hold\n• Fall after: how deep the fall after it went; (ill) when it held an illness or overreaching break")}</summary>
-  <div class="card">${(h.findings || []).map((s) => `<p class="small">${esc(s)}</p>`).join("")}
-  <div class="tw"><table><thead><tr><th>Hold</th><th class="n">Days</th><th class="n">CTL</th><th class="n">Fitness /wk %</th><th>Verdict</th><th class="n">HRV</th><th class="n">RHR</th><th class="n">Fall after</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
+  <div class="card">${(h.findings || []).map((s) => `<p class="text-sm">${esc(s)}</p>`).join("")}
+  <div class="tw"><table class="table"><thead><tr><th>Hold</th><th class="n">Days</th><th class="n">CTL</th><th class="n">Fitness /wk %</th><th>Verdict</th><th class="n">HRV</th><th class="n">RHR</th><th class="n">Fall after</th></tr></thead><tbody>${tr}</tbody></table></div></div></details>`;
   }
 
   chartPMC(days) {   // your whole history, then the plan's forecast (dashed); shows the last `days` (0 = all;
@@ -210,8 +214,8 @@ class FitnessPage extends Page {
         const k = kinds.get(xv), i = dayIx.get(xv), note = s.note?.[i];
         const [later, t] = (k || "").startsWith("planned:") ? [true, k.slice(8)] : [false, k];
         return (k ? `<div><span class="kchip${later ? " plan" : ""}" style="--c:${typeColor(t)}">${esc(TYPE_LABEL[t] || t)}</span></div>` : "")
-          + (s.title?.[i] ? `<div class="tipnote"><b>${esc(s.title[i])}</b></div>` : "")
-          + (note ? `<div class="tipnote muted">${esc(note.length > 280 ? note.slice(0, 280) + "…" : note)}</div>` : "");
+          + (s.title?.[i] ? `<div class="${TIP_NOTE}"><b>${esc(s.title[i])}</b></div>` : "")
+          + (note ? `<div class="${TIP_NOTE} text-muted">${esc(note.length > 280 ? note.slice(0, 280) + "…" : note)}</div>` : "");
       },
       series: [
       {kind: "line", y: pad(s.atl), color: css("--s2"), name: "Fatigue (ATL)"},            // fatigue first: the load line in front
@@ -266,7 +270,7 @@ class FitnessPage extends Page {
     const ridden = `ridden ${w.days[i]} day${w.days[i] === 1 ? "" : "s"}`;
     return i === y.length - 1 && w.n[i] < 7
       ? `<div><b>${esc(f(y[i]))}</b> so far (${w.n[i]} of 7 days) · ${ridden}</div>`
-      : `<div class="tipnote muted">${ridden}</div>`;
+      : `<div class="${TIP_NOTE} text-muted">${ridden}</div>`;
   }
 
   // the All data charts, in the load chart's group "pmc" (one zoom, one crosshair); the day's numbers from S.pmc, the
@@ -322,7 +326,7 @@ class FitnessPage extends Page {
     new Segmented("#pmcrange", (b) => this.chartPMC(Number(b.dataset.d)));
     $("#pmcgains")?.addEventListener("click", (e) => {
       this.showGains.set(!this.showGains.value);
-      e.target.classList.toggle("on", this.showGains.value);
+      e.target.classList.toggle("btn-active", this.showGains.value);
       $("#pmcGainsKey").hidden = !this.showGains.value;
       this.chartPMC(null);
     });

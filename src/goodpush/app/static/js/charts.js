@@ -90,9 +90,9 @@ export class SelectionPanel {
   draw(head, body = "") {
     const box = document.getElementById(this.id);
     if (!box) return;
-    if (head == null || !this.sel.range) { box.innerHTML = `<div class="small muted">${this.empty}</div>`; return; }
+    if (head == null || !this.sel.range) { box.innerHTML = `<div class="text-sm text-muted">${this.empty}</div>`; return; }
     box.innerHTML = `<div class="selstats"><div>${head}</div>
-    <div class="row" style="margin-top:6px"><button class="btn sm" data-sel="zoom">Zoom to it</button><button class="btn sm" data-sel="clear">Clear</button></div>${body}</div>`;
+    <div class="mt-1.5 flex flex-wrap items-center gap-2.5"><button class="btn btn-sm" data-sel="zoom">Zoom to it</button><button class="btn btn-sm" data-sel="clear">Clear</button></div>${body}</div>`;
     box.querySelector('[data-sel="zoom"]').addEventListener("click", () => this.zoom());
     box.querySelector('[data-sel="clear"]').addEventListener("click", () => this.clear());
   }
@@ -239,7 +239,7 @@ export class EChart {
 
   empty(on) {
     this.box.querySelector(".nodata")?.remove();
-    if (on) this.box.insertAdjacentHTML("beforeend", '<div class="nodata muted small" style="position:absolute;inset:0;padding:30px 0;text-align:center">No data yet</div>');
+    if (on) this.box.insertAdjacentHTML("beforeend", '<div class="nodata absolute inset-0 py-7.5 text-center text-sm text-muted">No data yet</div>');
   }
 
   xs(s) { return s.x || this.xv; }
@@ -423,7 +423,7 @@ export class EChart {
     }).join("");
     const note = spec.tipNote ? spec.tipNote(xx) : "";
     if (!lines && !note) return "";
-    return `<div class="th">${esc(head)}${ahead ? ' <span class="muted">· planned</span>' : ""}</div>${lines}${note}`;
+    return `<div class="th">${esc(head)}${ahead ? ' <span class="text-muted">· planned</span>' : ""}</div>${lines}${note}`;
   }
 
   zoomed() {                     // the zoom ECharts shows -> the TimeWindow (null: all of it)
