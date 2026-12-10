@@ -61,14 +61,15 @@ class SessionScorer:
         return [rows[a:b] for a, b in runs]
 
     @staticmethod
-    def timeline(workout: Workout, knots, reps: list[dict], seconds: int, ride_start: int = 0) -> np.ndarray:
+    def timeline(workout: Workout, knots, reps: list[dict], seconds: int,
+                 stopped: np.ndarray | None = None) -> np.ndarray:
         """The session's steps on the ride's clock: (steps, 5) of start / end second, low / high watts and
         what it is (0 easy, 1 work, 2 missed rep). Each work block starts where the ride's rep it was scored
         against starts (`reps` from score) and keeps its planned length (a short rep shows as short); the rest
-        stretches between those (late starts, stops); before the first / after the last matched rep the plan's
-        own clock runs. Without a matched rep that clock starts at `ride_start` (the ride's first pedal stroke: a
-        recording can begin before it). A rep that starts before the last one's planned end cuts the recovery
-        between them."""
+        stretches between those (late starts); before the first / after the last matched rep the plan's own
+        clock runs. That clock counts riding seconds, as the ride's workout timer does: it waits through the
+        ride's `stopped` seconds (a mask, one per ride second; a recording can begin before the first pedal
+        stroke). A rep that starts before the last one's planned end cuts the recovery between them."""
         st = workout.expanded(split_ramps=True)
         if not st:
             return np.zeros((0, 5))
@@ -84,13 +85,15 @@ class SessionScorer:
                 R += [r["start"], r["start"] + P[-1] - P[-2]]
             else:
                 kind[a:b] = 2
-        P, R = np.array(P), np.array(R, float)
+        ridden = np.arange(seconds + 1) if stopped is None else np.r_[0, np.cumsum(~np.asarray(stopped, bool))]
+        P, R = np.array(P), np.interp(np.array(R, float), np.arange(ridden.size), ridden)   # rep starts: riding s
+        if len(R):
+            R[1::2] = R[::2] + np.diff(P)[::2]                                  # each rep keeps its planned length
         t = np.c_[start, start + rows[:, 0]]
         if len(P):
             t = np.where(t < P[0], t - P[0] + R[0], np.where(t > P[-1], t - P[-1] + R[-1], np.interp(t, P, R)))
-        else:
-            t = t + ride_start
-        t = np.clip(t, 0, seconds)
+        i = np.clip(np.searchsorted(ridden, t, "right") - 1, 0, ridden.size - 1)   # riding s -> ride s: after stops
+        t = np.clip(i + t - ridden[i], 0, seconds)
         out = np.c_[t, np.interp(rows[:, 1:], FRAC, knots), kind]
         return out[out[:, 1] > out[:, 0]]
 

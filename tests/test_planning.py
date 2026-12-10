@@ -861,8 +861,13 @@ def test_plan_timeline_follows_the_ride():
     assert (tl[:, 4] == 2).any() and tl[tl[:, 4] == 2, 0].min() > 1500                  # the missed one, between them
     plain = SessionScorer.timeline(w, knots, [], 99999)                         # nothing matched: the plan's clock
     assert tl[0, 0] == 1500 - plain[plain[:, 4] > 0][0, 0]                              # the warm-up just before rep 1
-    late = SessionScorer.timeline(w, knots, [], 99999, 1151)                     # recorded 19 min before pedalling
-    assert np.allclose(late[:, :2], plain[:, :2] + 1151) and np.allclose(SessionScorer.timeline(w, knots, reps, 99999, 1151), tl)
+    lead = np.r_[np.ones(1151, bool), np.zeros(99999 - 1151, bool)]             # recorded 19 min before pedalling
+    late, both = (SessionScorer.timeline(w, knots, r, 99999, lead) for r in ([], reps))
+    assert np.allclose(late[:, :2], plain[:, :2] + 1151) and np.allclose(both[both[:, 0] >= 1500], tl[tl[:, 0] >= 1500])
+    mid = np.zeros(99999, bool)
+    mid[1300:1420] = True                                                        # a 2-min stop: the plan's clock waits
+    paused = SessionScorer.timeline(w, knots, [], 99999, mid)
+    assert np.allclose(paused[:, :2], plain[:, :2] + 120 * (plain[:, :2] >= 1300))
     assert tl[:, 1].max() <= 99999 and SessionScorer.timeline(w, knots, [], 600)[:, 1].max() == 600   # cut at the ride's end
     assert np.allclose(tl[tl[:, 4] == 1, 2], blocks[0][0, 1])                          # watts as scored
     assert np.isclose(work[(work[:, 0] >= 1500) & (work[:, 1] <= 1500 + blocks[0][:, 0].sum()), 1].max() - 1500,

@@ -667,7 +667,7 @@ def activity_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict:
                             "anchors": {k: round(float(v)) for k, v in zip(("lt1", "cp", "map"), knots[1:4])},
                             "w_prime": round(w_prime) if w_prime else None}
         out["lthr"] = lthr
-        out["plan"] = planned_for_ride(proj, aid, knots, p.size, int(np.argmax(~stopped)) if (~stopped).any() else 0)
+        out["plan"] = planned_for_ride(proj, aid, knots, stopped)
         if out["plan"] and out["plan"]["type"] == "ramp":
             out["ramp"] = ramp_test_detail(proj, acts, aid, res)
         if out["plan"] and out["plan"]["type"] == "lsct":
@@ -713,9 +713,9 @@ def activity_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict:
     return out
 
 
-def planned_for_ride(proj, aid: str, knots, seconds: int, start: int = 0) -> dict | None:
+def planned_for_ride(proj, aid: str, knots, stopped: np.ndarray) -> dict | None:
     """The planned session this ride counts for (linked or matched) and its steps on the ride's clock
-    (SessionScorer.timeline from `start`, the first second ridden; minutes); None when it counts for none."""
+    (SessionScorer.timeline, waiting through the ride's `stopped` seconds; minutes); None when it counts for none."""
     from ..planning import PlanState, SessionScorer
     st = PlanState.load(proj.processed / "plan_state.json")
     key = next((k for k, p in st["planned"].items()
@@ -724,7 +724,7 @@ def planned_for_ride(proj, aid: str, knots, seconds: int, start: int = 0) -> dic
         return None
     p = st["planned"][key]
     c = p.get("compliance") or {}
-    tl = SessionScorer.timeline(st.workout(key), knots, c.get("reps") or [], seconds, start)
+    tl = SessionScorer.timeline(st.workout(key), knots, c.get("reps") or [], stopped.size, stopped)
     return {"key": key, "type": p.get("type"), "title": p.get("title") or "", "result": c.get("result"),
             "linked": bool(p.get("ride")),
             "steps": [[round(a / 60, 4), round(b / 60, 4), round(lo), round(hi), int(k)] for a, b, lo, hi, k in tl]}
