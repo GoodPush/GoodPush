@@ -65,6 +65,8 @@ const WEEK = "mt-1 grid grid-cols-7 gap-1.5";                            // a fi
 const MAINT_NOTE = "m-0 text-sm text-muted max-md:mb-2.5";               // Data and model: what a button does, beside it
 
 class SettingsPage extends Page {
+  restoreFile = "";            // a backup dropped on the app, waiting in the Restore form (offerRestore)
+
   html() {
     const G = S.garmin_api || {}, st = S.settings || {}, I = S.intervals_icu || {}, GH = S.google_health || {};
     const last = G.last_sync?.at ? G.last_sync.at.slice(0, 16).replace("T", " ") : null;
@@ -181,7 +183,7 @@ class SettingsPage extends Page {
     <p class="${NOTE} mt-0 mb-2">A backup made on another computer: its athlete is added here, with
       their sign-ins, and the app switches to them.</p>
     <div class="${ROW}">
-      <label class="f flex-2">Backup file (its whole path) <input class="input" type="text" id="rsfile" spellcheck="false"></label>
+      <label class="f flex-2">Backup file (its whole path, or drop it on the app) <input class="input" type="text" id="rsfile" spellcheck="false" value="${esc(this.restoreFile)}"></label>
       <label class="f">Its passphrase <input class="input" type="password" id="rspass" autocomplete="off"></label></div>
     <div class="${ROW}">
       <label class="f">Name here (optional) <input class="input" type="text" id="rsname" spellcheck="false"></label>
@@ -201,7 +203,19 @@ class SettingsPage extends Page {
     const file = $("#rsfile").value.trim();
     if (!file) { toast.show("Give the backup file's path"); return; }
     if (await api.action({action: "athlete_restore", file, passphrase: $("#rspass").value, name: $("#rsname").value.trim(),
-      folder: $("#rsfolder").value.trim()}, "Restoring…")) $("#rspass").value = "";
+      folder: $("#rsfolder").value.trim()}, "Restoring…")) { $("#rspass").value = ""; this.restoreFile = ""; }
+  }
+
+  // a backup dropped on the app (ExportDrop): its copy here in the Restore form, the section open
+  offerRestore(file) {
+    this.restoreFile = file;
+    const box = $("#rsfile");
+    if (box) {
+      box.value = file;
+      $("#set-backup").open = true;
+      $("#set-backup").scrollIntoView({block: "start"});
+    } else location.hash = "#settings/backup";
+    toast.show("A GoodPush backup: give its passphrase, then Restore");
   }
 
   peersCard() {

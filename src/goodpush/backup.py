@@ -21,12 +21,14 @@ from pathlib import Path, PurePosixPath
 
 from .athletes import NAME, Athletes
 from .folders import Folders
+from .importer import BACKUP_MANIFEST
 from .progress import Progress
 
 
 class BackupRules:
     """What of an athlete folder and their credentials folder goes in, and how (paths relative, with /)."""
-    LEFT_OUT = (".goodpush-sync", "data/processed/jax_cache", "data/processed/physio_nuts.*", "logs")
+    LEFT_OUT = (".goodpush-sync", "data/processed/jax_cache", "data/processed/physio_nuts.*", "logs",
+                "data/uploads")                      # exports and backups dropped on the app (server.save_upload)
     LEFT_OUT_NAMES = ("*.pkl", "*.lock", "*.peer-tmp", "*.part", "*.log", ".DS_Store", "Thumbs.db", "__pycache__",
                       "*.pyc")
     SECRET_NAMES = ("key.txt", "app_key", "*token*", "*secret*", "*credential*")   # sealed (as PeerRules skips them)
@@ -89,10 +91,13 @@ class Sealed:
 
 class Backup:
     """Athlete `name`'s folder and credentials folder in one .zip: `write(out, passphrase)` -> the manifest.
-    In the zip: backup.json (what, from where, every file's size and time), athlete/... and sign-ins.sealed."""
+    In the zip: backup.json (what, from where, every file's size and time), athlete/... and sign-ins.sealed.
+    The athlete folder's logs/backups.json keeps this computer's last backup and restore of them (Diagnostics);
+    logs/ stays on this computer (neither backups nor peer sync take it)."""
     FORMAT = 1
-    MANIFEST, FOLDER, SEALED = "backup.json", "athlete/", "sign-ins.sealed"
+    MANIFEST, FOLDER, SEALED = BACKUP_MANIFEST, "athlete/", "sign-ins.sealed"
     ATHLETE, CREDENTIALS = "athlete", "credentials"          # the sealed files' two places
+    RECORD = "logs/backups.json"                             # {"backup": {...}, "restored": {...}}
     MB = 1 << 20
 
     def __init__(self, root: Path, name: str, secrets: Path | None, progress=print):
@@ -136,6 +141,7 @@ class Backup:
     def write(self, out: Path, passphrase: str = "") -> dict:
         """the .zip at `out` (written whole: a .part file swapped in); no passphrase: the sign-ins left out"""
         from . import __version__
+        from .sync.peer import SYNC_FORMAT
         out = Path(out)
         files, secret = self.athlete_files()
         creds = self.credential_files()
@@ -154,15 +160,36 @@ class Backup:
                     box |= {f"{self.CREDENTIALS}/{r}": (self.secrets / r).read_bytes() for r in creds}
                     z.writestr(self.SEALED, json.dumps(Sealed.seal(box, passphrase)))
                     sealed = sorted(box)
-                manifest = {"format": self.FORMAT, "goodpush": __version__, "made": time.strftime("%Y-%m-%d %H:%M"),
-                            "athlete": self.name, "machine": socket.gethostname(), "files": listed,
+                manifest = {"format": self.FORMAT, "goodpush": __version__, "sync_format": SYNC_FORMAT,
+                            "made": time.strftime("%Y-%m-%d %H:%M"), "athlete": self.name,
+                            "machine": socket.gethostname(), "files": listed,
                             "sealed": sealed, "sign_ins_left_out": not sealed and bool(secret or creds)}
                 z.writestr(self.MANIFEST, json.dumps(manifest, indent=1))
             os.replace(part, out)
         except BaseException:
             part.unlink(missing_ok=True)
             raise
+        self.note(self.root, "backup", {"at": manifest["made"], "file": str(out), "files": len(listed),
+                                        "mb": round(out.stat().st_size / self.MB), "sign_ins": bool(sealed)})
         return manifest
+
+    @classmethod
+    def notes(cls, root: Path) -> dict:
+        """this computer's last backup and restore of the athlete in `root` ({} when none)"""
+        try:
+            return json.loads((Path(root) / cls.RECORD).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    @classmethod
+    def note(cls, root: Path, what: str, entry: dict) -> None:
+        """keep `entry` as the last `what` ("backup" / "restored") in RECORD, written whole"""
+        rec = cls.notes(root) | {what: entry}
+        p = Path(root) / cls.RECORD
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        os.replace(tmp, p)
 
     def add(self, z: zipfile.ZipFile, rel: str) -> list[int]:
         """one file in; [size, mtime_ns] as it went in"""
@@ -195,6 +222,10 @@ class Restore:
         if self.manifest.get("format") != Backup.FORMAT:
             raise ValueError(f"This backup's format ({self.manifest.get('format')}) is not this goodpush's "
                              f"({Backup.FORMAT}): update goodpush.")
+        from .sync.peer import SYNC_FORMAT
+        if int(self.manifest.get("sync_format") or 0) > SYNC_FORMAT:     # its plan and settings files are newer
+            raise ValueError(f"This backup is from a newer GoodPush ({self.manifest.get('goodpush')}): update "
+                             "GoodPush here first.")
         self.name = (name or self.manifest["athlete"]).strip().lower()
         if not NAME.match(self.name):
             raise ValueError("An athlete name is lower-case letters, digits, - or _ (give one with --name).")
@@ -265,6 +296,9 @@ class Restore:
         home = self.machine_settings()
         placed, kept = self.credentials(sealed, replace)
         self.reg.add(self.name, self.folder, default=default)
+        m = self.manifest
+        Backup.note(self.folder, "restored", {"at": time.strftime("%Y-%m-%d %H:%M"), "made": m.get("made"),
+                                              "goodpush": m.get("goodpush"), "machine": m.get("machine")})
         return {"folder": self.folder, "files": len(files), "sign_ins": placed, "kept": kept, "home": home}
 
     @staticmethod

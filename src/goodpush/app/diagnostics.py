@@ -260,6 +260,22 @@ class Diagnostics:
             facts.append(Fact("First / last activity", f"{d.min()} / {d.max()}"))
         facts.append(Fact("Days of data", str(0 if daily is None else len(daily))))
         facts.append(Fact("Athlete folder size", self.size(self.proj.root)))
+        return facts + self.backup_facts()
+
+    def backup_facts(self) -> list[Fact]:
+        """this computer's last backup of the athlete, and the backup they were restored from (backup.Backup)"""
+        from ..backup import Backup
+        rec = Backup.notes(self.proj.root)
+        b, r = rec.get("backup"), rec.get("restored")
+        facts = [Fact("Last backup", f"{b.get('at')}, {b.get('mb')} MB, {b.get('files')} files, "
+                                     + ("sign-ins sealed" if b.get("sign_ins") else "without sign-ins")
+                      if b else "none from this computer")]
+        if b:
+            facts.append(Fact("Last backup file", str(b.get("file") or "–"), private=True))
+        if r:
+            facts += [Fact("Restored here", f"{r.get('at')}, from a backup made {r.get('made')} by GoodPush "
+                                            f"{r.get('goodpush')}"),
+                      Fact("Restored from computer", str(r.get("machine") or "–"), private=True)]
         return facts
 
     def sources(self) -> list[Fact]:

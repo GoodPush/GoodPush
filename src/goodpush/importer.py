@@ -18,10 +18,13 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 SKIP_PREFIXES = ("media/", "__macosx/")
+BACKUP_MANIFEST = "backup.json"     # backup.Backup.MANIFEST: a GoodPush backup (it holds Garmin exports too)
 
 
 def _detect(names: list[str]) -> tuple[str | None, str]:
     """Return (kind, root_prefix) from a list of archive-relative posix paths."""
+    if BACKUP_MANIFEST in names:
+        return "backup", ""
     low = [n.lower() for n in names]
     for n, l in zip(names, low):
         p = PurePosixPath(l)
@@ -38,13 +41,13 @@ def _detect(names: list[str]) -> tuple[str | None, str]:
 
 
 def export_kind(path: str | Path) -> str | None:
-    """"strava" / "garmin" for an account export .zip, else None."""
+    """"strava" / "garmin" for an account export .zip, "backup" for a GoodPush backup, else None."""
     try:
         with zipfile.ZipFile(path) as z:
             kind, _ = _detect([n for n in z.namelist() if not n.endswith("/")])
     except (OSError, zipfile.BadZipFile):
         return None
-    return kind if kind in ("strava", "garmin") else None
+    return kind if kind in ("strava", "garmin", "backup") else None
 
 
 def _safe_target(base: Path, rel: str) -> Path | None:
@@ -73,6 +76,9 @@ def import_path(proj, src: str | Path, progress=print) -> str:
     else:
         raise ValueError(f"{src}: expected a Strava/Garmin export .zip, a folder, or .fit files")
     kind, root = _detect(names)
+    if kind == "backup":
+        raise ValueError(f"{src.name} is a GoodPush backup: restore it with `goodpush restore` or in "
+                         "Settings > Backup.")
     if kind is None:
         raise ValueError(f"{src}: doesn't look like a Strava export (no activities.csv) or a "
                          "Garmin export (no DI_CONNECT folder)")

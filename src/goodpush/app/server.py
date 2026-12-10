@@ -558,16 +558,18 @@ class FullModelRun:
 
 UPLOAD_MAX = 20 * 1024 ** 3       # bytes: an account export with years of data is a few GB
 UPLOAD_CHUNK = 1 << 20
+UPLOAD_DIR = "uploads"            # in data/: what was dropped on the page (a restored backup is deleted after)
 
 
 def save_upload(proj, rfile, length: int, name: str) -> tuple[Path, str]:
-    """An account export dropped on the page: streamed to data/uploads/ (in chunks: it can be GBs) and
-    checked to be a Strava or Garmin export. Returns (path, kind); raises ValueError otherwise."""
+    """An account export (or a GoodPush backup) dropped on the page: streamed to data/uploads/ (in chunks: it can
+    be GBs) and checked to be a Strava or Garmin export or a backup. Returns (path, kind); raises ValueError
+    otherwise."""
     import re
     from ..importer import export_kind
     if not 0 < length <= UPLOAD_MAX:
         raise ValueError("send the export's .zip (up to 20 GB)")
-    d = proj.processed.parent / "uploads"
+    d = proj.processed.parent / UPLOAD_DIR
     d.mkdir(parents=True, exist_ok=True)
     dest = d / (re.sub(r"[^A-Za-z0-9._-]", "_", Path(name).name) or "export.zip")
     part, left = dest.with_name(dest.name + ".part"), length
@@ -1902,13 +1904,17 @@ class AthleteSwitch:
                            f"backup's instead?", "title": "Replace sign-ins?", "yes": "Use the backup's",
                     "no": "Keep this computer's", "answer": "replace"}
         switch = not self.why_not()
+        dropped = p.resolve().parent == (self.data.proj.processed.parent / UPLOAD_DIR).resolve()
         started = self.ranges.jobs.start(f"Restoring {r.name}",
-                                         lambda log: self.restoring(r, passphrase, bool(replace), switch, log))
+                                         lambda log: self.restoring(r, passphrase, bool(replace), switch, log, dropped))
         return {"started": bool(started), "busy": not started}
 
-    def restoring(self, r, passphrase: str, replace: bool, switch: bool, log) -> None:
+    def restoring(self, r, passphrase: str, replace: bool, switch: bool, log, dropped: bool = False) -> None:
+        """`dropped`: the backup was dropped on the app (a copy in data/uploads): deleted once restored"""
         r.progress = log
         done = r.run(passphrase, replace=replace)
+        if dropped:
+            r.path.unlink(missing_ok=True)
         log(f"{r.name}: {done['files']} files in {done['folder']}.")
         if done["sign_ins"]:
             log(f"Sign-ins: {len(done['sign_ins'])} files.")
@@ -2522,6 +2528,11 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                                              self.headers.get("X-Filename") or "export.zip")
                 except ValueError as e:
                     return self._json({"error": str(e)}, 400)
+                if kind == "backup":                 # restored from Settings > Backup (passphrase, name, folder)
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        path.unlink(missing_ok=True)
+                        return self._json({"error": "Restore a backup on the computer running goodpush."}, 400)
+                    return self._json({"kind": kind, "file": str(path)})
 
                 def job(log):
                     from ..importer import import_path

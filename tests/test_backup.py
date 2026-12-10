@@ -38,7 +38,8 @@ def athlete(root: Path) -> Path:
              "data/processed/activities.parquet": "table", "data/processed/streams.h5": "h5" * 1000,
              "data/plans.json": "{}", "reports/results.json": "{}", "key.txt": "an old api key",
              "data/processed/jax_cache/x.bin": "cache", "data/processed/physio_nuts.ckpt": "running",
-             "data/processed/_profile.pkl": "pickle", "logs/app.log": "log", ".goodpush-sync/base/a": "base"}
+             "data/processed/_profile.pkl": "pickle", "logs/app.log": "log", ".goodpush-sync/base/a": "base",
+             "data/uploads/export.zip": "a dropped export"}
     for rel, body in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(body, encoding="utf-8")
@@ -70,7 +71,7 @@ def test_the_backup_holds_the_folder_and_seals_the_sign_ins(made):
     assert {"athlete/goodpush.toml", "athlete/data/raw/strava/activities/r1.fit", "athlete/data/processed/streams.h5",
             "athlete/reports/results.json", Backup.MANIFEST, Backup.SEALED} <= names
     assert not any(x in n for n in names for x in ("jax_cache", "physio_nuts", ".pkl", "logs/", ".goodpush-sync",
-                                                   "key.txt"))
+                                                   "key.txt", "uploads/"))
     assert m["sealed"] == ["athlete/key.txt", "credentials/garmin_personal_api.json", "credentials/garmin_tokens/"
                            "oauth.json", "credentials/intervals_icu.json"]           # no pairing files
     raw = zipfile.ZipFile(out).read(Backup.SEALED)
@@ -98,6 +99,59 @@ def test_a_restore_puts_everything_in_its_place(made, tmp_path):
     assert "# keep me" in toml and "# the trainer bar" in toml and "ftp_scale = 1.0" in toml      # comments kept
     assert not any(k in toml for k in ("serve", "downloads", "sync = true", "x = 10"))     # the old computer's own
     assert done["home"] == socket.gethostname() and f'home = "{socket.gethostname()}"' in toml
+
+
+def test_backup_and_restore_are_noted_for_diagnostics(made, tmp_path):
+    """logs/backups.json on each computer: the last backup there, and where a restored athlete came from"""
+    from types import SimpleNamespace
+    from goodpush.app.diagnostics import Diagnostics
+    out, m = made
+    b = Backup.notes(tmp_path / "old")["backup"]
+    assert b["file"] == str(out) and b["files"] == len(m["files"]) and b["sign_ins"] is True
+    dest = tmp_path / "new"
+    Restore(out, folder=dest, reg=Athletes(tmp_path / "machine"), progress=lambda *a: None).run("")
+    rec = Backup.notes(dest)
+    assert "backup" not in rec                                  # the old computer's note stays there (logs/)
+    assert rec["restored"]["made"] == m["made"] and rec["restored"]["machine"] == socket.gethostname()
+    facts = {f.label: f for f in Diagnostics(SimpleNamespace(root=dest)).backup_facts()}
+    assert facts["Last backup"].value == "none from this computer" and "Last backup file" not in facts
+    assert m["made"] in facts["Restored here"].value and facts["Restored from computer"].private
+    facts = {f.label: f for f in Diagnostics(SimpleNamespace(root=tmp_path / "old")).backup_facts()}
+    assert "sign-ins sealed" in facts["Last backup"].value and facts["Last backup file"].private
+    assert not facts["Last backup"].private
+
+
+@pytest.mark.filterwarnings("ignore:Duplicate name")
+def test_a_backup_from_a_newer_goodpush_is_refused(made, tmp_path):
+    from goodpush.sync.peer import SYNC_FORMAT
+    out, m = made
+    assert m["sync_format"] == SYNC_FORMAT
+    m["sync_format"], m["goodpush"] = SYNC_FORMAT + 1, "99.0"
+    with zipfile.ZipFile(out, "a") as z:
+        z.writestr(Backup.MANIFEST, json.dumps(m))
+    with pytest.raises(ValueError, match="newer GoodPush"):
+        Restore(out, folder=tmp_path / "new", reg=Athletes(tmp_path / "machine"))
+    del m["sync_format"]                                        # a backup from before the field: restored
+    with zipfile.ZipFile(out, "a") as z:
+        z.writestr(Backup.MANIFEST, json.dumps(m))
+    Restore(out, folder=tmp_path / "new", reg=Athletes(tmp_path / "machine"))
+
+
+def test_a_backup_is_not_taken_for_a_garmin_export(tmp_path):
+    """a backup holds data/raw/garmin/DI_CONNECT: dropped on the app it goes to Restore, not the Garmin import"""
+    import io
+    from types import SimpleNamespace
+    from goodpush.app.server import save_upload
+    from goodpush.importer import export_kind, import_path
+    zb = io.BytesIO()
+    with zipfile.ZipFile(zb, "w") as z:
+        z.writestr(Backup.MANIFEST, "{}")
+        z.writestr("athlete/data/raw/garmin/DI_CONNECT/DI-Connect-Fitness/x.json", "[]")
+    proj = SimpleNamespace(processed=tmp_path / "data" / "processed")
+    path, kind = save_upload(proj, io.BytesIO(zb.getvalue()), len(zb.getvalue()), "goodpush_backup_x.zip")
+    assert kind == "backup" == export_kind(path)
+    with pytest.raises(ValueError, match="GoodPush backup"):
+        import_path(SimpleNamespace(path=lambda k: tmp_path / k), path)
 
 
 def test_a_wrong_passphrase_writes_nothing_and_none_leaves_the_sign_ins_out(made, tmp_path):
@@ -188,8 +242,12 @@ def test_the_app_backs_up_and_restores_an_athlete(tmp_path, monkeypatch):
     asked = switch.restore(f'"{zipped}"', "pw", "second", str(tmp_path / "second"), None)
     assert asked["answer"] == "replace" and "garmin_personal_api.json" in asked["ask"]
     assert not (tmp_path / "second").exists()                              # nothing written before the answer
-    assert switch.restore(str(zipped), "pw", "second", str(tmp_path / "second"), True)["started"]
+    dropped = tmp_path / "first" / "data" / "uploads" / zipped.name       # as if dropped on the app (save_upload)
+    dropped.parent.mkdir(parents=True)
+    dropped.write_bytes(zipped.read_bytes())
+    assert switch.restore(str(dropped), "pw", "second", str(tmp_path / "second"), True)["started"]
     finished(jobs)
+    assert not dropped.exists() and zipped.exists()        # the dropped copy goes once restored, the user's own not
     assert data.proj.root == (tmp_path / "second").resolve()                # the app shows them
     assert json.loads((Athletes().secrets("second") / "garmin_personal_api.json").read_text())["key"] == "k"
 
@@ -201,3 +259,6 @@ def test_the_settings_page_has_the_backup_section():
                 '$("#rsgo")?.addEventListener'):
         assert act in js, act
     assert re.search(r'if \(d\.id === "set-backup"( \|\| [^)]*)?\) return;', js)   # nothing to save: no "unsaved" mark
+    assert "offerRestore(file) {" in js and 'value="${esc(this.restoreFile)}"' in js
+    drop = (Path(__file__).parents[1] / "src/goodpush/app/static/js/export_drop.js").read_text(encoding="utf-8")
+    assert 'j.kind === "backup"' in drop and "settingsPage.offerRestore(j.file)" in drop

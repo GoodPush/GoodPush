@@ -1,6 +1,8 @@
 // Account exports (Strava / Garmin .zip) dropped anywhere on the app, or chosen in the setup checklist: sent to
-// /api/upload (progress in the job chip), then imported by a job (ExportDrop).
+// /api/upload (progress in the job chip), then imported by a job (ExportDrop). A GoodPush backup goes to
+// Settings > Backup, to restore with its passphrase.
 import {jobs, toast} from "./api.js";
+import {settingsPage} from "./pages/settings.js";
 import {$, esc, SPINNER} from "./util.js";
 
 class ExportDrop {
@@ -19,6 +21,7 @@ class ExportDrop {
       let j = {};
       try { j = JSON.parse(xhr.responseText); } catch (err) { /* not JSON */ }
       if (xhr.status >= 400 || j.error) { chip.hidden = true; toast.show(j.error || "Upload failed"); return; }
+      if (j.kind === "backup") { chip.hidden = true; settingsPage.offerRestore(j.file); return; }
       toast.show(`${j.kind === "garmin" ? "Garmin" : "Strava"} export received – importing your history (a few minutes)…`);
       jobs.pollJob();
     };
