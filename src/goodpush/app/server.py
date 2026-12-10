@@ -2005,6 +2005,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
     ranges = DailyRanges(jobs, hub.home_here, lambda: data.proj, full_run)
     switcher = AthleteSwitch(data, hub, ranges)
     pages = OpenPages()
+    from .updates import UpdateCheck
+    updates = UpdateCheck()        # a newer GoodPush out? (at most once a day, [updates] check)
 
     def auto_sync():
         """While the app runs, if you turned it on ([garmin] auto_sync_hours > 0): pull from Garmin / intervals.icu /
@@ -2027,6 +2029,10 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
             try:
                 ranges.tick()                    # the model's ranges, in their own process (DailyRanges)
             except Exception:  # noqa: BLE001 - never stop the loop; the ranges keep their date
+                traceback.print_exc()
+            try:
+                updates.tick(data.proj.cfg)      # a newer GoodPush out? (UpdateCheck)
+            except Exception:  # noqa: BLE001 - never stop the loop
                 traceback.print_exc()
             time.sleep(60)
     threading.Thread(target=auto_sync, daemon=True, name="goodpush-auto-sync").start()
@@ -2391,6 +2397,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         if jobs.start("Updating plan for today", lambda log: _plan_only(proj, log)):
                             st["refreshing"] = True
                     st["code_stale"] = code_stale()              # goodpush updated since the app started
+                    st["update"] = updates.status(proj.cfg)      # a newer GoodPush out (UpdateCheck)
                     st["peers"] = hub.status()
                     st["athletes"] = switcher.status()
                     self._json(st)

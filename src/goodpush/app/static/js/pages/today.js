@@ -1,7 +1,7 @@
 // Today: one day at a time (#today, #today/2026-11-25): the verdict (its why open) and the session (its steps shown) in
 // one card, that morning's numbers; ‹ › (and the arrow keys, a swipe on a phone) step through the days (TodayPage). Sync state and setup
 // tasks are in the top bar (status_bar.js).
-import {Segmented} from "../controls.js";
+import {Pref, Segmented} from "../controls.js";
 import {Page} from "./page.js";
 import {api, S} from "../api.js";
 import {$, addDays, esc, fmt, hhmm} from "../util.js";
@@ -34,6 +34,8 @@ const STRIP = "grid overflow-hidden rounded-box border border-line bg-surface";
 const CELL = "min-w-0 py-2.5 shadow-[1px_0_0_var(--line),0_1px_0_var(--line)]";
 
 class TodayPage extends Page {
+  later = new Pref("today.update_later", "");     // the new version you said "Later" to: hidden until the next one
+
   // the day shown: #today/YYYY-MM-DD, else today
   day() {
     const a = router.routeArg(), td = today();
@@ -223,15 +225,25 @@ class TodayPage extends Page {
 
   html() {
     const td = today();
-    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card text-muted">No data yet. Connect Garmin
+    if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.updateLine()}${this.nudge(td)}<div class="card text-muted">No data yet. Connect Garmin
       or intervals.icu (the sync icon at the top: two arrows) or drop your Garmin or Strava export (.zip) anywhere on this page.</div>`;
     const d = this.day();
     return `${this.header(d)}
+      ${this.updateLine()}
       ${this.nudge(d)}
       <div class="mb-4.5 grid grid-cols-1 overflow-hidden rounded-box border border-line bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">${this.verdict(d)}${this.session(d)}</div>
       ${this.strip(d)}
       ${this.testLine(d)}
       ${this.numbers(d)}`;
+  }
+
+  // a newer GoodPush is out (app.updates.UpdateCheck): where to get it, until you install it or say Later to it
+  updateLine() {
+    const u = S.update || {};
+    if (!u.newer || this.later.value === u.latest) return "";
+    return `<div class="card mb-3.5 flex flex-wrap items-center gap-3 text-sm" id="update"><span class="min-w-0 flex-[1_1_260px]"><b>GoodPush ${esc(u.latest)} is out</b>
+      <span class="text-muted">(you have ${esc(u.current)}). Install it over this one: your data stays.</span></span>
+      <a class="btn btn-sm btn-primary" href="${esc(u.url)}" target="_blank" rel="noopener">Download</a><button class="btn btn-sm btn-ghost" id="updatelater" type="button">Later</button></div>`;
   }
 
   // a test ridden on day d or the day before: what it told the model (models.physio.TestGain), linking to the ride
@@ -243,6 +255,7 @@ class TodayPage extends Page {
   }
 
   wire() {
+    $("#updatelater")?.addEventListener("click", () => { this.later.set(S.update.latest); $("#update").remove(); });
     document.querySelectorAll("[data-ride-key]").forEach((b) => b.addEventListener("click", () => rideIt(b.dataset.rideKey)));
     if ($("#feel")) new Segmented("#feel", (b) => api.action({action: "override", value: b.dataset.v}, "Adjusting today's plan…"));
   }

@@ -191,11 +191,22 @@ class Diagnostics:
         return [Fact("GoodPush", __version__),
                 Fact("Running as", "the installed app" if installed else "from source (a development install)"),
                 Fact("Updated since it started", "yes: restart it to run the new version" if self.code_stale else "no"),
+                *self.update_facts(),
                 Fact("Started", time.strftime("%Y-%m-%d %H:%M", time.localtime(self.STARTED))),
                 Fact("Computer", f"{system} ({platform.machine()})"),
                 Fact("Python", platform.python_version()),
                 Fact("Port", f"{self.port}" + (" (also on your network: --lan)" if self.lan else ""), private=True),
                 Fact("Last job", f"{job} ({state})" if job else "none since it started")]
+
+    def update_facts(self) -> list[Fact]:
+        """the update check (UpdateCheck): the latest version it saw and when it last asked."""
+        from .updates import UpdateCheck
+        u = UpdateCheck().status(self.proj.cfg)
+        if not u["on"]:
+            return [Fact("Update check", "off ([updates] check)")]
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(u["checked"])) if u["checked"] else "not yet"
+        latest = (u["latest"] + (" (newer: download it)" if u["newer"] else " (you have it)")) if u["latest"] else "unknown"
+        return [Fact("Latest version", latest), Fact("Update check", f"on, last asked {when}")]
 
     def model(self) -> list[Fact]:
         from ..models.physio import PhysioDiagnostics, PhysioRun

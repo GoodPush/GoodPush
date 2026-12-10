@@ -138,6 +138,11 @@ home = ""
 serve = true
 share_sign_ins = false
 
+# check = the app asks GitHub once a day for the latest GoodPush version and tells you on Today when a newer
+# one is out (only the version number is fetched; nothing of yours is sent).
+[updates]
+check = true
+
 # Ride on the trainer with a small always-on-top bar: `goodpush ride` (ANT+ USB stick;
 # pip install -e goodpush[ride]). The devices you pick (`goodpush ride --pick`) are kept per machine
 # in ride_devices.json in goodpush's own folder on that computer, not here.

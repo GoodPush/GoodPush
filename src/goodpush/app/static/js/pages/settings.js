@@ -114,7 +114,7 @@ class SettingsPage extends Page {
   ${toml(["plan", "athlete", "ftp", "load", "physio", "events", "analysis"])}
 
   <h2 class="${GROUP}">App and data</h2>
-  ${toml(["ride", "ingest", "paths"])}
+  ${toml(["ride", "updates", "ingest", "paths"])}
   ${LOCAL ? this.section("backup", `Backup ${hint(BACKUP_TIP)}`, "Everything in one file, for another computer", this.backupCard(st)) : ""}
   ${this.section("data", "Data and model", lastRun ? `last analysis ${esc(lastRun)}` : "Not analysed yet", `<div class="card">
     <div class="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2.5 max-md:grid-cols-1 max-md:gap-1">

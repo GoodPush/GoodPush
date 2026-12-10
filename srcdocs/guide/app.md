@@ -9,7 +9,8 @@ One card for the day: this morning's verdict from your sleep, HRV and resting he
 form, as green (good to go), amber (go easier) or red (rest or easy only), with **How do you feel?** (Normal / A bit
 off / Sick, which adjusts the plan) and **Why** for the signs behind it. Next to it today's session with its shape,
 **▶ Ride it now**, **Mark done** / **Skipped** and the workout files; **Steps and why** has the watt targets. Below,
-this morning's numbers and the next session.
+this morning's numbers and the next session. When a newer GoodPush is out, a line at the top says so, with
+**Download** (install it over this one: your data stays) and **Later** (hidden until the next version).
 
 **‹ ›** beside the date (or the ← → keys, or a swipe on a phone) step to the days before and after: what you rode
 and that morning's numbers, or what's planned.

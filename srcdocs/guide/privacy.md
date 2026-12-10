@@ -18,6 +18,8 @@ server, account or tracking of its own. Nothing is sent anywhere unless you set 
   ([details](computers.md#one-athlete-on-several-computers)).
 * **Your phone**, if you start the app with `--lan`: only on your Wi-Fi, with a private key.
 * **`reports/dashboard.html`** loads its charting library from the internet when you open it.
+* **GitHub, for new versions**: once a day the app asks GitHub for the latest GoodPush version number, to tell you on
+  Today when a newer one is out. Nothing of yours goes with it. Turn it off in Settings > Updates.
 * **GitHub**, only when you click a link to it (Report a problem, the guide). The app fills in its version and your
   type of computer in the form; nothing is posted until you press Submit on GitHub, and you see everything first.
 

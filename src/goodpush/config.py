@@ -41,6 +41,7 @@ DEFAULTS = {
     "intervals_icu": {"pull": False},   # rides and mornings from intervals.icu (sync.intervals_icu.IcuPull)
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
     "sync": {"home": "", "serve": True, "share_sign_ins": False},
+    "updates": {"check": True},        # a newer GoodPush out? (app.updates.UpdateCheck)
     "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
     "events": [],
 }
@@ -175,6 +176,10 @@ SETTINGS = {
                 "listen for them (home network / Tailscale addresses only either way)"),
         setting("share_sign_ins", "bool", "Give paired computers the Garmin / intervals.icu keys", "this computer only: "
                 "they can then use them themselves while home is off (handed over encrypted at each sync)"),
+    ]},
+    "updates": {"title": "Updates", "then": "nothing", "fields": [
+        setting("check", "bool", "Tell me when a new GoodPush is out", "asks GitHub once a day for the latest "
+                "version number; nothing of yours is sent"),
     ]},
     "ingest": {"title": "Importing", "then": "reanalyse", "fields": [
         setting("workers", "int", "Parallel readers", "0 = automatic (CPU count - 1)", lo=0, hi=64),

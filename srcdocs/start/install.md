@@ -40,7 +40,7 @@ and your keys and sign-ins in GoodPush's own folder on this computer:
 To keep either somewhere else, e.g. on another drive: quit GoodPush, move the folder there, and set the environment
 variable `GOODPUSH_HOME` (your data) or `GOODPUSH_CONFIG` (keys and sign-ins) to its new place. Earlier versions kept
 the data one folder up and the keys in `~/.goodpush`; GoodPush moves them to the places above once, by itself. **To update**, install the new version over
-the old one: your data stays. Next: [get your data in](data.md).
+the old one: your data stays. The app tells you on Today when a new version is out (Settings > Updates). Next: [get your data in](data.md).
 
 ### ANT+ USB stick (for riding on a trainer)
 
