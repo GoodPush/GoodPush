@@ -882,7 +882,7 @@ def test_at_your_hours_goes_to_the_hours_setting():
     assert '!e.target.closest("a") && e.target.closest(".ws")' in cal          # the week's own click leaves the link be
     assert 'const want = router.routeArg(), [secId, key] = want.split("/");' in settings
     jump = settings.split("  jumpTo(section, key) {", 1)[1].split("\n  }\n", 1)[0]
-    assert '.setting[data-key="${CSS.escape(key)}"]' in jump and ".focus(" in jump and '"lit"' in jump
+    assert '.setting[data-key="${k}"]' in jump and "CSS.escape(key)" in jump and ".focus(" in jump and '"lit"' in jump
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert ".setting.lit{" in css and "a.hrlim{" in css
 
@@ -1032,3 +1032,16 @@ def test_checkboxes_are_square_and_keep_their_tick_colour():
     assert re.search(r"^\.checkbox \{ border-radius:4px \}", src, re.M)
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert "input:not(.checkbox)" in css and re.search(r"\.checkbox\{border-radius:4px\}", css)
+
+
+def test_setup_lets_a_rider_choose_garmin_or_intervals_icu():
+    """2026-12-09: the setup checklist's first step is Garmin or intervals.icu; each links to its key in Settings
+    (#settings/keys/<garmin|icu>, a data-jump block), and saving the intervals.icu key can turn its pull on."""
+    bar = (JS / "status_bar.js").read_text(encoding="utf-8")
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    assert 'href="#settings/keys/garmin"' in bar and 'href="#settings/keys/icu"' in bar
+    assert "!!I.pull" in bar                                  # choosing intervals.icu finishes the step
+    assert 'data-jump="garmin"' in settings and 'data-jump="icu"' in settings
+    assert "[data-jump=" in settings.split("  jumpTo(section, key) {", 1)[1].split("\n  }\n", 1)[0]
+    assert '{action: "icu_key", key: k, pull}' in settings
+    assert 'section: "intervals_icu", values: {pull: on}' in settings

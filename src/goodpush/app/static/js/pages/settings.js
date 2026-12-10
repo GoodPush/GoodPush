@@ -29,7 +29,12 @@ const PEERS_TIP = "Pair your computers once; goodpush keeps rides, health data, 
   "• Your own network only, encrypted, paired with a code\n" +
   "• Sign-ins stay on each computer, unless you share the Garmin / intervals.icu keys (encrypted)";
 
-const BACKUP_TIP = "Everything of this athlete in one file, to keep or to take to a new computer.\n" +
+// bringing data in from intervals.icu, under its key
+const ICU_PULL_NOTE = "For a rider whose watch and apps send everything to intervals.icu instead of Garmin: your rides " +
+  "with their files, sleep, HRV, resting HR and weight. Rides intervals.icu got from Strava can't be passed on: " +
+  "drop your Strava export (.zip) into the app for those. With Garmin connected too, Garmin's copy of a ride wins.";
+
+const BACKUP_TIP ="Everything of this athlete in one file, to keep or to take to a new computer.\n" +
   "• Rides, health data, plan, model fits and settings\n" +
   "• Sign-ins too when you give a passphrase (sealed with it)\n" +
   "• Restoring adds the athlete on that computer; pair your computers again afterwards";
@@ -71,7 +76,7 @@ class SettingsPage extends Page {
     const peers = (S.peers?.computers || []).length, inc = S.incyclist || {};
     const lastRun = S.generated ? new Date(S.generated).toLocaleString(undefined, {weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}) : "";
     const toml = (secs) => secs.map((sec) => this.settingsCard(sec)).join("");
-    this.firstOpen = G.configured ? [] : ["keys"];     // nothing set up yet: start at the keys
+    this.firstOpen = G.configured || I.pull ? [] : ["keys"];     // nothing set up yet: start at the keys
     return `
   <h1>Settings</h1>
   <div class="flex flex-wrap items-start justify-between gap-3">
@@ -83,10 +88,10 @@ class SettingsPage extends Page {
   ${this.section("garmin", "Garmin connection", G.configured ? (last ? `last check ${esc(last)}` : "Connected") : this.state(false, "", "Not connected"), `<div class="card">
     ${garmin}
     <div class="${ROW} mt-4">
-      <label class="f max-w-60">Also check Garmin by itself every (hours, 0 = off: only when you press Update now)
+      <label class="f max-w-60">Also check Garmin by itself every (hours; 24 = daily, 0 = off: only when you press Update now)
         <input class="input" type="number" id="autoh" min="0" max="48" step="1" value="${esc(st.auto_sync_hours ?? 0)}"></label>
       <button class="btn btn-sm self-end" id="saveauto">Save</button></div>
-    <p class="${NOTE} mt-2 mb-0">Off by default; never when the app opens. When on, it only runs while <code>goodpush app</code> is open. Pulls sleep, resting HR, HRV, stress, Body Battery, weight and new rides with their .fit files.</p>
+    <p class="${NOTE} mt-2 mb-0">Off by default. When on, it runs once the last update is that many hours old (24 = daily), only while <code>goodpush app</code> is open and not in its first 10 minutes. Pulls sleep, resting HR, HRV, stress, Body Battery, weight and new rides with their .fit files.</p>
     ${LOCAL ? `<details class="mt-3"><summary class="text-sm">Browser script (fallback; also gets Garmin's Training Readiness score)</summary>
       <div class="${STEPS}">
         <div><span class="${STEP_NUM}">1</span><button class="btn btn-sm" id="copysnip">Copy Garmin script</button></div>
@@ -141,9 +146,11 @@ class SettingsPage extends Page {
 
   jump(id, text) { return `<a href="#settings/${id}">${esc(text)}</a>`; }
 
-  // scroll to an open section, or to its setting `key` (centred, focused and briefly lit) when it has one
+  // scroll to an open section, or to its setting `key` (centred, focused and briefly lit) when it has one, or to
+  // a block marked data-jump="key" (the API keys' Garmin / intervals.icu, from the setup checklist)
   jumpTo(section, key) {
-    const field = key && section.querySelector(`.setting[data-key="${CSS.escape(key)}"]`);
+    const k = key && CSS.escape(key);
+    const field = k && section.querySelector(`.setting[data-key="${k}"], [data-jump="${k}"]`);
     if (!field) { section.scrollIntoView({block: "start"}); return; }
     field.scrollIntoView({block: "center"});
     field.querySelector("input, select")?.focus({preventScroll: true});
@@ -285,13 +292,21 @@ class SettingsPage extends Page {
   }
 
   icuCard() {
-    const I = S.intervals_icu || {}, lp = I.last_push || {};
+    const I = S.intervals_icu || {}, lp = I.last_push || {}, pl = I.last_pull || {};
     const sent = lp.at ? `Last sent ${esc(lp.at.slice(0, 16).replace("T", " "))}: ${fmt(lp.sent)} workout(s)${lp.deleted ? `, ${fmt(lp.deleted)} removed` : ""}.` : "Nothing sent yet.";
     const body = I.configured ? `
     <div class="${ROW}"><button class="btn btn-primary" data-act="icu_push">Send plan now</button><span class="${NOTE}">${esc(sent)}</span></div>`
       : `<p class="${NOTE} m-0">Add your intervals.icu key under ${this.jump("keys", "API keys")}.</p>`;
+    const pulled = !I.pull ? "" : `<div class="${ROW} mt-3"><button class="btn" data-act="garmin_sync">Update now</button>
+      <span class="${NOTE}">${pl.at ? `Rides and mornings: last update ${esc(pl.at.slice(0, 16).replace("T", " "))}, ${fmt(pl.total)} activities${pl.strava_only ? `; ${fmt(pl.strava_only)} from Strava not passed on` : ""}${pl.stopped ? ` – ${esc(pl.stopped)}` : ""}` : "Rides and mornings: not brought in yet"}</span></div>
+    <div class="${ROW} mt-3">
+      <label class="f max-w-65">Also check intervals.icu by itself every (hours; 24 = daily, 0 = off)
+        <input class="input" type="number" id="icuautoh" min="0" max="48" step="1" value="${esc(S.settings?.auto_sync_hours ?? 0)}"></label>
+      <button class="btn btn-sm self-end" id="icusaveauto">Save</button></div>
+    <p class="${NOTE} mt-2 mb-0">New rides and each morning's sleep, HRV and resting HR, once the last update is that old, while the app is open.
+      The same setting checks Garmin when that is connected too.</p>`;
     return `<div class="card">
-    ${body}
+    ${body}${pulled}
     <p class="mt-3 mb-0 text-sm">This is how your workouts get to your watch, bike computer and training apps: goodpush sends the next
       ${fmt(I.days || 14)} days of your plan to your intervals.icu calendar, and intervals.icu passes them on.</p>
     <ol class="${HOW} mt-2 mb-0">
@@ -341,7 +356,7 @@ class SettingsPage extends Page {
       Add or change keys from the app on your PC (they never travel over Wi-Fi).</div>`;
     return `<div class="card">
     <p class="${NOTE} mt-0 mb-3">Stored only on this PC, in goodpush's own folder, never in the project or sent to other computers.</p>
-    <h3 class="mt-0 mb-1.5">Garmin Personal API</h3>
+    <div data-jump="garmin"><h3 class="mt-0 mb-1.5">Garmin Personal API</h3>
     <div class="${ROW}">${G.configured ? `${saved(G)}<span class="${NOTE}">· Garmin emails you before it expires</span>` : missing}</div>
     ${G.configured ? `<div class="${ROW} mt-2"><button class="btn btn-sm" id="testkey">Test key</button><button class="btn btn-sm" id="forgetkey">Remove key</button></div>
       <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.keyInput("Save new key")}</details>` : `
@@ -349,22 +364,28 @@ class SettingsPage extends Page {
         <li>Open <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Settings → Personal API Key</a> (signed in).</li>
         <li>Create a key (pick 365 days) and copy it – Garmin shows it only once.</li>
         <li>Paste it below.</li></ol>
-      ${this.keyInput("Save &amp; update")}`}
-    <h3 class="mt-4.5 mb-1.5">intervals.icu</h3>
+      ${this.keyInput("Save &amp; update")}`}</div>
+    <div data-jump="icu"><h3 class="mt-4.5 mb-1.5">intervals.icu</h3>
     <div class="${ROW}">${I.configured ? saved(I) : missing}</div>
-    ${I.configured ? `<div class="${ROW} mt-2"><button class="btn btn-sm" id="icuforget">Remove key</button></div>
-      <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.icuKeyInput()}</details>` : `
+    ${I.configured ? `<label class="mt-2 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="icupullon" ${I.pull ? "checked" : ""}>
+        Also bring in my rides, sleep and HRV from intervals.icu</label>
+      <div class="${ROW} mt-2"><button class="btn btn-sm" id="icuforget">Remove key</button></div>
+      <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.icuKeyInput(false)}</details>` : `
       <ol class="${HOW} mt-2 mb-2.5">
         <li>Open <a href="https://intervals.icu/settings" target="_blank" rel="noopener">intervals.icu → Settings</a> (signed in), scroll to <i>Developer Settings</i>.</li>
         <li>Click <i>API key</i>, even if it says (none), then generate the key and copy it.</li>
         <li>Paste it below.</li></ol>
-      ${this.icuKeyInput()}`}
+      ${this.icuKeyInput(!G.configured)}`}
+    <p class="${NOTE} mt-2 mb-0">${ICU_PULL_NOTE}</p></div>
   </div>`;
   }
 
-  icuKeyInput() {
+  // the key's field; `pull` (no key yet): the box "my data is there" starts ticked (no Garmin key either)
+  icuKeyInput(pull) {
     return `<div class="${ROW}"><input type="password" id="icukey" class="input min-w-50 flex-1" placeholder="intervals.icu API key" autocomplete="off" spellcheck="false">
-    <button class="btn btn-primary" id="icusave">Save key</button></div>`;
+    <button class="btn btn-primary" id="icusave">Save key</button></div>
+    ${S.intervals_icu?.configured ? "" : `<label class="mt-2 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="icupull" ${pull ? "checked" : ""}>
+      My rides, sleep and HRV are in intervals.icu: bring them in (my whole history, the first time)</label>`}`;
   }
 
   keyInput(label) {
@@ -511,10 +532,16 @@ class SettingsPage extends Page {
       });
     }
     $("#icusave")?.addEventListener("click", async () => {
-      const k = $("#icukey").value.trim();
+      const k = $("#icukey").value.trim(), pull = !!$("#icupull")?.checked;
       if (!k) { toast.show("Paste your key first"); return; }
-      await api.action({action: "icu_key", key: k}, "Key accepted by intervals.icu");
+      await api.action({action: "icu_key", key: k, pull},
+        pull ? "Key accepted – bringing in your history from intervals.icu…" : "Key accepted by intervals.icu");
       api.load();
+    });
+    $("#icupullon")?.addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      await api.saveOnly({action: "settings", section: "intervals_icu", values: {pull: on}},
+        on ? "On – press Update now to bring in your history" : "Off – rides and mornings no longer come from intervals.icu");
     });
     $("#icuforget")?.addEventListener("click", async () => {
       await api.action({action: "icu_forget"}, "intervals.icu key removed from this PC");
@@ -569,6 +596,8 @@ class SettingsPage extends Page {
     $("#rsgo")?.addEventListener("click", () => this.restore());
     $("#saveauto").addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",
       values: {auto_sync_hours: Number($("#autoh").value || 0)}}, "Saved"));
+    $("#icusaveauto")?.addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",
+      values: {auto_sync_hours: Number($("#icuautoh").value || 0)}}, "Saved"));
     document.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", () => {
       const sec = b.dataset.save, body = {action: "settings", section: sec, values: this.settingValues(sec)};
       if (["reanalyse", "replan"].includes(S.settings.schema[sec].then)) api.action(body, "Saved – updating…");

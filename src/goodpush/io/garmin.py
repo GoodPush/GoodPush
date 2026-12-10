@@ -336,7 +336,8 @@ def load_wellness(garmin_dir: str | Path, tz: str = "UTC", fit_dirs=(), cache_di
             inv["sources"]["uploaded FIT HRV files"] = {"records": len(zip_rows)}
         if fit_rows or zip_rows:
             frames.append((len(JSON_SOURCES), pd.DataFrame(fit_rows + zip_rows)))
-    empty = pd.DataFrame(columns=COLUMNS, index=pd.DatetimeIndex([], name="date"))
+    empty = pd.DataFrame(columns=COLUMNS, index=pd.DatetimeIndex([], name="date"), dtype=float)   # (numbers:
+    # another source's days merged in stay numbers)
     if not frames:
         return empty, inv
     daily = None

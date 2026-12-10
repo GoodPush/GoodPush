@@ -1,5 +1,5 @@
 // The top bar's two small status controls: the sync icon (state at a glance, a tooltip, a popover per data type,
-// Update now, a link to the Sync page) and the setup checklist pill (Connect Garmin, import history, the full
+// Update now, a link to the Sync page) and the setup checklist pill (Garmin or intervals.icu, import history, the full
 // model run, a ride app), each task snoozed or dismissed in this browser (SyncStatus, SetupTasks, StatusBar).
 import {Dropdown, Pref} from "./controls.js";
 import {api, jobs, S} from "./api.js";
@@ -12,8 +12,7 @@ const ARROWS = '<path d="M19 9a7.5 7.5 0 0 0-13.2-1.8M5 15a7.5 7.5 0 0 0 13.2 1.
 const MARK = {ok: '<path d="M9.5 12l1.8 1.8 3.2-3.3"/>', warn: '<path d="M12 9.5v3M12 14.8v.01"/>',
   bad: '<path d="M10 10l4 4M14 10l-4 4"/>', off: '<path d="M4 4l16 16"/>', run: ""};
 export const syncIcon = (level) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ARROWS}${MARK[level] || ""}</svg>`;
-const LEVEL_LABEL = {ok: "Up to date", warn: "Garmin is behind", bad: "Last update had a problem", off: "Garmin not connected",
-  run: "Updating…"};
+const LEVEL_LABEL = {ok: "Up to date", bad: "Last update had a problem", off: "No data source connected", run: "Updating…"};
 
 // a Setup task's needed / optional mark (daisyUI's badge; whole class names here, so the build finds them)
 const TAG = "ml-1.5 badge h-auto rounded-full border-0 px-1.75 py-px align-baseline text-2xs font-semibold";
@@ -54,34 +53,49 @@ export function whenLabel(iso) {
 }
 
 class SyncStatus {
-  // one state for the icon: run (a job is going), off (no Garmin and no mornings), bad (the last update stopped or
+  // where the data comes from: Garmin's key, intervals.icu's ([intervals_icu] pull), both or none ("")
+  source() {
+    const g = !!S.garmin_api?.configured, i = !!S.intervals_icu?.pull;
+    return g && i ? "Garmin and intervals.icu" : g ? "Garmin" : i ? "intervals.icu" : "";
+  }
+
+  // the last update of each connected source: [{at, stopped, skipped, retry}]
+  lastSyncs() {
+    const G = S.garmin_api || {}, I = S.intervals_icu || {};
+    return [G.configured ? G.last_sync || {} : null, I.pull ? I.last_pull || {} : null].filter(Boolean);
+  }
+
+  // one state for the icon: run (a job is going), off (no source and no mornings), bad (the last update stopped or
   // failed), warn (the newest morning is older than today), ok
   level() {
-    const G = S.garmin_api || {}, ls = G.last_sync || {}, J = jobs.JOB || {}, age = wellnessAge();
+    const J = jobs.JOB || {}, age = wellnessAge();
     if (J.running) return "run";
-    if (!G.configured && age == null) return "off";
+    if (!this.source() && age == null) return "off";
     const failedJob = J.ok === false && J.t && Date.now() / 1000 - J.t < 12 * 3600;
-    if (failedJob || (G.configured && ls.stopped)) return "bad";
+    if (failedJob || this.lastSyncs().some((l) => l.stopped)) return "bad";
     return age === 0 ? "ok" : "warn";
   }
 
+  label(level) { return level === "warn" ? `${this.source() || "Your data"} is behind` : LEVEL_LABEL[level]; }
+
   tip(level) {
-    const G = S.garmin_api || {}, ls = G.last_sync || {}, J = jobs.JOB || {}, age = wellnessAge();
+    const J = jobs.JOB || {}, age = wellnessAge(), at = this.lastSyncs().map((l) => l.at).filter(Boolean).sort().at(-1);
     if (level === "run") return `${J.name || "Updating"}…`;
-    if (level === "off") return "Garmin not connected · no sleep or HRV yet";
+    if (level === "off") return "Garmin or intervals.icu not connected · no sleep or HRV yet";
     const morning = age == null ? "no sleep or HRV yet" : `sleep & HRV from ${morningLabel(S.today.wellness_date)}`;
     if (level === "bad") return `Last update had a problem · ${morning}`;
-    return `${level === "ok" ? "Up to date" : "Garmin is behind"} · ${morning}${ls.at ? ` · checked ${whenLabel(ls.at)}` : ""}`;
+    return `${level === "ok" ? "Up to date" : this.label(level)} · ${morning}${at ? ` · checked ${whenLabel(at)}` : ""}`;
   }
 
   // [state, what, newest] for each kind of data goodpush brings in or sends out
   rows() {
-    const G = S.garmin_api || {}, age = wellnessAge(), R = S.rides?.[0], out = [];
-    const ls = G.last_sync || {};
-    out.push([age == null ? "off" : age === 0 ? "ok" : ls.stopped ? "bad" : "warn", "Sleep, HRV, resting HR",
+    const age = wellnessAge(), R = S.rides?.[0], out = [], L = this.lastSyncs();
+    out.push([age == null ? "off" : age === 0 ? "ok" : L.some((l) => l.stopped) ? "bad" : "warn", "Sleep, HRV, resting HR",
       age == null ? "no data yet" : morningLabel(S.today.wellness_date)]);
-    out.push([R ? (ls.retry?.length ? "warn" : "ok") : "off", "Rides", R ? whenLabel(R.start || R.date) : "no rides yet"]);
+    out.push([R ? (L.some((l) => l.retry?.length) ? "warn" : "ok") : "off", "Rides", R ? whenLabel(R.start || R.date) : "no rides yet"]);
     const I = S.intervals_icu || {}, inc = S.incyclist || {}, gh = S.google_health || {};
+    if (I.pull) out.push([I.last_pull?.at ? (I.last_pull.stopped ? "bad" : "ok") : "warn", "intervals.icu → rides, mornings",
+      I.last_pull?.at ? whenLabel(I.last_pull.at) : "not brought in yet"]);
     if (I.configured) out.push([I.last_push?.at ? "ok" : "warn", "Plan → intervals.icu", I.last_push?.at ? whenLabel(I.last_push.at) : "not sent yet"]);
     if (inc.sync) out.push([inc.written ? "ok" : "warn", "Plan → Incyclist", inc.written ? whenLabel(inc.written) : "not written yet"]);
     if (gh.connected) out.push([gh.last_sync?.at ? "ok" : "warn", "Fitbit (Google Health)", gh.last_sync?.at ? whenLabel(gh.last_sync.at) : "not synced yet"]);
@@ -92,22 +106,23 @@ class SyncStatus {
   peers() { return (S.peers?.computers || []).filter((c) => c.can_start); }
 
   note() {
-    const G = S.garmin_api || {}, ls = G.last_sync || {};
-    if (!G.configured) return "Add your Garmin Personal API key in Settings once. After that goodpush checks Garmin by itself.";
-    if (ls.stopped) return esc(ls.stopped);
-    const parts = [G.auto_hours > 0 ? `Checks Garmin every ${fmt(G.auto_hours)} h while the app runs` : "Automatic checks are off"];
+    const G = S.garmin_api || {}, ls = G.last_sync || {}, src = this.source();
+    if (!src) return "Add your Garmin Personal API key or your intervals.icu key in Settings once. After that goodpush brings in your data by itself.";
+    const stopped = this.lastSyncs().find((l) => l.stopped);
+    if (stopped) return esc(stopped.stopped);
+    const parts = [G.auto_hours > 0 ? `Checks ${src} every ${fmt(G.auto_hours)} h while the app runs` : "Automatic checks are off"];
     if (ls.skipped) parts.push(`Garmin didn't answer ${ls.skipped} request${ls.skipped > 1 ? "s" : ""}: fetched again next update`);
     return parts.join(" · ");
   }
 
   popover() {
-    const lv = this.level(), G = S.garmin_api || {}, peers = this.peers();
-    return `<div class="${POP}" role="dialog" aria-label="Sync status"><h4 class="${POP_HEAD}">${LEVEL_LABEL[lv]}</h4>
+    const lv = this.level(), peers = this.peers();
+    return `<div class="${POP}" role="dialog" aria-label="Sync status"><h4 class="${POP_HEAD}">${esc(this.label(lv))}</h4>
       <div class="flex flex-col">${this.rows().map(([s, k, w]) => `<div class="${POP_ROW}">${led(s)}<span>${esc(k)}</span><span class="text-right tabular-nums text-muted">${esc(w)}</span></div>`).join("")}</div>
       <div class="text-sm text-muted">${this.note()}</div>
-      <div class="flex flex-wrap items-center gap-2.5">${G.configured
+      <div class="flex flex-wrap items-center gap-2.5">${this.source()
         ? `<button class="btn btn-sm btn-primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
-        : '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect Garmin</a>'}
+        : '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect your data</a>'}
         ${peers.length && LOCAL ? `<button class="btn btn-sm" data-st="peer_sync_all">Sync other computer</button>` : ""}
         <span class="flex-1"></span><a class="text-sm" href="#sync">All sync details →</a></div></div>`;
   }
@@ -124,8 +139,10 @@ class SetupTasks {
   all() {
     const G = S.garmin_api || {}, P = S.physio, C = P?.full_run_cores, I = S.intervals_icu || {}, inc = S.incyclist || {};
     return [
-      {key: "garmin", title: "Connect Garmin", text: "Your Personal API key, once. Sleep, HRV and rides then come in by themselves.",
-        done: G.configured || wellnessAge() != null, act: '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect</a>', required: true},
+      {key: "garmin", title: "Connect your data",
+        text: "Where are your rides, sleep and HRV? <b>Garmin</b>: its Personal API key, once. <b>intervals.icu</b>: if your watch and apps send everything there (Wahoo, Coros, Zwift, Oura, …), its API key brings in your whole history. Then new data comes in by itself.",
+        done: G.configured || !!I.pull || wellnessAge() != null, required: true,
+        act: '<a class="btn btn-sm" href="#settings/keys/garmin">Garmin</a><a class="btn btn-sm" href="#settings/keys/icu">intervals.icu</a>'},
       {key: "history", title: "Bring in your whole history",
         text: `goodpush started with your last 90 days${S.import_guide?.first ? ` (rides from ${esc(niceDate(S.import_guide.first))})` : ""}. Your account export makes fitness, thresholds and the plan much better: <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">ask Garmin for it</a> (or Strava: Settings → My Account → Download your archive), then drop the .zip anywhere in the app.`,
         done: !S.import_guide?.show, act: '<label class="btn btn-sm">Choose the .zip<input type="file" id="setupzip" accept=".zip,application/zip" hidden></label>'},
@@ -205,7 +222,7 @@ class StatusBar {
     $("#syncicon", box)?.addEventListener("click", () => this.toggle("sync"));
     $("#setupbtn", box)?.addEventListener("click", () => this.toggle("setup"));
     box.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click", () => {
-      api.action({action: b.dataset.st}, b.dataset.st === "garmin_sync" ? "Checking Garmin…" : "Syncing…");
+      api.action({action: b.dataset.st}, b.dataset.st === "garmin_sync" ? `Checking ${syncStatus.source() || "Garmin"}…` : "Syncing…");
     }));
     box.querySelectorAll("[data-later]").forEach((b) => b.addEventListener("click", () => { setupTasks.snooze(b.dataset.later, 7); this.render(); }));
     box.querySelectorAll("[data-hide]").forEach((b) => b.addEventListener("click", () => { setupTasks.dismiss(b.dataset.hide); this.render(); }));

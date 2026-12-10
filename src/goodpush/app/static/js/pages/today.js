@@ -75,12 +75,12 @@ class TodayPage extends Page {
     </div>`;
   }
 
-  // no Garmin and no mornings: the one setup step that keeps today's verdict away gets a line here
+  // no Garmin / intervals.icu and no mornings: the one setup step that keeps today's verdict away gets a line here
   nudge(d) {
-    if (d !== today() || wellnessAge() != null || S.garmin_api?.configured) return "";
+    if (d !== today() || wellnessAge() != null || S.garmin_api?.configured || S.intervals_icu?.pull) return "";
     return `<div class="ico mb-3.5 flex flex-wrap items-center gap-3 rounded-box border border-dashed border-line bg-surface px-3.5 py-2.5 text-sm [&>svg]:size-5.5 [&>svg]:text-muted">
-      ${syncIcon("off")}<span class="min-w-0 flex-[1_1_260px]"><b>Connect Garmin</b> to get a readiness verdict: your sleep, HRV and resting HR
-      each morning. The Personal API key goes in once.</span><a class="btn btn-sm btn-primary" href="#settings/keys">Connect Garmin</a></div>`;
+      ${syncIcon("off")}<span class="min-w-0 flex-[1_1_260px]"><b>Connect Garmin or intervals.icu</b> to get a readiness verdict: your sleep, HRV and resting HR
+      each morning. The API key goes in once.</span><a class="btn btn-sm btn-primary" href="#settings/keys/garmin">Garmin</a><a class="btn btn-sm" href="#settings/keys/icu">intervals.icu</a></div>`;
   }
 
   feel() {
@@ -224,7 +224,7 @@ class TodayPage extends Page {
   html() {
     const td = today();
     if (!td) return `<h1>${S.name ? `Hi ${esc(S.name)}` : "Today"}</h1>${this.nudge(td)}<div class="card text-muted">No data yet. Connect Garmin
-      (the sync icon at the top: two arrows) or drop your Garmin or Strava export (.zip) anywhere on this page.</div>`;
+      or intervals.icu (the sync icon at the top: two arrows) or drop your Garmin or Strava export (.zip) anywhere on this page.</div>`;
     const d = this.day();
     return `${this.header(d)}
       ${this.nudge(d)}

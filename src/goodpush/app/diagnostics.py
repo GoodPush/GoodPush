@@ -265,7 +265,7 @@ class Diagnostics:
     def sources(self) -> list[Fact]:
         from ..sync import garmin_api, incyclist
         from ..sync.google_health import GoogleHealth
-        from ..sync.intervals_icu import IntervalsIcu
+        from ..sync.intervals_icu import IcuPull, IntervalsIcu
         g, i, gh = garmin_api.key_info(), IntervalsIcu.info(), GoogleHealth.info()
         last = (g.get("last_sync") or {}).get("at")
         inc = incyclist.status(self.proj.cfg)
@@ -274,8 +274,26 @@ class Diagnostics:
                      if g.get("configured") else "no key"),
                 Fact("Garmin check by itself", f"every {auto} h" if auto else "off"),
                 Fact("intervals.icu", "key set" if i.get("configured") else "no key"),
+                *self.icu_pull(IcuPull.on(self.proj.cfg), i.get("last_pull") or {}),
                 Fact("Fitbit (Google Health)", "connected" if gh.get("connected") else "not connected"),
                 Fact("Incyclist", "writing the plan" if inc.get("sync") else "found, off" if inc.get("found") else "not found")]
+
+    def icu_pull(self, on: bool, last: dict) -> list[Fact]:
+        """bringing rides and mornings in from intervals.icu: on or off, and how the last update went"""
+        if not on:
+            return [Fact("intervals.icu rides and mornings", "off")]
+        if not last:
+            return [Fact("intervals.icu rides and mornings", "on, not updated yet")]
+        at = str(last.get("at") or "")[:16].replace("T", " ")
+        facts = [Fact("intervals.icu rides and mornings",
+                      f"on, last update {at}" + (", stopped early" if last.get("stopped") else "")),
+                 Fact("intervals.icu activities", f"{last.get('total', 0)} in all, {last.get('files', 0)} new file(s) "
+                      f"last time, {last.get('days', 0)} day(s) of sleep / HRV")]
+        if last.get("strava_only"):
+            facts.append(Fact("intervals.icu: from Strava (not passed on)", str(last["strava_only"])))
+        if last.get("stopped"):
+            facts.append(Fact("intervals.icu last stop", str(last["stopped"])))
+        return facts
 
     def folders(self) -> dict[str, Path]:
         """the folders the page names and can open: key -> path."""

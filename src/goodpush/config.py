@@ -23,7 +23,7 @@ DEFAULTS = {
     "athlete": {"name": "", "sex": "male", "birth_year": 0, "timezone": "UTC",
                 "weight_kg": 0, "max_hr": 0, "resting_hr": 0, "lthr": 0},
     "paths": {"strava": "data/raw/strava", "garmin": "data/raw/garmin", "google_health": "data/raw/google_health",
-              "rides": "data/raw/goodpush",
+              "rides": "data/raw/goodpush", "intervals_icu": "data/raw/intervals_icu",
               "processed": "data/processed", "reports": "reports"},
     "ftp": {"mode": "auto", "window_days": 90, "auto_method": "fitted", "floor_days": 180,
             "fallback": 200, "history": {}},
@@ -38,6 +38,7 @@ DEFAULTS = {
              "ftp": 0},
     "incyclist": {"sync": False, "folder": ""},
     "garmin": {"auto_sync_hours": 0},
+    "intervals_icu": {"pull": False},   # rides and mornings from intervals.icu (sync.intervals_icu.IcuPull)
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
     "sync": {"home": "", "serve": True, "share_sign_ins": False},
     "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
@@ -160,8 +161,12 @@ SETTINGS = {
                 hi=10, date=True, then="reanalyse"),
     ]},
     "garmin": {"title": "Garmin", "then": "nothing", "fields": [
-        setting("auto_sync_hours", "float", "Check Garmin every (hours)", "0 = only when you press Update now",
-                lo=0, hi=48, step=1),
+        setting("auto_sync_hours", "float", "Check Garmin / intervals.icu every (hours)",
+                "once the last update is this old; 24 = daily, 0 = only when you press Update now", lo=0, hi=48, step=1),
+    ]},
+    "intervals_icu": {"title": "intervals.icu", "then": "nothing", "fields": [
+        setting("pull", "bool", "Bring in my rides, sleep and HRV from intervals.icu", "for a rider whose data is "
+                "in intervals.icu instead of Garmin; with Update now and the automatic checks"),
     ]},
     "sync": {"title": "Several machines", "then": "nothing", "fields": [
         setting("home", "text", "Home machine", "the machine that downloads from Garmin / Strava (its name; empty = "
@@ -190,6 +195,7 @@ SETTINGS = {
         setting("strava", "path", "Strava export", "the unzipped export (with activities.csv)"),
         setting("google_health", "path", "Fitbit (Google Health) data"),
         setting("rides", "path", "goodpush rides", "rides recorded with goodpush ride"),
+        setting("intervals_icu", "path", "intervals.icu data", "rides and mornings brought in from intervals.icu"),
         setting("processed", "path", "Processed data"),
         setting("reports", "path", "Reports"),
         setting("downloads", "path", "Downloads", "where the Garmin browser script saves; blank = your Downloads folder"),

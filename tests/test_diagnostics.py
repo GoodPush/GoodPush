@@ -215,3 +215,23 @@ def test_the_entry_points_start_the_app_log():
     src = Path(sys.modules["goodpush.app.diagnostics"].__file__).parents[1]
     assert "AppLog.start()" in (src / "launcher.py").read_text(encoding="utf-8")
     assert "AppLog.start()" in (src / "cli.py").read_text(encoding="utf-8")
+
+
+def test_sources_say_whether_rides_come_from_intervals_icu_and_how_the_last_update_went(tmp_path: Path, monkeypatch):
+    from goodpush.app.tomledit import set_values
+    from goodpush.sync import write_secret
+    from goodpush.sync.intervals_icu import IcuPull, IntervalsIcu
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    proj = project(tmp_path)
+    assert facts(Diagnostics(proj).report())["sources"]["intervals.icu rides and mornings"]["value"] == "off"
+    write_secret(IntervalsIcu.KEY_FILE, {"key": "k" * 20})
+    set_values(proj.root / "goodpush.toml", "intervals_icu", {"pull": True})
+    proj = load_project(proj.root)
+    assert facts(Diagnostics(proj).report())["sources"]["intervals.icu rides and mornings"]["value"] == "on, not updated yet"
+    write_secret(IcuPull.PULL_FILE, {"at": "2026-11-22T08:00:00", "total": 300, "files": 2, "days": 3,
+                                     "strava_only": 4, "stopped": "slow down"})
+    s = facts(Diagnostics(proj).report())["sources"]
+    assert s["intervals.icu rides and mornings"]["value"] == "on, last update 2026-11-22 08:00, stopped early"
+    assert s["intervals.icu activities"]["value"].startswith("300 in all")
+    assert s["intervals.icu: from Strava (not passed on)"]["value"] == "4"
+    assert s["intervals.icu last stop"]["value"] == "slow down"

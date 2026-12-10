@@ -56,20 +56,23 @@ _NUM = ["elapsed_s", "moving_s_csv", "distance_m", "elev_gain", "avg_hr_csv", "m
 
 
 def load_activities_csv(strava_dir: str | Path, garmin_dir: str | Path | None = None,
-                        rides_dir: str | Path | None = None, deleted=()) -> pd.DataFrame:
+                        rides_dir: str | Path | None = None, deleted=(),
+                        icu_dir: str | Path | None = None) -> pd.DataFrame:
     """All activities: the Strava bulk export, anything pulled by `goodpush sync strava`, rides
-    recorded by `goodpush ride`, and activities downloaded from Garmin Connect, less the ids in `deleted`.
+    recorded by `goodpush ride`, activities downloaded from Garmin Connect and from intervals.icu, less the ids
+    in `deleted`.
 
     One ride in more than one source (the trainer recording and the watch, Strava and Garmin; SameRide) is
     listed once: the Strava export row wins, then the Strava API row, then goodpush's own recording, then
-    Garmin. The kept row's `also` lists the other copies' ids. Deleted ids go first: deleting the kept copy
-    leaves its twin."""
+    Garmin, then intervals.icu. The kept row's `also` lists the other copies' ids. Deleted ids go first:
+    deleting the kept copy leaves its twin."""
     strava_dir = Path(strava_dir)
     deleted = set(deleted)
     tables = [_load_export(strava_dir) if (strava_dir / "activities.csv").exists() else None,
               load_api_table(strava_dir),
               load_rides_table(rides_dir, strava_dir) if rides_dir is not None else None,
-              load_garmin_table(garmin_dir, strava_dir) if garmin_dir is not None else None]
+              load_garmin_table(garmin_dir, strava_dir) if garmin_dir is not None else None,
+              load_icu_table(icu_dir, strava_dir) if icu_dir is not None else None]
     df = None
     for table in tables:
         if table is None or not len(table):
@@ -82,7 +85,7 @@ def load_activities_csv(strava_dir: str | Path, garmin_dir: str | Path | None = 
         df = SameRide.merge(df, table)
     if df is None:
         raise FileNotFoundError(f"no activities in {strava_dir}: unzip your Strava export there, "
-                                "or import Garmin activities (`goodpush garmin-snippet`)")
+                                "or connect Garmin or intervals.icu (Settings > API keys)")
     return df.sort_values("start_utc").reset_index(drop=True)
 
 
@@ -145,7 +148,7 @@ class SameRide:
 def project_activities(proj) -> pd.DataFrame:
     """load_activities_csv over the project's folders, without the activities you deleted."""
     return load_activities_csv(proj.path("strava"), proj.path("garmin"), proj.path("rides"),
-                               DeletedActivities(proj.root).ids())
+                               DeletedActivities(proj.root).ids(), proj.path("intervals_icu"))
 
 
 class DeletedActivities:
@@ -228,10 +231,15 @@ class StravaUpload:
 
 GARMIN_TABLE = "activities_garmin.csv"   # data/raw/garmin/activities/ - written by `goodpush garmin-import`
 RIDES_TABLE = "activities_goodpush.csv"   # data/raw/goodpush/ - written by `goodpush ride`
+ICU_TABLE = "activities_icu.csv"           # data/raw/intervals_icu/activities/ - sync.intervals_icu.IcuPull
 
 
 def load_garmin_table(garmin_dir: str | Path, strava_dir: str | Path) -> pd.DataFrame | None:
     return _load_local_table(Path(garmin_dir) / "activities", GARMIN_TABLE, strava_dir)
+
+
+def load_icu_table(icu_dir: str | Path, strava_dir: str | Path) -> pd.DataFrame | None:
+    return _load_local_table(Path(icu_dir) / "activities", ICU_TABLE, strava_dir)
 
 
 def load_rides_table(rides_dir: str | Path, strava_dir: str | Path) -> pd.DataFrame | None:

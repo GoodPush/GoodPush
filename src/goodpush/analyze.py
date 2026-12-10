@@ -9,6 +9,7 @@ from .ingest import SUMMARY_TABLE
 from .io import store
 from .io.garmin import COLUMNS as WELLNESS_COLS, load_wellness
 from .io.google_health import GoogleHealthDays
+from .io.icu_wellness import IcuWellness
 from .io.hrv import NightHrv
 from .models.ftp_model import TEST_WEIGHT, FtpModel
 from .progress import Progress
@@ -359,6 +360,10 @@ def analyse(proj: Project, progress=print) -> dict:
 
     wellness, inv = load_wellness(proj.path("garmin"), proj.tz, cache_dir=proj.processed,
                                    progress=progress)
+    icu = IcuWellness.load(proj.path("intervals_icu"))                   # whatever sent it to intervals.icu
+    if len(icu):
+        wellness = IcuWellness.merge(wellness, icu)
+        inv["sources"]["intervals.icu"] = {"days": int(len(icu))}
     gh = GoogleHealthDays.load(proj.path("google_health"), proj.tz)      # Fitbit, via Google Health
     if len(gh):
         wellness = GoogleHealthDays.merge(wellness, gh)

@@ -18,8 +18,9 @@ class SyncPage extends Page {
   rows() {
     const G = S.garmin_api || {}, ls = G.last_sync || {}, age = wellnessAge(), R = S.rides?.[0], H = S.import_guide || {};
     const I = S.intervals_icu || {}, inc = S.incyclist || {}, gh = S.google_health || {};
-    const garmin = G.configured ? "Garmin (Personal API)" : S.garmin_import ? "Garmin" : "Garmin (not connected)";
-    const checked = ls.at ? whenLabel(ls.at) : "–";
+    const garmin = G.configured ? (I.pull ? "Garmin (Personal API), intervals.icu" : "Garmin (Personal API)")
+      : I.pull ? "intervals.icu" : S.garmin_import ? "Garmin" : "Garmin (not connected)";
+    const at = syncStatus.lastSyncs().map((l) => l.at).filter(Boolean).sort().at(-1), checked = at ? whenLabel(at) : "–";
     const L = (s, t) => `<span class="inline-flex items-baseline gap-1.75">${led(s, "-translate-y-px")}${esc(t)}</span>`;
     const out = [
       ["Sleep, HRV, resting HR, body battery", garmin, age == null ? "–" : `${morningLabel(S.today.wellness_date)} (${S.today.wellness_date})`, checked,
@@ -30,6 +31,10 @@ class SyncPage extends Page {
       ["Your whole history", "Garmin or Strava export (.zip)", H.first ? `rides from ${niceDate(H.first)}` : "–", "–",
         H.show ? L("warn", "Only recent rides: drop your export anywhere in the app") : L("ok", "Imported")],
     ];
+    const P = I.last_pull || {};
+    if (I.pull) out.push(["Rides and mornings in", "intervals.icu", P.total ? `${fmt(P.total)} activities` : "–", P.at ? whenLabel(P.at) : "–",
+      !P.at ? L("warn", "Not brought in yet") : P.stopped ? L("bad", "Stopped early: the rest comes next update")
+        : P.strava_only ? L("warn", `${fmt(P.strava_only)} from Strava not passed on: drop your Strava export`) : L("ok", "Up to date")]);
     out.push(["Planned sessions out", "intervals.icu", I.configured ? `next ${I.days || 14} days` : "–",
       I.last_push?.at ? whenLabel(I.last_push.at) : "–", I.configured ? (I.last_push?.at ? L("ok", `Sent ${fmt(I.last_push.sent || 0)}`) : L("warn", "Not sent yet")) : L("off", "Not connected")]);
     out.push(["Planned sessions out", "Incyclist", inc.entries ? `${inc.entries} sessions` : "–", inc.written ? whenLabel(inc.written) : "–",
@@ -47,7 +52,7 @@ class SyncPage extends Page {
     <p class="sub">What goodpush has brought in from Garmin and the others, and what it sends out. Everything stays on this computer.</p>
     <div class="card syncsum"><div class="${ROW}"><span class="syncicon big s-${lv}">${syncIcon(lv)}</span>
       <div class="min-w-0 flex-[1_1_240px]"><b>${esc(syncStatus.tip(lv))}</b><div class="text-sm text-muted">${syncStatus.note()}${last ? `<br>${last}` : ""}</div></div>
-      ${G.configured ? `<button class="btn btn-primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn btn-primary" href="#settings/keys">Connect Garmin</a>'}
+      ${syncStatus.source() ? `<button class="btn btn-primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn btn-primary" href="#settings/keys">Connect your data</a>'}
       ${syncStatus.peers().length && LOCAL ? '<button class="btn" data-act="peer_sync_all">Sync other computer</button>' : ""}</div></div>
     <div class="card my-3 overflow-x-auto p-0"><table class="table w-full min-w-170 border-collapse text-md">
       <thead><tr>${["Data", "From / to", "Newest", "Last checked", "State"].map((h) => `<th class="${HEAD}">${h}</th>`).join("")}</tr></thead>

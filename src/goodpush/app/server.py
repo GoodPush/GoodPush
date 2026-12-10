@@ -180,8 +180,8 @@ class Data:
         out["google_health"] = GoogleHealth.info()
         from ..sync import incyclist
         out["incyclist"] = incyclist.status(proj.cfg)
-        from ..sync.intervals_icu import IntervalsIcu
-        out["intervals_icu"] = IntervalsIcu.info()
+        from ..sync.intervals_icu import IcuPull, IntervalsIcu
+        out["intervals_icu"] = {**IntervalsIcu.info(), "pull": IcuPull.on(proj.cfg)}
         try:
             from ..cli import _downloads_dir
             dl = str(_downloads_dir(proj))
@@ -208,7 +208,9 @@ def _import_guide(proj, acts: pd.DataFrame | None) -> dict:
     """How much history there is, for the Today page's guide: the first ride and whether an account export
     was imported (the export itself arrives by drag and drop: save_upload)."""
     first = pd.to_datetime(acts["date"]).min() if acts is not None and len(acts) else None
-    imported = (proj.path("garmin") / "DI_CONNECT").is_dir() or (proj.path("strava") / "activities.csv").exists()
+    from ..io.strava import ICU_TABLE
+    imported = (proj.path("garmin") / "DI_CONNECT").is_dir() or (proj.path("strava") / "activities.csv").exists() \
+        or (proj.path("intervals_icu") / "activities" / ICU_TABLE).exists()     # (the whole history comes from it)
     short = first is None or first >= pd.Timestamp.now().normalize() - pd.Timedelta(days=HISTORY_SHORT_DAYS)
     return {"first": str(first.date()) if first is not None else None, "show": short and not imported}
 
@@ -674,10 +676,10 @@ def activity_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict:
             out["ramp"] = ramp_test_detail(proj, acts, aid, res)
         if out["plan"] and out["plan"]["type"] == "lsct":
             out["lsct"] = lsct_detail(proj, acts, aid, out["plan"]["key"])
-    # DFA alpha1 if recorded: goodpush's own from the beat intervals, or alphaHRV's (alpha.extract)
-    z = streamstore.read(proj.processed, aid, "alpha")
     from ..models.physio import TestGain
     out["test_gain"] = TestGain.load(proj.processed)["rides"].get(aid)    # what this test told the model, if one
+    # DFA alpha1 if recorded: goodpush's own from the beat intervals, or alphaHRV's (alpha.extract)
+    z = streamstore.read(proj.processed, aid, "alpha")
     if z:
         from ..alpha import BIN_S, INDEX
         idx = pd.read_csv(proj.processed / INDEX, dtype=str, usecols=lambda c: c in ("id", "source"))
@@ -1388,14 +1390,22 @@ def _auto_hours(proj) -> float:
 
 
 def _garmin_sync(proj, log, force_rebuild=False) -> bool:
-    """Personal API pull, then rebuild only if something new arrived (true then)."""
+    """Update now: the Garmin Personal API pull and / or intervals.icu's ([intervals_icu] pull), then rebuild only
+    if something new arrived (true then)."""
     from ..sync import garmin_api
-    r = garmin_api.sync(proj.path("garmin"), proj.path("strava"), progress=log)
-    if force_rebuild or r["activities"] or r["days"]:
+    from ..sync.intervals_icu import IcuPull
+    icu, new = IcuPull.on(proj.cfg), False
+    if garmin_api.has_key() or not icu:          # (no source at all: Garmin's own error says what to do)
+        r = garmin_api.sync(proj.path("garmin"), proj.path("strava"), progress=log)
+        new = bool(r["activities"] or r["days"])
+    if icu:
+        r = IcuPull(proj.path("intervals_icu")).sync(progress=log)
+        new = bool(r["files"] or r["days"]) or new
+    if force_rebuild or new:
         _full_rebuild(proj, log)
     else:
         log("Already up to date.")
-    return bool(r["activities"] or r["days"])
+    return new
 
 
 def _google_sync(proj, gh, log, rebuild=True):
@@ -1409,12 +1419,17 @@ def _google_sync(proj, gh, log, rebuild=True):
 
 
 def _health_sync(proj, gh, log) -> bool:
-    """Garmin and / or Google Health, whichever is connected; one rebuild at the end (true: something new)."""
+    """Garmin, intervals.icu and / or Google Health, whichever is connected; one rebuild at the end (true: something
+    new)."""
     from ..sync import garmin_api
+    from ..sync.intervals_icu import IcuPull
     new = False
     if garmin_api.has_key():
         r = garmin_api.sync(proj.path("garmin"), proj.path("strava"), progress=log)
         new = bool(r["activities"] or r["days"])
+    if IcuPull.on(proj.cfg):
+        r = IcuPull(proj.path("intervals_icu")).sync(progress=log)
+        new = bool(r["files"] or r["days"]) or new
     if gh.connected():
         new = bool(_google_sync(proj, gh, log, rebuild=False)["new"]) or new
     if new:
@@ -1422,6 +1437,44 @@ def _health_sync(proj, gh, log) -> bool:
     else:
         log("Already up to date.")
     return new
+
+
+class AutoSync:
+    """The automatic checks ([garmin] auto_sync_hours > 0, for every connected source): due when the connected
+    source updated longest ago did so at least that many hours ago (its record on disk, so a daily check also
+    happens for an app restarted every day). Never in the app's first SETTLE_S (opening it stays quick: Update now
+    is there), and a failed check waits RETRY_S."""
+    SETTLE_S = 600
+    RETRY_S = 3600
+    DAILY_HOURS = 24          # what choosing intervals.icu at setup turns them on at (when they were off)
+
+    def __init__(self, started: float | None = None):
+        self.started = time.time() if started is None else started
+        self.tried = 0.0
+
+    @staticmethod
+    def last_updates(proj, gh) -> list[str]:
+        """the connected sources' last updates (local ISO times; "" = never)"""
+        from ..sync import garmin_api
+        from ..sync.google_health import GoogleHealth
+        from ..sync.intervals_icu import IcuPull
+        out = []
+        if garmin_api.has_key():
+            out.append(str((garmin_api.key_info().get("last_sync") or {}).get("at") or ""))
+        if IcuPull.on(proj.cfg):
+            out.append(str(IcuPull.last().get("at") or ""))
+        if gh.connected():
+            out.append(str((GoogleHealth.info().get("last_sync") or {}).get("at") or ""))
+        return out
+
+    def due(self, hours: float, last: list[str], now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        if hours <= 0 or not last or now - self.started < self.SETTLE_S or now - self.tried < self.RETRY_S:
+            return False
+        if any(not at for at in last):
+            return True
+        age = pd.Timestamp.fromtimestamp(now) - min(pd.Timestamp(at) for at in last)
+        return age >= pd.Timedelta(hours=hours)
 
 
 class PeerHub:
@@ -1566,7 +1619,8 @@ class PeerHub:
     def garmin_asked(self, name: str) -> bool:
         """home: another computer pressed Update now - download from Garmin here, then send it to that computer"""
         from ..sync import garmin_api
-        if not self.home_here() or not garmin_api.has_key():
+        from ..sync.intervals_icu import IcuPull
+        if not self.home_here() or not (garmin_api.has_key() or IcuPull.on(self.data.proj.cfg)):
             return False
         return bool(self.jobs.start(f"Updating from Garmin (asked by {self.label(name)})",
                                     lambda log: self.updated(_garmin_sync(self.data.proj, log), name, log), queue=True))
@@ -1947,16 +2001,19 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
     pages = OpenPages()
 
     def auto_sync():
-        """While the app runs, if you turned it on ([garmin] auto_sync_hours > 0): pull from Garmin / Google
-        Health every that many hours - never on opening the app (you sync with Update now). And stop listening for
-        other computers once a pairing code has run out (PeerHub.listen_if_needed)."""
-        from ..sync import garmin_api
-        last = time.time()
+        """While the app runs, if you turned it on ([garmin] auto_sync_hours > 0): pull from Garmin / intervals.icu /
+        Google Health when their last update is that many hours old (AutoSync) - not just as the app opens (you sync
+        with Update now). And stop listening for other computers once a pairing code has run out
+        (PeerHub.listen_if_needed)."""
+        auto = AutoSync()
         while True:
-            h = _auto_hours(data.proj)
-            if h > 0 and (garmin_api.has_key() or gh.connected()) and time.time() - last >= h * 3600:
-                if jobs.start("Automatic update", lambda log: _health_sync(data.proj, gh, log)):
-                    last = time.time()
+            try:
+                h = _auto_hours(data.proj)
+                if h > 0 and auto.due(h, AutoSync.last_updates(data.proj, gh)):
+                    auto.tried = time.time()
+                    jobs.start("Automatic update", lambda log: _health_sync(data.proj, gh, log))
+            except Exception:  # noqa: BLE001 - never stop the loop
+                traceback.print_exc()
             try:
                 hub.listen_if_needed()
             except Exception:  # noqa: BLE001 - never stop the loop
@@ -2540,7 +2597,16 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if body["action"] == "icu_forget":
                         IntervalsIcu.forget()
                         return self._json({"ok": True})
-                    return self._json({"ok": True, "name": IntervalsIcu.save_key(str(body.get("key") or ""))})
+                    name = IntervalsIcu.save_key(str(body.get("key") or ""))
+                    started = False
+                    if body.get("pull"):     # setup: intervals.icu is where this rider's data is; checked daily
+                        _save_settings(proj, "intervals_icu", {"pull": True})
+                        if not float((proj.cfg.get("garmin") or {}).get("auto_sync_hours") or 0):
+                            _save_settings(proj, "garmin", {"auto_sync_hours": AutoSync.DAILY_HOURS})
+                        proj = data.proj = load_project(proj.root)
+                        started = bool(jobs.start("Bringing in your history from intervals.icu",
+                                                  lambda log: _garmin_sync(proj, log)))
+                    return self._json({"ok": True, "name": name, "started": started})
                 if body.get("action") in ("garmin_key", "garmin_forget"):
                     # the key only ever travels from this PC's own browser to this PC
                     if self.client_address[0] not in ("127.0.0.1", "::1"):

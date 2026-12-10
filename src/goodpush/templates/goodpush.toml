@@ -110,6 +110,12 @@ ftp = 0                    # 0 = the FTP from your data (or [ftp]); a number ove
 sync = false
 folder = ""
 
+# pull = bring your rides (their files) and mornings (sleep, HRV, resting HR) in from intervals.icu, for a rider
+# whose data is there instead of Garmin (its API key: Settings > API keys). The first update brings the whole
+# history; Update now and the automatic checks ([garmin] auto_sync_hours) bring what's new.
+[intervals_icu]
+pull = false
+
 # The physiological model (goodpush physio). ranges_every_days = on the home computer the app re-samples the
 # 5-95 % ranges when they are this many days older than the data, or sooner when today's best-fit CP, LT1 or MAP
 # has left its range (`goodpush physio --refresh`: about 10 minutes in the background, low priority; the app never

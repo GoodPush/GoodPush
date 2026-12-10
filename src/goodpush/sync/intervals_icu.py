@@ -1,4 +1,5 @@
-"""intervals.icu: send the plan's sessions to your intervals.icu calendar as planned workouts.
+"""intervals.icu: send the plan's sessions to your intervals.icu calendar as planned workouts (IntervalsIcu), and
+bring your rides and mornings in from it instead of Garmin (IcuPull).
 
 Uses your own free API key (intervals.icu Settings -> Developer Settings), sent as HTTP Basic auth with user
 "API_KEY"; athlete id 0 is the key's own athlete. Sessions go in one bulk upsert keyed by `external_id`
@@ -9,6 +10,7 @@ The workout is the session's intervals.icu text (report/plan_out.session_icu, th
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 import time
 import urllib.error
@@ -17,11 +19,17 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..io.strava import API_COLUMNS, ICU_TABLE
 from ..report.plan_out import outbound_title
 from . import read_secret, secrets_dir, write_secret
+from .strava import TYPE_MAP
 
 
 class IntervalsIcuError(RuntimeError):
+    pass
+
+
+class IcuRateLimited(IntervalsIcuError):
     pass
 
 
@@ -52,14 +60,15 @@ class IntervalsIcu:
 
     @classmethod
     def forget(cls) -> None:
-        for n in (cls.KEY_FILE, cls.SENT_FILE):
+        for n in (cls.KEY_FILE, cls.SENT_FILE, IcuPull.PULL_FILE):
             (secrets_dir() / n).unlink(missing_ok=True)
 
     @classmethod
     def info(cls) -> dict:
         k, sent = read_secret(cls.KEY_FILE), read_secret(cls.SENT_FILE)
         return {"configured": bool(k.get("key")), "saved": k.get("saved"), "days": cls.DAYS,
-                "last_push": {x: sent.get(x) for x in ("at", "sent", "deleted")} if sent else None}
+                "last_push": {x: sent.get(x) for x in ("at", "sent", "deleted")} if sent else None,
+                "last_pull": IcuPull.last() or None}
 
     def athlete_name(self) -> str:
         return str((self.request("GET", "") or {}).get("name") or "")
@@ -118,22 +127,32 @@ class IntervalsIcu:
 
     # --- HTTP ---------------------------------------------------------------------------------
     def request(self, method: str, path: str, body=None):
+        """JSON in and out, under the athlete (BASE)."""
+        txt = self.fetch(method, self.BASE + path, body).decode("utf-8", "replace")
+        return json.loads(txt) if txt.strip() else None
+
+    def fetch(self, method: str, url: str, body=None, accept: str = "application/json") -> bytes:
+        """the answer's bytes; a 404 gives b"" (e.g. an activity without a file)."""
         auth = base64.b64encode(f"API_KEY:{self.key}".encode()).decode()
         data = json.dumps(body).encode() if body is not None else None
-        headers = {"Authorization": f"Basic {auth}", "User-Agent": self.UA, "Accept": "application/json",
+        headers = {"Authorization": f"Basic {auth}", "User-Agent": self.UA, "Accept": accept,
                    **({"Content-Type": "application/json"} if data is not None else {})}
         for attempt in range(self.RETRIES + 1):
-            req = urllib.request.Request(self.BASE + path, data=data, method=method, headers=headers)
+            req = urllib.request.Request(url, data=data, method=method, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=self.TIMEOUT) as r:
-                    txt = r.read().decode("utf-8", "replace")
-                    return json.loads(txt) if txt.strip() else None
+                    return r.read()
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt < self.RETRIES:
                     time.sleep(min(float(e.headers.get("Retry-After") or 5), 60))
                     continue
+                if e.code == 429:
+                    raise IcuRateLimited("intervals.icu asked goodpush to slow down: the rest comes with the next "
+                                         "update.") from None
                 if e.code in (401, 403):
                     raise IntervalsIcuError("intervals.icu didn't accept the API key (Settings > intervals.icu).")
+                if e.code == 404:
+                    return b""
                 msg = e.read().decode("utf-8", "replace")[:300]
                 raise IntervalsIcuError(f"intervals.icu answered {e.code}: {msg}") from None
             except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
@@ -141,4 +160,192 @@ class IntervalsIcu:
                     time.sleep(2)
                     continue
                 raise IntervalsIcuError(f"Couldn't reach intervals.icu: {getattr(e, 'reason', e)}") from None
-        return None
+        return b""
+
+
+class IcuPull:
+    """Your rides (their original files) and your mornings (sleep, HRV, resting HR, weight) from intervals.icu, for
+    a rider whose data lives there instead of Garmin ([intervals_icu] pull = true). The first update brings the
+    whole history, later ones what is new since the newest ride (OVERLAP_DAYS back). Into the athlete's
+    paths.intervals_icu folder:
+      activities/activities_icu.csv   one row per activity (io.strava.API_COLUMNS), ids icu_<intervals.icu id>
+      activities/icu_<id>.fit         the original file (gzip opened); .gpx / .tcx as uploaded
+      wellness/<year>.json            intervals.icu's wellness records, read by io.icu_wellness.IcuWellness
+    Activities intervals.icu got from Strava come without data (Strava's API terms): those are counted and
+    left out; a Strava export brings them in. A rate limit stops the update cleanly; the next one goes on."""
+    ACTIVITIES = "activities"
+    WELLNESS = "wellness"
+    PREFIX = "icu_"
+    FIRST_YEAR = 2000              # the history is listed year by year from here
+    OVERLAP_DAYS = 3
+    WELLNESS_BACK_DAYS = 7         # a morning filled in late
+    SAVE_EVERY = 25                # rows written while the files come in, so a stopped update keeps them
+    FILE_TYPES = {".fit", ".gpx", ".tcx"}
+    PULL_FILE = "intervals_icu_pull.json"   # the last update: {"at", "activities", "files", "days", ...}
+
+    def __init__(self, folder: Path, icu: IntervalsIcu | None = None):
+        self.folder = Path(folder)
+        self.icu = icu or IntervalsIcu()
+
+    @classmethod
+    def on(cls, cfg: dict) -> bool:
+        """this athlete brings their data in from intervals.icu (and has the key)"""
+        return bool((cfg.get("intervals_icu") or {}).get("pull")) and bool(IntervalsIcu().key)
+
+    @classmethod
+    def last(cls) -> dict:
+        return read_secret(cls.PULL_FILE)
+
+    @property
+    def table(self) -> Path:
+        return self.folder / self.ACTIVITIES / ICU_TABLE
+
+    # --- activities ---------------------------------------------------------------------------
+    def listing(self, oldest: pd.Timestamp, today: pd.Timestamp) -> list[dict]:
+        """intervals.icu's activities from `oldest` to today, a year per request."""
+        out = []
+        for y in range(oldest.year, today.year + 1):
+            lo = max(oldest, pd.Timestamp(f"{y}-01-01"))
+            out += self.icu.request("GET", f"/activities?oldest={lo:%Y-%m-%d}&newest={y}-12-31T23:59:59") or []
+        return out
+
+    @staticmethod
+    def placeholder(a: dict) -> bool:
+        """an activity intervals.icu may not pass on (from Strava): no type, a note instead"""
+        return bool(a.get("_note")) or not a.get("type") or not a.get("start_date")
+
+    @classmethod
+    def row(cls, a: dict, filename: str = "") -> dict:
+        """intervals.icu activity -> one row in goodpush's activity columns"""
+        gear = a.get("gear")
+        return {"id": cls.PREFIX + str(a["id"]), "start_utc": a.get("start_date") or "", "name": a.get("name") or "",
+                "type": TYPE_MAP.get(a.get("type") or "", a.get("type") or ""),
+                "description": a.get("description") or "", "private_note": "",
+                "elapsed_s": a.get("elapsed_time"), "moving_s_csv": a.get("moving_time"),
+                "distance_m": a.get("distance"), "elev_gain": a.get("total_elevation_gain"),
+                "avg_hr_csv": a.get("average_heartrate"), "max_hr_csv": a.get("max_heartrate"),
+                "avg_watts_csv": a.get("icu_average_watts"), "wap_csv": a.get("icu_weighted_avg_watts"),
+                "max_watts_csv": None, "relative_effort": None, "perceived_exertion": a.get("icu_rpe"),
+                "athlete_weight": a.get("icu_weight"),
+                "gear": (gear.get("name") or "") if isinstance(gear, dict) else "",
+                "commute": bool(a.get("commute")), "filename": filename, "avg_temp": a.get("average_temp"),
+                "calories": a.get("calories")}
+
+    @staticmethod
+    def unpack(blob: bytes) -> tuple[bytes, str]:
+        """(the file, its extension): gzip opened; "" when it is no ride file goodpush reads"""
+        if blob[:2] == b"\x1f\x8b":
+            blob = gzip.decompress(blob)
+        if len(blob) >= 12 and blob[8:12] == b".FIT":
+            return blob, ".fit"
+        head = blob[:1000].lstrip().lower()
+        if b"<gpx" in head:
+            return blob, ".gpx"
+        if b"<trainingcenterdatabase" in head:
+            return blob, ".tcx"
+        return blob, ""
+
+    def save_file(self, aid: str, blob: bytes) -> str:
+        data, ext = self.unpack(blob)
+        if ext not in self.FILE_TYPES:
+            return ""
+        name = f"{self.PREFIX}{aid}{ext}"
+        self.write(self.folder / self.ACTIVITIES / name, data)
+        return name
+
+    @staticmethod
+    def write(path: Path, data: bytes) -> None:
+        """replaced whole: the app may read it while an update writes it"""
+        from ..models.physio import PhysioRun
+        path.parent.mkdir(parents=True, exist_ok=True)
+        PhysioRun.write_whole(path, lambda f: f.write(data))
+
+    def old_rows(self) -> pd.DataFrame:
+        if self.table.exists():
+            return pd.read_csv(self.table, dtype=str, keep_default_na=False)
+        return pd.DataFrame(columns=API_COLUMNS)
+
+    def write_rows(self, old: pd.DataFrame, rows: list[dict]) -> int:
+        """the rows replace their ids in the table; the table's length"""
+        new = pd.DataFrame(rows, columns=API_COLUMNS).astype(str).replace({"None": "", "nan": ""})
+        out = pd.concat([old[~old["id"].isin(new["id"])], new], ignore_index=True).sort_values("start_utc")
+        self.write(self.table, out.to_csv(index=False).encode("utf-8"))
+        return len(out)
+
+    def activities(self, today: pd.Timestamp, progress=print) -> dict:
+        old = self.old_rows()
+        starts = pd.to_datetime(old["start_utc"], utc=True, errors="coerce").dropna()
+        if len(starts):
+            oldest = starts.max().tz_localize(None).normalize() - pd.Timedelta(days=self.OVERLAP_DAYS)
+            progress(f"intervals.icu: rides since {oldest:%Y-%m-%d}")
+        else:
+            oldest = pd.Timestamp(f"{self.FIRST_YEAR}-01-01")
+            progress("intervals.icu: listing your whole history (the first update)")
+        listed = self.listing(oldest, today)
+        stubs = {a.get("id") for a in listed if self.placeholder(a)}
+        acts = sorted((a for a in listed if not self.placeholder(a)), key=lambda a: a["start_date"])
+        have = dict(zip(old["id"], old["filename"]))
+        todo = [a for a in acts if not have.get(self.PREFIX + str(a["id"]))]
+        progress(f"intervals.icu: {len(acts)} activit(ies) listed, {len(todo)} to download"
+                 + (f"; {len(stubs)} came from Strava and intervals.icu can't pass them on" if stubs else ""))
+        rows, files, stopped = [], 0, None
+        try:
+            for i, a in enumerate(acts, 1):          # (a few per update; the whole history once)
+                aid = str(a["id"])
+                fname = have.get(self.PREFIX + aid, "")
+                if not fname:
+                    url = f"https://intervals.icu/api/v1/activity/{aid}/file"
+                    fname = self.save_file(aid, self.icu.fetch("GET", url, accept="*/*"))
+                    files += bool(fname)
+                rows.append(self.row(a, fname))
+                if fname and fname != have.get(self.PREFIX + aid):
+                    progress(f"  {str(a.get('start_date_local', ''))[:10]}  {a.get('name') or ''}")
+                if i % self.SAVE_EVERY == 0:
+                    self.write_rows(old, rows)
+        except IcuRateLimited as e:
+            stopped = str(e)
+        total = self.write_rows(old, rows) if rows else len(old)
+        return {"activities": len(rows), "files": files, "strava_only": len(stubs), "total": total,
+                "stopped": stopped}
+
+    # --- wellness -----------------------------------------------------------------------------
+    def wellness(self, today: pd.Timestamp, progress=print) -> int:
+        """intervals.icu's wellness records into wellness/<year>.json; the days it sent"""
+        d = self.folder / self.WELLNESS
+        years = sorted(int(p.stem) for p in d.glob("????.json")) if d.exists() else []
+        if years:
+            oldest = today - pd.Timedelta(days=self.WELLNESS_BACK_DAYS)
+        else:
+            oldest = pd.Timestamp(f"{self.FIRST_YEAR}-01-01")
+            progress("intervals.icu: your sleep, HRV and resting HR history")
+        n = 0
+        for y in range(oldest.year, today.year + 1):
+            lo = max(oldest, pd.Timestamp(f"{y}-01-01"))
+            recs = self.icu.request("GET", f"/wellness?oldest={lo:%Y-%m-%d}&newest={y}-12-31") or []
+            if not recs:
+                continue
+            p = d / f"{y}.json"
+            have = {r.get("id"): r for r in (json.loads(p.read_text(encoding="utf-8")) if p.exists() else [])}
+            have.update({r.get("id"): r for r in recs if r.get("id")})
+            self.write(p, json.dumps(sorted(have.values(), key=lambda r: str(r.get("id")))).encode("utf-8"))
+            n += len(recs)
+        return n
+
+    def sync(self, progress=print, today: pd.Timestamp | None = None) -> dict:
+        """rides, then mornings; {"activities", "files", "days", "strava_only", "total", "stopped"}"""
+        if not self.icu.key:
+            raise IntervalsIcuError("No intervals.icu API key yet: add it under Settings > API keys.")
+        today = today if today is not None else pd.Timestamp.now().normalize()
+        out = self.activities(today, progress)
+        out["days"] = 0
+        if not out["stopped"]:
+            try:
+                out["days"] = self.wellness(today, progress)
+            except IcuRateLimited as e:
+                out["stopped"] = str(e)
+        if out["stopped"]:
+            progress(out["stopped"])
+        write_secret(self.PULL_FILE, {"at": pd.Timestamp.now().isoformat(timespec="seconds"), **out})
+        progress(f"intervals.icu: {out['files']} new ride file(s), {out['total']} activities in all; "
+                 f"{out['days']} day(s) of sleep / HRV")
+        return out

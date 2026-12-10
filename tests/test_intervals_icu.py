@@ -1,9 +1,10 @@
+import gzip
 import json
 
 import pandas as pd
 import pytest
 
-from goodpush.sync.intervals_icu import IntervalsIcu, IntervalsIcuError
+from goodpush.sync.intervals_icu import IcuPull, IcuRateLimited, IntervalsIcu, IntervalsIcuError
 
 
 class FakeIcu(IntervalsIcu):
@@ -96,3 +97,206 @@ def test_push_writes_an_old_plan_again_first(tmp_path, monkeypatch):
     res = icu.push(d, pd.Timestamp("2026-11-23"), progress=lambda m: None,
                    rewrite=lambda: plan(tmp_path, [{**session("2026-11-24", "Z2"), "fit": "gp_2026-11-24_Z2.fit"}]))
     assert res["sent"] == 1 and icu.calls[0][2][0]["external_id"] == "goodpush_2026-11-24"
+
+
+# --- bringing rides and mornings in (IcuPull) -----------------------------------------------------------------
+FIT = b"\x0e\x10\x00\x00\x00\x00\x00\x00.FIT" + b"\x00" * 100        # a FIT header: what IcuPull checks
+
+
+def icu_activity(aid, start, **kw):
+    return {"id": aid, "type": "VirtualRide", "name": f"ride {aid}", "start_date": start + "Z",
+            "start_date_local": start, "elapsed_time": 3600, "moving_time": 3500, "icu_average_watts": 200,
+            "icu_weighted_avg_watts": 210, "average_heartrate": 140, "icu_rpe": 6, **kw}
+
+
+class FakePull(IntervalsIcu):
+    """intervals.icu's activity list, files and wellness without the network; `limit`: a 429 after that many
+    file downloads."""
+
+    def __init__(self, acts, files, wellness=(), limit=None):
+        super().__init__("k" * 20)
+        self.acts, self.files, self.well, self.limit, self.got, self.paths = acts, files, list(wellness), limit, 0, []
+
+    def request(self, method, path, body=None):
+        self.paths.append(path)
+        q = dict(x.split("=") for x in path.split("?")[1].split("&"))
+        lo, hi = q["oldest"][:10], q["newest"][:10]
+        if path.startswith("/activities"):
+            return [a for a in self.acts if lo <= a.get("start_date_local", lo)[:10] <= hi]
+        return [w for w in self.well if lo <= w["id"] <= hi]
+
+    def fetch(self, method, url, body=None, accept="application/json"):
+        if self.limit is not None and self.got >= self.limit:
+            raise IcuRateLimited("slow down")
+        self.got += 1
+        return self.files.get(url.split("/")[-2], b"")
+
+
+def test_pull_brings_the_whole_history_then_only_whats_new(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    acts = [icu_activity("i1", "2024-03-01T08:00:00"), icu_activity("i2", "2026-11-20T08:00:00", gear={"name": "Bike"}),
+            icu_activity("i3", "2026-11-21T08:00:00"),                       # a manual entry: no file
+            {"id": "i4", "_note": "STRAVA activities are not available via the API", "source": "STRAVA",
+             "start_date_local": "2025-05-01T08:00:00"}]
+    icu = FakePull(acts, {"i1": gzip.compress(FIT), "i2": FIT},
+                   [{"id": "2026-11-20", "restingHR": 48, "hrv": 70, "sleepSecs": 27000}])
+    pull = IcuPull(tmp_path / "icu", icu)
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    assert (r["activities"], r["files"], r["strava_only"], r["total"], r["days"]) == (3, 2, 1, 3, 1)
+    assert (tmp_path / "icu" / "activities" / "icu_i1.fit").read_bytes() == FIT     # gzip opened
+    t = pd.read_csv(pull.table, dtype=str, keep_default_na=False).set_index("id")
+    assert list(t.index) == ["icu_i1", "icu_i2", "icu_i3"]
+    assert t.loc["icu_i2", "type"] == "Virtual Ride" and t.loc["icu_i2", "gear"] == "Bike"
+    assert t.loc["icu_i2", "perceived_exertion"] == "6" and t.loc["icu_i3", "filename"] == ""
+    assert IntervalsIcu.info()["last_pull"]["total"] == 3
+    first = len(icu.paths)
+    assert first > 2 * (2026 - IcuPull.FIRST_YEAR)                    # every year, activities and wellness
+    # next update: from the newest ride (3 days back), nothing downloaded again
+    icu.acts.append(icu_activity("i5", "2026-11-23T08:00:00"))
+    icu.files["i5"] = FIT
+    icu.got = 0
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-23"))
+    assert (r["files"], r["total"], icu.got) == (1, 4, 2)               # i5, and i3 (still no file) asked again
+    assert len(icu.paths) - first == 2                                  # one listing, one wellness request
+
+
+def test_pull_stopped_by_a_rate_limit_keeps_what_it_got_and_goes_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    acts = [icu_activity(f"i{k}", f"2026-0{k}-01T08:00:00") for k in range(1, 6)]
+    icu = FakePull(acts, {a["id"]: FIT for a in acts}, limit=2)
+    pull = IcuPull(tmp_path / "icu", icu)
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    assert r["stopped"] and r["total"] == 2 and r["days"] == 0
+    icu.limit = None
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    assert not r["stopped"] and r["total"] == 5 and r["files"] == 3
+
+
+def test_pull_is_on_only_when_chosen_and_keyed(tmp_path, monkeypatch):
+    from goodpush.config import DEFAULTS
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    assert DEFAULTS["intervals_icu"]["pull"] is False
+    assert not IcuPull.on({"intervals_icu": {"pull": True}})            # no key yet
+    monkeypatch.setattr(IntervalsIcu, "request", FakeIcu.request)
+    monkeypatch.setattr(IntervalsIcu, "calls", [], raising=False)
+    IntervalsIcu.save_key("abcdefghijklmnop")
+    assert IcuPull.on({"intervals_icu": {"pull": True}}) and not IcuPull.on({})
+
+
+def test_pulled_rides_join_the_activities_after_garmin(tmp_path):
+    from goodpush.io.strava import API_COLUMNS, GARMIN_TABLE, load_activities_csv
+    g, i = tmp_path / "garmin" / "activities", tmp_path / "icu" / "activities"
+    g.mkdir(parents=True)
+    pd.DataFrame([{"id": "garmin_1", "start_utc": "2026-11-20T08:00:30Z", "name": "watch", "type": "Ride",
+                   "elapsed_s": 3600, "filename": "garmin_1.fit"}], columns=API_COLUMNS).to_csv(g / GARMIN_TABLE, index=False)
+    pull = IcuPull(tmp_path / "icu", FakeIcu())
+    pull.write_rows(pull.old_rows(), [IcuPull.row(icu_activity("a", "2026-11-20T08:00:00"), "icu_a.fit"),
+                                      IcuPull.row(icu_activity("b", "2026-11-21T08:00:00"), "icu_b.fit")])
+    df = load_activities_csv(tmp_path / "strava", tmp_path / "garmin", icu_dir=tmp_path / "icu")
+    assert list(df["id"]) == ["garmin_1", "icu_b"]                     # the same ride once: Garmin's
+    assert df.loc[0, "also"] == "icu_a" and df.loc[1, "is_cycling"]
+    assert (tmp_path / "strava" / df.loc[1, "filename"]).resolve() == (i / "icu_b.fit").resolve()
+
+
+def test_icu_mornings_fill_garmins_gaps_and_hrv_is_never_mixed(tmp_path):
+    from goodpush.io.icu_wellness import IcuWellness
+    d = tmp_path / "wellness"
+    d.mkdir()
+    (d / "2026.json").write_text(json.dumps([
+        {"id": "2026-11-20", "restingHR": 48, "hrv": 70, "sleepSecs": 27000, "sleepScore": 80, "weight": 70.5},
+        {"id": "2026-11-21", "restingHR": 300, "hrv": 72, "ctl": 50},          # an impossible resting HR
+        {"id": "2026-11-22", "ctl": 51, "atl": 60}]), encoding="utf-8")       # intervals.icu's own numbers only
+    icu = IcuWellness.load(tmp_path)
+    assert list(icu.index.strftime("%Y-%m-%d")) == ["2026-11-20", "2026-11-21"]
+    assert icu.loc["2026-11-20", "sleep_h"] == 7.5 and pd.isna(icu.loc["2026-11-21", "rhr"])
+    idx = pd.DatetimeIndex(pd.to_datetime(["2026-11-20", "2026-11-21"]), name="date")
+    garmin = pd.DataFrame({"rhr": [50.0, float("nan")], "hrv": [60.0, float("nan")], "sleep_h": [8.0, 7.0]}, index=idx)
+    m = IcuWellness.merge(garmin, icu)
+    assert m.loc["2026-11-20", "rhr"] == 50 and m.loc["2026-11-20", "weight"] == 70.5       # Garmin wins, gaps filled
+    assert pd.isna(m.loc["2026-11-21", "hrv"])                          # Garmin has HRV: intervals.icu's isn't mixed in
+    only = IcuWellness.merge(garmin.drop(columns="hrv"), icu)
+    assert only.loc["2026-11-21", "hrv"] == 72
+    assert IcuWellness.load(tmp_path / "nothing").empty
+
+
+def test_choosing_intervals_icu_saves_the_key_turns_the_pull_on_and_starts_it(tmp_path, monkeypatch):
+    """The setup's intervals.icu choice: the key with pull = true sets [intervals_icu] pull and starts the update."""
+    import threading
+    import time
+    import tomllib
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    from goodpush.sync import write_secret
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    monkeypatch.setattr(IntervalsIcu, "save_key", classmethod(
+        lambda cls, key: write_secret(cls.KEY_FILE, {"key": key}) and "Rider"))
+    ran = []
+    monkeypatch.setattr(server, "_garmin_sync", lambda proj, log: ran.append(IcuPull.on(proj.cfg)))
+    init_project(tmp_path / "p")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(load_project(tmp_path / "p"), "k" * 20,
+                                                                     lan=False, warm=False))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/action",
+                                     json.dumps({"action": "icu_key", "key": "a" * 20, "pull": True}).encode(),
+                                     {"Content-Type": "application/json", "X-GoodPush": "1"})
+        with urllib.request.urlopen(req) as r:
+            answer = json.loads(r.read())
+        for _ in range(50):
+            if ran:
+                break
+            time.sleep(0.05)
+        assert answer["started"] and ran == [True]
+        cfg = tomllib.loads((tmp_path / "p" / "goodpush.toml").read_text(encoding="utf-8"))
+        assert cfg["garmin"]["auto_sync_hours"] == server.AutoSync.DAILY_HOURS      # checked daily from now on
+        assert tomllib.loads((tmp_path / "p" / "goodpush.toml").read_text(encoding="utf-8"))["intervals_icu"]["pull"]
+    finally:
+        srv.shutdown()
+
+
+def test_update_now_pulls_from_intervals_icu_alone_when_there_is_no_garmin_key(tmp_path, monkeypatch):
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    from goodpush.sync import garmin_api
+    proj = load_project(init_project(tmp_path / "p").root)
+    calls = []
+    monkeypatch.setattr(IcuPull, "on", classmethod(lambda cls, cfg: True))
+    monkeypatch.setattr(IcuPull, "sync", lambda self, progress=print: calls.append("icu") or {"files": 1, "days": 0})
+    monkeypatch.setattr(garmin_api, "has_key", lambda: False)
+    monkeypatch.setattr(garmin_api, "sync", lambda *a, **k: calls.append("garmin"))
+    monkeypatch.setattr(server, "_full_rebuild", lambda proj, log: calls.append("rebuild"))
+    assert server._garmin_sync(proj, lambda m: None) is True
+    assert calls == ["icu", "rebuild"]
+
+
+def test_a_rider_without_garmin_gets_numeric_mornings_from_intervals_icu(tmp_path):
+    """No Garmin data at all: the merged wellness table stays numbers (an empty Garmin table was text-typed, and
+    the analysis after it failed on 'str' columns)."""
+    from goodpush.io.garmin import load_wellness
+    from goodpush.io.icu_wellness import IcuWellness
+    (tmp_path / "icu" / "wellness").mkdir(parents=True)
+    (tmp_path / "icu" / "wellness" / "2026.json").write_text(json.dumps(
+        [{"id": "2026-11-20", "restingHR": 48, "hrv": 70, "sleepSecs": 27000}]), encoding="utf-8")
+    garmin, _ = load_wellness(tmp_path / "no_garmin", scan_zips=False)
+    m = IcuWellness.merge(garmin, IcuWellness.load(tmp_path / "icu"))
+    assert all(pd.api.types.is_float_dtype(t) for t in m.dtypes) and m.loc["2026-11-20", "rhr"] == 48
+
+
+def test_automatic_checks_follow_the_last_update_not_the_app_start():
+    """A daily check also happens for an app opened every morning: due once the oldest connected source's last
+    update is `hours` old; never in the app's first minutes; a failed try waits RETRY_S."""
+    import time
+    from goodpush.app.server import AutoSync
+    t0 = time.time()
+    auto = AutoSync(started=t0)
+    now = t0 + AutoSync.SETTLE_S + 1
+    iso = lambda h: (pd.Timestamp.fromtimestamp(now) - pd.Timedelta(hours=h)).isoformat(timespec="seconds")  # noqa: E731
+    assert not auto.due(24, [iso(30)], now=t0 + 60)                    # the app just opened
+    assert auto.due(24, [iso(30)], now=now) and not auto.due(24, [iso(3)], now=now)
+    assert auto.due(24, [iso(3), iso(30)], now=now)                     # the source furthest behind counts
+    assert auto.due(24, [""], now=now)                                  # connected, never updated
+    assert not auto.due(0, [iso(30)], now=now) and not auto.due(24, [], now=now)   # off; nothing connected
+    auto.tried = now
+    assert not auto.due(24, [iso(30)], now=now + 60) and auto.due(24, [iso(30)], now=now + AutoSync.RETRY_S + 1)
