@@ -642,6 +642,16 @@ class PhysioRun:
         PhysioDiagnostics(model, z, T, draws).save(self.processed, sampling, draws_day, made)
         return states
 
+    def judge_tests(self, model, z, progress=print) -> None:
+        """what the recent test rides told this fit (TestGain), after it is saved; never stops the fit."""
+        f = self.processed / "activities.parquet"
+        if not f.exists():
+            return
+        try:
+            TestGain(model, z, self.processed).update(pd.read_parquet(f), progress)
+        except Exception as e:  # noqa: BLE001 - the fit stands without the tests' verdicts
+            progress(f"physio model: the recent tests not judged ({e})")
+
     KINDS = ("update", "full", "fresh", "refresh")   # how a best fit was made: a daily update (warm start), a full
                                                      # fit, one from the priors, the mode of a ranges refresh
 
@@ -736,6 +746,7 @@ class PhysioRun:
         self.save(model, data, z, draws, draws_day, progress=progress, made=self.made_by("update", res, t))
         progress(f"physio model {self.structure().rsplit('|', 1)[-1]}: updated with {len(data.days) - seen} new day(s) "
                  f"in {time.time() - t:.0f}s" + (f"; ranges from the run of {draws_day}" if len(draws) else f"; no ranges yet: {self.FULL_RUN}"))
+        self.judge_tests(model, z, progress)
         return z
 
     def fit(self, samples: int = 0, maxiter: int = MAXITER, progress=print, data=None, model=None, nuts: bool = False,
@@ -816,6 +827,7 @@ class PhysioRun:
             progress(f"physio model: ranges from the run of {draws_day}" if len(draws) else
                      f"physio model: no ranges (no draws of this model): {self.FULL_RUN}")
         states = self.save(model, data, res.z, draws, draws_day, info, progress, made)
+        self.judge_tests(model, res.z, progress)
         return model, res, draws, states
 
     def split_made(self, data, model, maxiter, progress):
@@ -896,6 +908,7 @@ class PhysioRun:
                      f"from its checkpoint.")
             return None
         states = self.save(model, data, res.z, draws, str(data.days[-1]), {**info, "kind": "refresh"}, progress, made)
+        self.judge_tests(model, res.z, progress)
         return model, res, draws, states
 
     def check(self, coverage: bool = False, folds: int | None = None, every: int | None = None,
@@ -1235,6 +1248,125 @@ class PhysioDiagnostics:
                "parameters": self.parameters()}
         body = json.dumps(out, ensure_ascii=True).encode("utf-8")
         PhysioRun.write_whole(f, lambda g: g.write(body))
+
+
+class TestGain:
+    """What a test ride told the model: the posterior mode refitted on the same days with the test day's best powers
+    and threshold readings left out (`PhysioData.without`; its training kept) against the fit with them - the last
+    day's thresholds both ways - and the day's best powers and readings against the model's own numbers that day.
+    Judged once per test ride and model version (FILE), for tests in the last DAYS days of the data (an extra mode
+    fit each: seconds). A day's best powers are the day's, not one ride's: two rides on a test day share a verdict.
+    Tests: the workout types TYPES, or a ride the ramp detector found (`ramp_top_w`)."""
+    FILE = "physio_tests.json"
+    DAYS = 28
+    TYPES = ("test", "ramp")
+    SHOWN = (("cp", "CP"), ("lt1", "LT1"), ("map", "MAP"), ("ftp", "FTP"))
+    MOVED_PCT = 0.5                  # no threshold moved more than this: the test told the model little
+    MATCHED_PCT = 95                 # the closest-to-all-out best power at least this share of the model's: as expected
+    THRESHOLD_S = 180                # best powers this long or longer speak to the thresholds (the why line)
+
+    def __init__(self, model, z, processed: Path):
+        self.model, self.z, self.processed = model, np.asarray(z, float), Path(processed)
+
+    @classmethod
+    def rides(cls, acts: pd.DataFrame) -> pd.DataFrame:
+        """the test rides: id (as the app writes it), date (day), name."""
+        if acts is None or not len(acts) or "date" not in acts:
+            return pd.DataFrame(columns=["id", "date", "name"])
+        test = acts["workout"].isin(cls.TYPES) if "workout" in acts else pd.Series(False, index=acts.index)
+        if "ramp_top_w" in acts:
+            test |= acts["ramp_top_w"].notna()
+        t = acts[test]
+        return pd.DataFrame({"id": t["id"].astype(str).str.replace(r"\.0$", "", regex=True),
+                             "date": pd.to_datetime(t["date"]).dt.normalize(),
+                             "name": t["name"].astype(str) if "name" in t else ""})
+
+    @classmethod
+    def load(cls, processed: Path) -> dict:
+        """{"version": the model version, "rides": {ride id: verdict}} ({} rides when none)."""
+        import json
+        try:
+            out = json.loads((Path(processed) / cls.FILE).read_text(encoding="utf-8")) or {}
+        except (OSError, ValueError):
+            out = {}
+        return {"version": out.get("version"), "rides": out.get("rides") or {}}
+
+    def update(self, acts: pd.DataFrame, progress=print) -> dict:
+        """judge the recent tests not judged yet by this model version; saved whole (FILE). Returns the rides'."""
+        import json
+        from ..physio.model import VERSION
+        old = self.load(self.processed)
+        kept = old["rides"] if old["version"] == VERSION else {}
+        days = np.asarray(self.model.data.days, "datetime64[D]")
+        last = len(days) - 1
+        t = self.rides(acts)
+        if not len(t) or last < 0:
+            return kept
+        day = np.searchsorted(days, t["date"].to_numpy().astype("datetime64[D]"))
+        ok = (day <= last) & (day > last - self.DAYS) & ~t["id"].isin(list(kept)).to_numpy()
+        ok[ok] &= days[day[ok]] == t["date"].to_numpy()[ok].astype("datetime64[D]")
+        if not ok.any():
+            return kept
+        out = dict(kept)
+        for d in np.unique(day[ok]):
+            progress(f"physio model: what the test of {days[d]} told it (a fit without it) ...")
+            verdict = self.judge(int(d))
+            for _, r in t[ok & (day == d)].iterrows():
+                out[r["id"]] = {**verdict, "name": r["name"]}
+        body = json.dumps({"version": VERSION, "rides": out}, ensure_ascii=True).encode("utf-8")
+        PhysioRun.write_whole(self.processed / self.FILE, lambda g: g.write(body))
+        return out
+
+    def judge(self, day: int) -> dict:
+        """the verdict on day `day`'s test: the last day's thresholds with and without it (W and %), its best powers
+        and readings against the model's numbers that day, and a plain-language line why."""
+        from ..physio import PhysioFit, PhysioModel
+        data = self.model.data
+        without = PhysioModel(data.without(day), durations=self.model.effort_s)
+        res = PhysioFit(without).map(without.spec.align(self.model.spec.names(), self.z)[0], maxiter=PhysioRun.MAXITER)
+        a, b = self.model.trajectory(self.z), without.trajectory(res.z)
+        moved = {}
+        for q, _ in self.SHOWN:
+            w, wo = float(np.asarray(a[q])[-1]), float(np.asarray(b[q])[-1])
+            moved[q] = {"with": round(w, 1), "without": round(wo, 1), "pct": round(100 * (w / wo - 1), 2)}
+        e = np.flatnonzero(data.effort_day == day)
+        efforts = []
+        if e.size:
+            X, F, _ = self.model.simulate(self.z)
+            s = np.asarray(data.effort_s, float)[e]
+            P = np.asarray(self.model.all_out(self.z, np.asarray(X)[[day]][:, None, :], np.asarray(F)[[day]][:, None],
+                                              s))[0]
+            efforts = [{"s": int(si), "w": round(float(w), 1), "model_w": round(float(p), 1),
+                        "pct": round(float(100 * w / p), 1), "kind": KINDS[int(k)]}
+                       for si, w, p, k in zip(s, np.asarray(data.effort_w)[e], P, np.asarray(data.effort_kind)[e])]
+        r = np.flatnonzero(data.reading_day == day)
+        readings = [{"source": data.sources[int(i)].name, "quantity": data.sources[int(i)].quantity,
+                     "w": round(float(w), 1), "model_w": round(float(np.asarray(a[data.sources[int(i)].quantity])[day]), 1)}
+                    for w, i in zip(np.asarray(data.reading_w)[r], np.asarray(data.reading_source)[r])]
+        return {"date": str(data.days[day]), "judged_on": str(data.days[-1]), "moved": moved, "efforts": efforts,
+                "readings": readings, "why": self.why(moved, efforts)}
+
+    @classmethod
+    def why(cls, moved: dict, efforts: list[dict]) -> str:
+        """one plain line: how far the biggest threshold moved and the best power that explains it."""
+        long = [x for x in efforts if x["s"] >= cls.THRESHOLD_S] or efforts
+        best = max(long, key=lambda x: x["pct"]) if long else None
+        said = f"your best {cls.duration(best['s'])} was {best['pct']:.0f} % of what the model expected that day" if best else ""
+        q, name = max(cls.SHOWN, key=lambda qn: abs(moved[qn[0]]["pct"]))
+        m = moved[q]
+        if abs(m["pct"]) >= cls.MOVED_PCT:
+            return (f"It moved your {name} by {m['with'] - m['without']:+.0f} W ({m['pct']:+.1f} %)"
+                    + (f": {said}." if said else "."))
+        if best is None:
+            return "It barely moved your numbers: no best powers from it."
+        if best["pct"] >= cls.MATCHED_PCT:
+            return f"It confirmed your numbers: {said}."
+        return (f"It barely moved your numbers: {said}, so it reads the test as short of all-out and learns "
+                "little from it.")
+
+    @staticmethod
+    def duration(s: float) -> str:
+        return f"{s / 60:.0f} min" if s >= 60 else f"{s:.0f} s"
 
 
 class TrainingResponse:

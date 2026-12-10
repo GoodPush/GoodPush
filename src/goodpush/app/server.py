@@ -157,10 +157,12 @@ class Data:
         phys = _physio(proj.processed)
         if phys:
             out["physio"] = phys
-        from ..models.physio import TrainingResponse
+        from ..models.physio import TestGain, TrainingResponse
         resp = _read_json(proj.processed / TrainingResponse.FILE, None)
         if resp:
             out["response"] = resp
+        out["test_gains"] = [{"id": k, "date": v.get("date"), "name": v.get("name"), "why": v.get("why")}   # Today
+                             for k, v in TestGain.load(proj.processed)["rides"].items()]
         from ..models import markers as M
         learned = M.load(proj.processed)
         if learned:
@@ -674,6 +676,8 @@ def activity_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict:
             out["lsct"] = lsct_detail(proj, acts, aid, out["plan"]["key"])
     # DFA alpha1 if recorded: goodpush's own from the beat intervals, or alphaHRV's (alpha.extract)
     z = streamstore.read(proj.processed, aid, "alpha")
+    from ..models.physio import TestGain
+    out["test_gain"] = TestGain.load(proj.processed)["rides"].get(aid)    # what this test told the model, if one
     if z:
         from ..alpha import BIN_S, INDEX
         idx = pd.read_csv(proj.processed / INDEX, dtype=str, usecols=lambda c: c in ("id", "source"))

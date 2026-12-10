@@ -787,6 +787,56 @@ def test_data_until_cuts_days_efforts_and_readings():
     assert PhysioModel(u).spec.size <= PhysioModel(d).spec.size
 
 
+def test_data_without_a_day_drops_only_its_best_powers_and_readings():
+    d = synthetic(n_days=84)
+    w = d.without(10)
+    assert len(w.days) == 84 and np.array_equal(w.hist_h, d.hist_h)              # its training stays
+    assert not (w.effort_day == 10).any() and not (w.reading_day == 10).any()
+    assert len(w.effort_w) == len(d.effort_w) - (d.effort_day == 10).sum() and len(w.reading_w) == len(d.reading_w) - 1
+    assert len(w.weights) == len(w.effort_w)
+
+
+def test_a_test_ride_is_judged_once_by_a_fit_without_it(tmp_path):
+    """TestGain after a saved fit: the recent test is judged (with / without, its best powers against the model's),
+    once; a test older than DAYS isn't; the verdict sits under each ride id of that day."""
+    from types import SimpleNamespace
+    from goodpush.models.physio import PhysioRun, TestGain
+    d = synthetic(n_days=84)
+    days = pd.to_datetime(d.days)
+    acts = pd.DataFrame({"id": [101.0, 102.0, 103.0, 104.0], "name": ["Ramp", "Easy", "FTP test", "Old test"],
+                         "date": days[[80, 80, 83, 10]], "workout": [None, "endurance", "test", "test"],
+                         "ramp_top_w": [380.0, np.nan, np.nan, np.nan]})
+    acts.to_parquet(tmp_path / "activities.parquet")
+    run = PhysioRun(SimpleNamespace(processed=tmp_path, reports=tmp_path, cfg={}))
+    run.inputs = lambda: d
+    msgs = []
+    run.fit(maxiter=200, progress=msgs.append)
+    rides = TestGain.load(tmp_path)["rides"]
+    assert set(rides) == {"101", "103"}                    # the ramp (found by the detector) and the test; not 104
+    g = rides["101"]
+    assert g["date"] == str(d.days[80]) and g["name"] == "Ramp" and g["judged_on"] == str(d.days[-1])
+    assert set(g["moved"]) == {"cp", "lt1", "map", "ftp"} and all(np.isfinite(v["pct"]) for v in g["moved"].values())
+    assert [e["s"] for e in g["efforts"]] == [60, 300, 1200] and all(0 < e["pct"] < 150 for e in g["efforts"])
+    assert g["why"] and rides["103"]["efforts"] == []      # day 83: no ride, no best powers
+    assert sum("what the test of" in m for m in msgs) == 2
+    model = PhysioModel(d)
+    again = []
+    TestGain(model, model.spec.mean, tmp_path).update(acts, again.append)
+    assert again == [] and TestGain.load(tmp_path)["rides"] == rides             # judged once
+
+
+def test_a_tests_verdict_in_plain_words():
+    from goodpush.models.physio import TestGain
+    still = {q: {"with": 250.0, "without": 250.0, "pct": 0.0} for q, _ in TestGain.SHOWN}
+    short = [{"s": 600, "pct": 96.0}, {"s": 1200, "pct": 80.0}, {"s": 30, "pct": 99.0}]
+    assert TestGain.why(still, short).startswith("It confirmed your numbers: your best 10 min was 96 %")
+    low = [{"s": 1200, "pct": 80.0}]
+    assert "short of all-out" in TestGain.why(still, low)
+    moved = {**still, "cp": {"with": 255.0, "without": 250.0, "pct": 2.0}}
+    assert TestGain.why(moved, low).startswith("It moved your CP by +5 W (+2.0 %): your best 20 min was 80 %")
+    assert "no best powers" in TestGain.why(still, [])
+
+
 def test_align():
     d = synthetic(n_days=84)
     m = PhysioModel(d)

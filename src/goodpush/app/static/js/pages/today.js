@@ -230,7 +230,16 @@ class TodayPage extends Page {
       ${this.nudge(d)}
       <div class="mb-4.5 grid grid-cols-1 overflow-hidden rounded-box border border-line bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">${this.verdict(d)}${this.session(d)}</div>
       ${this.strip(d)}
+      ${this.testLine(d)}
       ${this.numbers(d)}`;
+  }
+
+  // a test ridden on day d or the day before: what it told the model (models.physio.TestGain), linking to the ride
+  testLine(d) {
+    const g = (S.test_gains || []).filter((x) => x.date === d || x.date === addDays(d, -1)).at(-1);
+    if (!g) return "";
+    const when = g.date === d ? (d === today() ? "Today's test" : "That day's test") : (d === today() ? "Yesterday's test" : "The test the day before");
+    return `<div class="card small mb-4"><a href="#ride/${encodeURIComponent(g.id)}">${when}</a>${g.name ? ` <span class="muted">(${esc(g.name)})</span>` : ""}: ${esc(g.why || "")}</div>`;
   }
 
   wire() {

@@ -581,11 +581,26 @@ def test_today_shows_your_numbers_with_their_changes():
     assert 'import {Trend} from "../trend.js";' in today and "const SPANS = [7, 14, 30];" in today
     for k in ('"lt1"', '"cp"', '"map"', '"p20"', '"w_prime"'):
         assert k in today.split("const NUMBERS = ", 1)[1].split(";", 1)[0]
-    assert "${this.strip(d)}\n      ${this.numbers(d)}" in today and "T.index(d) < 0" in today
+    assert "${this.testLine(d)}\n      ${this.numbers(d)}" in today and "T.index(d) < 0" in today
     numbers = today.split("  numbers(d) {", 1)[1].split("\n  }\n", 1)[0]
     assert "grid-cols-3 lg:grid-cols-5" in numbers and "grid-cols-[repeat(3,auto)]" in numbers     # 5 cells, 3 changes
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert r".lg\:grid-cols-5" in css and r".grid-cols-\[repeat\(3\,auto\)\]" in css             # built in
+
+
+def test_a_tests_verdict_on_its_ride_and_on_today():
+    """models.physio.TestGain's verdict: a card on the test ride's page (thresholds with / without it, its best
+    powers against the model's) and, on the test day and the day after, a line on Today linking to the ride."""
+    today = (JS / "pages" / "today.js").read_text(encoding="utf-8")
+    assert "${this.strip(d)}\n      ${this.testLine(d)}\n      ${this.numbers(d)}" in today
+    line = today.split("  testLine(d) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "S.test_gains" in line and "addDays(d, -1)" in line and "#ride/${encodeURIComponent(g.id)}" in line
+    ride = (JS / "pages" / "ride.js").read_text(encoding="utf-8")
+    assert "${a.test_gain ? this.testGainCard(a) : \"\"}" in ride
+    card = ride.split("  testGainCard(a) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "G.why" in card and "Without the test" in card and "The model expected" in card
+    server = (STATIC.parent / "server.py").read_text(encoding="utf-8")
+    assert 'out["test_gain"] = TestGain.load(' in server and 'out["test_gains"] = [' in server
 
 
 def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():

@@ -46,6 +46,11 @@ class RidePage extends Page {
 
   rideIv = new Pref("ride_iv", false);     // intervals highlighted on the ride charts
   STRAVA_LINE = "#f4a7b9";                 // the power line on the Strava picture: pastel pink
+  // the test card's thresholds and its readings' sources in plain words (models.physio.TestGain, SOURCES)
+  GAIN_SHOWN = [["cp", "CP"], ["lt1", "LT1"], ["map", "MAP"], ["ftp", "FTP"]];
+  READING_NAMES = {alpha1_lt1: "LT1 from heart-rate variability (alpha1)", my_ftp: "Your FTP entry",
+    ramp_lt1: "Ramp: LT1 at most", ramp_lt2: "Ramp: CP at most", ramp_hr_lt1: "Ramp: power at your LT1 heart rate",
+    ramp_hr_lt2: "Ramp: power at your LT2 heart rate"};
   smoothLabel(s) {             // the smoothing slider's value: Raw, 25 s, 1:30 min
     return s ? s < 60 ? `${s} s` : `${mmss(s)} min` : "Raw";
   }
@@ -348,6 +353,7 @@ class RidePage extends Page {
   </div>` : `<div class="card mt-3 text-muted">No second-by-second data for this activity yet. If it was just imported, press <b>Rebuild everything</b> on the Today page (or run <code>goodpush run</code>) so the ride file gets read.</div>`}
   ${a.ramp ? this.rampCard(a) : ""}
   ${a.lsct ? this.lsctCard(a) : ""}
+  ${a.test_gain ? this.testGainCard(a) : ""}
   ${a.alpha ? this.alphaCard(a) : ""}
   <div class="${PAIR}">
     ${this.hasMap(a) && !st ? `<div class="card"><h3>Route</h3><div id="rmap" class="${MAP} h-80"></div></div>` : ""}
@@ -438,6 +444,27 @@ class RidePage extends Page {
     <h3 class="mt-3.5">Your LSCTs</h3>
     <div class="tw"><table class="table"><thead><tr><th>Date</th><th class="n">60 %</th><th class="n">80 %</th><th class="n">90 %</th><th class="n">Recovery 1 min</th></tr></thead><tbody>${hist}</tbody></table></div>
     ${(L.history || []).length < 2 ? `<p class="${NOTE}">Your next LSCT (each recovery week) shows up here next to this one.</p>` : ""}
+  </div>`;
+  }
+
+  // what a test told the model (server: models.physio.TestGain): today's thresholds fitted with and without its best
+  // powers and readings, why, and each best power against what the model expected that day
+  testGainCard(a) {
+    const G = a.test_gain, M = G.moved || {}, pm = (v, nd) => `${v > 0 ? "+" : ""}${fmt(v, nd)}`;
+    const moved = this.GAIN_SHOWN.filter(([k]) => M[k]).map(([k, n]) => `<tr><td>${n}</td><td class="n">${fmt(M[k].without)} W</td>
+      <td class="n">${fmt(M[k].with)} W</td><td class="n">${pm(M[k].with - M[k].without)} W (${pm(M[k].pct, 1)} %)</td></tr>`).join("");
+    const efforts = (G.efforts || []).filter((e) => e.s >= 60).map((e) => `<tr><td>${fmt(e.s / 60)} min</td>
+      <td class="n">${fmt(e.w)} W</td><td class="n">${fmt(e.model_w)} W</td><td class="n">${fmt(e.pct)} %</td></tr>`).join("");
+    const readings = (G.readings || []).map((r) => `<li>${esc(this.READING_NAMES[r.source] || r.source)}: <b>${fmt(r.w)} W</b>
+      <span class="muted">(the model: ${fmt(r.model_w)} W)</span></li>`).join("");
+    return `<h2>What the model learned${hint("What this test told the model: it is fitted again without the test's best powers and readings.\n• The difference is what the test moved\n• A best power well under what the model expected reads as not all-out: it learns little\n• Your training that day counts either way")}</h2>
+  <div class="card">
+    <p class="mt-0">${esc(G.why || "")}</p>
+    <div class="tw"><table><thead><tr><th></th><th class="n">Without the test</th><th class="n">With it</th><th class="n">Change</th></tr></thead><tbody>${moved}</tbody></table></div>
+    ${efforts ? `<h3>Best powers that day</h3>
+    <div class="tw"><table><thead><tr><th>Duration</th><th class="n">Ridden</th><th class="n">The model expected</th><th class="n">Share</th></tr></thead><tbody>${efforts}</tbody></table></div>` : ""}
+    ${readings ? `<h3>Threshold readings</h3><ul class="small">${readings}</ul>` : ""}
+    <p class="small muted mb-0">Your numbers as of ${esc(niceDate(G.judged_on, {day: "numeric", month: "short"}))}, from the model's best fit (no ranges).</p>
   </div>`;
   }
 

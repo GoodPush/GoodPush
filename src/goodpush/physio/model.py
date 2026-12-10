@@ -282,6 +282,14 @@ class PhysioData:
                        effort_kind=self.effort_kind[e], reading_day=self.reading_day[r], reading_w=self.reading_w[r],
                        reading_source=self.reading_source[r], **self.weight_part(e), **self.hr_part(self.hr_day < end, 0))
 
+    def without(self, day: int) -> PhysioData:
+        """the same days with day `day`'s best powers and threshold readings left out, its training kept: what the
+        model would know without that day's test (models.physio.TestGain)."""
+        e, r = self.effort_day != day, self.reading_day != day
+        return replace(self, effort_day=self.effort_day[e], effort_s=self.effort_s[e], effort_w=self.effort_w[e],
+                       effort_kind=self.effort_kind[e], reading_day=self.reading_day[r], reading_w=self.reading_w[r],
+                       reading_source=self.reading_source[r], **self.weight_part(e))
+
     def window(self, start: int) -> PhysioData:
         """the days from `start` on, with their efforts and readings (day indices from 0 again)."""
         e, r = self.effort_day >= start, self.reading_day >= start
