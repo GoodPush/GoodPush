@@ -2483,3 +2483,16 @@ def test_intervals_icu_text_matches_the_session():
     assert secs == round(w.minutes * 60)
     for s in (WL.intervals(d, "threshold", 0), WL.ramp_test(d), WL.ftp_test(d), WL.easy(d, "endurance", 90)):
         assert all(re.match(r"^- [^\d%]* ?\d+[hms]", x) for x in session_icu(s).splitlines() if x.startswith("-"))
+
+
+def test_the_long_ride_goes_on_the_weekend_when_days_have_as_many_hours():
+    """2026-12-09: hours per day put the long ride on the day with the most; a tie went to the first of them (equal
+    hours every day: Monday). Now your long ride day, else the weekend, breaks the tie."""
+    assert DEFAULT_PLAN["long_day"] == "sat"
+    cases = [({"availability": [2] * 7}, "sat"),
+             ({"availability": [2] * 7, "long_day": "sun"}, "sun"),
+             ({"availability": [2, 2, 2, 2, 2, 0, 2]}, "sun"),           # Saturday is off: the other weekend day
+             ({"availability": [1, 1, 3, 1, 3, 1, 1]}, "wed"),           # no weekend among the longest: the first
+             ({"availability": [1, 1, 1, 1, 1, 2, 4]}, "sun"),           # the most hours win over the setting
+             ({"availability": [], "long_day": "fri"}, "fri")]           # without hours per day: the setting
+    assert [Scheduler(cfg, Season([], [])).long_dn for cfg, _ in cases] == [want for _, want in cases]

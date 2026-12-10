@@ -72,6 +72,7 @@ class Scheduler:
         self.cfg = {**DEFAULT_PLAN, **(cfg or {})}
         av = [float(x) for x in self.cfg.get("availability") or []]
         self.avail = av if len(av) == 7 and sum(av) > 0 else None
+        self.long_dn = self.long_day()
         self.season = season
         self.events = season.events_on()
         self.load = load or LoadModel()
@@ -84,6 +85,14 @@ class Scheduler:
         self.lags = {}                           # steady formats behind their type (PlanState.lags), set by `plan`
         self.chosen = None                       # intensity "model": {day: session type} on key days, set by `plan`
         self.mix_info = None                     # ... and how the choice went (for the plan's log)
+
+    def long_day(self) -> str:
+        """The long ride's day: with hours per day the day with the most; among days with as many, your long ride
+        day, then the weekend (Saturday, Sunday), then the first. Without hours per day: your long ride day."""
+        if not self.avail:
+            return self.cfg["long_day"]
+        most = [d for d, h in zip(DAYS, self.avail) if h == max(self.avail)]      # (7 days)
+        return next((d for d in (self.cfg["long_day"], "sat", "sun") if d in most), most[0])
 
     # --- the whole plan ---------------------------------------------------------------------
     def plan(self, state: PlanState, daily: pd.DataFrame, acts: pd.DataFrame, ftp: float,
@@ -326,7 +335,7 @@ class Scheduler:
         # once you've ridden today, a re-plan mustn't turn today's session into a test
         was_today = state["planned"].get(str(today.date()), {}).get("type")
         rode_today = bool(len(acts)) and "sport" in acts and bool((acts["date"].eq(today) & acts["sport"].eq("ride")).any())
-        long_dn = DAYS[int(np.argmax(self.avail))] if self.avail else cfg["long_day"]
+        long_dn = self.long_dn
         ahead = dict(levels)        # each later session of a type a step up, as if the earlier were done
         test_week, out = None, []
         race_weeks = self.race_weeks()

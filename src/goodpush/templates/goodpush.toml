@@ -67,7 +67,7 @@ availability = []                        # hours you can ride each weekday, Mon.
                             # day gets the long ride, 0 = no riding that day; [] = use the days below
 rest_days = ["mon"]          # days off (with availability: days set to 0)
 key_days = ["tue", "thu"]   # the two days for hard sessions (tests go on the first)
-long_day = "sat"            # the long ride, only used without availability
+long_day = "sat"            # the long ride; with availability: the day with the most hours, this one on a tie
 recovery_days = ["fri"]     # easy spin days (e.g. the day before a key day)
 intensity = "model"          # what the hard days are:
                             #   "model": the physiological model picks each key day's session (tempo, sweet

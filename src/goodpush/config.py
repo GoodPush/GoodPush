@@ -78,7 +78,8 @@ SETTINGS = {
                 "the build-up starts from at least this week (+10 % a loading week up to hours per week); "
                 "0 = what your fitness (CTL) carries now, or your last 4 weeks if more",
                 lo=2, hi=25, step=.5, zero=True),
-        setting("long_day", "day", "Long ride day", "only used without hours per day"),
+        setting("long_day", "day", "Long ride day", "with hours per day the long ride goes on the day with the most; "
+                "this day (else the weekend) when several have as many"),
         setting("ftp", "int", "FTP override", "0 = the FTP from your data", lo=50, hi=600, zero=True),
         setting("availability", "week", "Hours available per day",
                 "the longest day gets the long ride, 0 = no riding; all blank = use the days below", hi=12, step=.5),

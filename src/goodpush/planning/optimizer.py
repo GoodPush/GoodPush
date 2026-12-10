@@ -104,7 +104,7 @@ class SessionOptimizer:
         self.week_mix = scheduler.week_mix
         self.kept = scheduler.kept                             # sessions in a format you moved: they keep their day
         self.model_mix = scheduler.chosen is not None          # the model chose the key days' sessions
-        self.long_dn = DAYS[int(np.argmax(self.avail))] if self.avail else self.cfg["long_day"]
+        self.long_dn = scheduler.long_dn                       # (Scheduler.long_day)
 
     @staticmethod
     def phase_mix(row, fixed_hard: int, style: str = "pyramidal") -> list[str]:
