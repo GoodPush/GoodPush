@@ -41,7 +41,9 @@ when it asks. Either computer can then sync with the other: **Send to** (rides a
 * **Data** (downloads, ride files) is copied; changed on both, the newer wins and the other is kept in
   `.goodpush-sync/old/`. **Analysis results and model fits** are copied too, so the other computer is current
   without re-running.
-* **Never copied**: sign-ins and keys, and the caches each computer builds for itself.
+* **Never copied**: sign-ins, and the caches each computer builds for itself. The Garmin and intervals.icu keys go
+  only from a computer where you tick *Give the paired computers this computer's Garmin and intervals.icu keys*
+  (Settings > Other computers), so the others can download while home is off.
 
 **Security.** The code is never sent: both sides prove they know it, tied to the home computer's certificate, which
 the other then pins (and the other way round); the connection is encrypted. Each computer only answers your home
@@ -62,3 +64,23 @@ goodpush peer sync laptop --dry-run                              # only show
 ```
 
 Close the app on the other computer while syncing over ssh.
+
+## Moving to a new computer
+
+When the old and new computers won't be on at the same time, take everything in one file. On the old one,
+**Settings > Backup > Back up** writes a .zip to your Downloads folder with your rides, health data, plan, model fits
+and settings. Give it a passphrase to take your sign-ins too, sealed with it; without one, you connect Garmin and
+the others again on the new computer.
+
+On the new one, drop the .zip on the app (or give its path under **Settings > Backup > Restore**), type the
+passphrase and press **Restore**. The athlete is added with their sign-ins and the app switches to them. If the old
+computer did the downloading, the new one takes that over. Pair your other computers again afterwards.
+
+```
+goodpush backup [--out FILE] [--no-sign-ins]            # on the old computer: asks for a passphrase
+goodpush restore FILE [--name NAME] [--folder FOLDER]   # on the new one
+```
+
+The backup holds your health data, and with a passphrase your sign-ins: keep it as private as the computer itself.
+A backup made by a newer GoodPush needs GoodPush updated first. Strava's sign-in renews itself, so keep only one
+computer syncing with Strava.

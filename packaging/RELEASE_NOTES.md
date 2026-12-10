@@ -1,7 +1,25 @@
-## goodpush 0.8.0
+## goodpush 0.9.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.9.0
+
+- **The app tells you when a new GoodPush is out.** Once a day it asks GitHub for the latest version number (nothing
+  of yours is sent); when a newer one is out, a line at the top of Today says so, with **Download** and **Later**.
+  Turn it off in **Settings > Updates**.
+- **Backups, easier to restore.** A backup dropped on the app now opens **Settings > Backup > Restore** with it
+  filled in (before, it was taken for a Garmin export). A backup made by a newer GoodPush asks you to update first,
+  and Settings > Diagnostics shows your last backup and where a restored athlete came from.
+- **The guide** explains moving to a new computer (Several athletes, several computers).
+
+In GoodPush since 0.7.1, but missing from earlier notes:
+
+- **Moving to a new computer.** **Settings > Backup** puts your rides, health data, plan, model fits and settings in
+  one file; with a passphrase, your sign-ins go too, sealed with it. On the new computer, restore it: the two
+  computers never need to be on at once (`goodpush backup` / `goodpush restore` from a terminal).
+- **Paired computers can share keys.** Under **Settings > Other computers**, a computer can give the others its
+  Garmin and intervals.icu keys, so they download by themselves while it's off. Off unless you tick it.
 
 ### New in 0.8.0
 

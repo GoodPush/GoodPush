@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Several athletes, several computers - GoodPush 0.8.0</title>
+        <title>Several athletes, several computers - GoodPush 0.9.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.8.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.9.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -320,7 +320,9 @@ Settings that belong to one computer (its folders, Incyclist, where the ride bar
 <li><p><strong>Data</strong> (downloads, ride files) is copied; changed on both, the newer wins and the other is kept in
 <code class="docutils literal notranslate"><span class="pre">.goodpush-sync/old/</span></code>. <strong>Analysis results and model fits</strong> are copied too, so the other computer is current
 without re-running.</p></li>
-<li><p><strong>Never copied</strong>: sign-ins and keys, and the caches each computer builds for itself.</p></li>
+<li><p><strong>Never copied</strong>: sign-ins, and the caches each computer builds for itself. The Garmin and intervals.icu keys go
+only from a computer where you tick <em>Give the paired computers this computer’s Garmin and intervals.icu keys</em>
+(Settings &gt; Other computers), so the others can download while home is off.</p></li>
 </ul>
 <p><strong>Security.</strong> The code is never sent: both sides prove they know it, tied to the home computer’s certificate, which
 the other then pins (and the other way round); the connection is encrypted. Each computer only answers your home
@@ -338,6 +340,23 @@ Settings &gt; General &gt; Sharing &gt; Remote Login), and you connect to it onc
 </div>
 <p>Close the app on the other computer while syncing over ssh.</p>
 </section>
+</section>
+<section id="moving-to-a-new-computer">
+<h2>Moving to a new computer<a class="headerlink" href="#moving-to-a-new-computer" title="Link to this heading">¶</a></h2>
+<p>When the old and new computers won’t be on at the same time, take everything in one file. On the old one,
+<strong>Settings &gt; Backup &gt; Back up</strong> writes a .zip to your Downloads folder with your rides, health data, plan, model fits
+and settings. Give it a passphrase to take your sign-ins too, sealed with it; without one, you connect Garmin and
+the others again on the new computer.</p>
+<p>On the new one, drop the .zip on the app (or give its path under <strong>Settings &gt; Backup &gt; Restore</strong>), type the
+passphrase and press <strong>Restore</strong>. The athlete is added with their sign-ins and the app switches to them. If the old
+computer did the downloading, the new one takes that over. Pair your other computers again afterwards.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">goodpush</span> <span class="n">backup</span> <span class="p">[</span><span class="o">--</span><span class="n">out</span> <span class="n">FILE</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">no</span><span class="o">-</span><span class="n">sign</span><span class="o">-</span><span class="n">ins</span><span class="p">]</span>            <span class="c1"># on the old computer: asks for a passphrase</span>
+<span class="n">goodpush</span> <span class="n">restore</span> <span class="n">FILE</span> <span class="p">[</span><span class="o">--</span><span class="n">name</span> <span class="n">NAME</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">folder</span> <span class="n">FOLDER</span><span class="p">]</span>   <span class="c1"># on the new one</span>
+</pre></div>
+</div>
+<p>The backup holds your health data, and with a passphrase your sign-ins: keep it as private as the computer itself.
+A backup made by a newer GoodPush needs GoodPush updated first. Strava’s sign-in renews itself, so keep only one
+computer syncing with Strava.</p>
 </section>
 </section>
 
@@ -402,6 +421,7 @@ Settings &gt; General &gt; Sharing &gt; Remote Login), and you connect to it onc
 <li><a class="reference internal" href="#over-ssh-instead">Over ssh instead</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#moving-to-a-new-computer">Moving to a new computer</a></li>
 </ul>
 </li>
 </ul>
@@ -413,7 +433,7 @@ Settings &gt; General &gt; Sharing &gt; Remote Login), and you connect to it onc
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=a85d417d"></script>
+</div><script src="../_static/documentation_options.js?v=ba9b7d67"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
