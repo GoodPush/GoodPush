@@ -112,7 +112,9 @@ folder = ""
 
 # pull = bring your rides (their files) and mornings (sleep, HRV, resting HR) in from intervals.icu, for a rider
 # whose data is there instead of Garmin (its API key: Settings > API keys). The first update brings the whole
-# history; Update now and the automatic checks ([garmin] auto_sync_hours) bring what's new.
+# history; Update now and the automatic checks ([garmin] auto_sync_hours) bring what's new. With both keys set,
+# "Bring in from" (the sync menu, the Sync page, Settings) picks Garmin, intervals.icu or both: it sets this and
+# [garmin] pull (true unless you leave Garmin out).
 [intervals_icu]
 pull = false
 

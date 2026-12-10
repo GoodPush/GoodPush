@@ -300,7 +300,7 @@ class Diagnostics:
         return facts
 
     def sources(self) -> list[Fact]:
-        from ..sync import garmin_api, incyclist
+        from ..sync import DataSource, garmin_api, incyclist
         from ..sync.google_health import GoogleHealth
         from ..sync.intervals_icu import IcuPull, IntervalsIcu
         g, i, gh = garmin_api.key_info(), IntervalsIcu.info(), GoogleHealth.info()
@@ -309,6 +309,8 @@ class Diagnostics:
         auto = (self.proj.cfg.get("garmin") or {}).get("auto_sync_hours") or 0
         return [Fact("Garmin", ("key set" + (f", last check {str(last)[:16].replace('T', ' ')}" if last else ", not checked yet"))
                      if g.get("configured") else "no key"),
+                Fact("Bring in from", DataSource.label(self.proj.cfg) if DataSource.choice(self.proj.cfg)
+                     else "nothing connected"),
                 Fact("Garmin check by itself", f"every {auto} h" if auto else "off"),
                 Fact("intervals.icu", "key set" if i.get("configured") else "no key"),
                 *self.icu_pull(IcuPull.on(self.proj.cfg), i.get("last_pull") or {}),

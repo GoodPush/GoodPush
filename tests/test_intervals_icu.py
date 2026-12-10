@@ -350,3 +350,84 @@ def test_intervals_icu_requests_go_through_the_tls_context(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     assert IntervalsIcu("k" * 20).athlete_name() == "Rider"
     assert fake.context is TLS
+
+
+def test_bring_in_from_is_garmin_intervals_icu_or_both(tmp_path, monkeypatch):
+    """sync.DataSource: [garmin] pull and [intervals_icu] pull, each only with its key; Garmin stays on while
+    intervals.icu isn't pulled (the only way in then)."""
+    from goodpush.config import DEFAULTS
+    from goodpush.sync import DataSource, garmin_api, write_secret
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    monkeypatch.setattr(garmin_api, "has_key", lambda: True)
+    assert DEFAULTS["garmin"]["pull"] is True
+    cfg = lambda g, i: {"garmin": {"pull": g}, "intervals_icu": {"pull": i}}       # noqa: E731
+    assert DataSource.choice(cfg(True, True)) == "garmin"                # no intervals.icu key yet
+    assert DataSource.choice(cfg(False, True)) == "garmin"               # ... so Garmin, whatever its switch says
+    write_secret(IntervalsIcu.KEY_FILE, {"key": "a" * 20})
+    assert [DataSource.choice(cfg(*c)) for c in ((True, True), (True, False), (False, True), (False, False))] == [
+        "both", "garmin", "intervals_icu", "garmin"]
+    assert DataSource.choice({}) == "garmin" and DataSource.label(cfg(True, True)) == "Garmin and intervals.icu"
+    for choice in DataSource.CHOICES:                                    # what a choice saves reads back as it
+        assert DataSource.choice(DataSource.settings(choice)) == choice
+    with pytest.raises(ValueError):
+        DataSource.settings("strava")
+    monkeypatch.setattr(garmin_api, "has_key", lambda: False)
+    assert DataSource.choice(cfg(True, True)) == "intervals_icu" and DataSource.choice(cfg(True, False)) == ""
+
+
+@pytest.mark.parametrize("garmin, icu, pulled", [(True, True, ["garmin", "icu"]), (False, True, ["icu"]),
+                                                  (True, False, ["garmin"])])
+def test_update_now_brings_in_from_the_chosen_sources(tmp_path, monkeypatch, garmin, icu, pulled):
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    from goodpush.sync import garmin_api, write_secret
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    write_secret(IntervalsIcu.KEY_FILE, {"key": "a" * 20})
+    proj = load_project(init_project(tmp_path / "p").root)
+    proj.cfg["garmin"]["pull"], proj.cfg["intervals_icu"]["pull"] = garmin, icu
+    calls = []
+    monkeypatch.setattr(garmin_api, "has_key", lambda: True)
+    monkeypatch.setattr(garmin_api, "sync", lambda *a, **k: calls.append("garmin") or {"activities": 0, "days": 0})
+    monkeypatch.setattr(IcuPull, "sync", lambda self, progress=print: calls.append("icu") or {"files": 0, "days": 0})
+    server._garmin_sync(proj, lambda m: None)
+    assert calls == pulled
+    gh = type("NoFitbit", (), {"connected": lambda self: False})()
+    assert len(server.AutoSync.last_updates(proj, gh)) == len(pulled)   # the automatic checks follow it too
+
+
+def test_bring_in_from_is_saved_from_the_app(tmp_path, monkeypatch):
+    """The data_source action: both switches into goodpush.toml, the state's choice; a source without its key
+    is refused."""
+    import threading
+    import tomllib
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    from goodpush.sync import garmin_api, write_secret
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    monkeypatch.setattr(garmin_api, "has_key", lambda: True)
+    init_project(tmp_path / "p")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(load_project(tmp_path / "p"), "k" * 20,
+                                                                     lan=False, warm=False))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    post = lambda v: urllib.request.urlopen(urllib.request.Request(  # noqa: E731
+        f"{base}/api/action", json.dumps({"action": "data_source", "value": v}).encode(),
+        {"Content-Type": "application/json", "X-GoodPush": "1"}))
+    try:
+        with pytest.raises(urllib.error.HTTPError):
+            post("intervals_icu")                                       # no intervals.icu key yet
+        write_secret(IntervalsIcu.KEY_FILE, {"key": "a" * 20})
+        post("intervals_icu").read()
+        cfg = tomllib.loads((tmp_path / "p" / "goodpush.toml").read_text(encoding="utf-8"))
+        assert cfg["garmin"]["pull"] is False and cfg["intervals_icu"]["pull"] is True
+        with urllib.request.urlopen(f"{base}/api/state") as r:
+            st = json.loads(r.read())
+        assert st["data_source"] == "intervals_icu" and st["garmin_api"]["pull"] is False
+        post("both").read()
+        with urllib.request.urlopen(f"{base}/api/state") as r:
+            assert json.loads(r.read())["data_source"] == "both"
+    finally:
+        srv.shutdown()

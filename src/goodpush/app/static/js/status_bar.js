@@ -52,17 +52,46 @@ export function whenLabel(iso) {
   return `${niceDate(ds, {day: "numeric", month: "short"})}${hm ? " " + hm : ""}`;
 }
 
-class SyncStatus {
-  // where the data comes from: Garmin's key, intervals.icu's ([intervals_icu] pull), both or none ("")
-  source() {
-    const g = !!S.garmin_api?.configured, i = !!S.intervals_icu?.pull;
-    return g && i ? "Garmin and intervals.icu" : g ? "Garmin" : i ? "intervals.icu" : "";
+// Bring in from: Garmin, intervals.icu or both (sync.DataSource; [garmin] pull and [intervals_icu] pull in
+// goodpush.toml), a choice only once both keys are set. The same control in the sync popover, the Sync page and
+// Settings; a pick is saved and the state loaded again, which redraws them all.
+const SOURCE_NAME = {garmin: "Garmin", intervals_icu: "intervals.icu", both: "Garmin and intervals.icu"};
+class SourceChoice {
+  OPTIONS = [["garmin", "Garmin"], ["intervals_icu", "intervals.icu"], ["both", "Both"]];
+
+  shown() { return !!S.garmin_api?.configured && !!S.intervals_icu?.configured; }
+
+  html() {
+    if (!this.shown()) return "";
+    return `<div class="flex flex-wrap items-center gap-2.5"><span class="text-sm text-muted">Bring in from</span>
+      <div class="join" role="group" aria-label="Bring in your rides, sleep and HRV from">${this.OPTIONS.map(([v, t]) =>
+        `<button type="button" class="btn btn-sm join-item${S.data_source === v ? " btn-active" : ""}" data-source="${v}" aria-pressed="${S.data_source === v}">${t}</button>`).join("")}</div></div>`;
   }
 
-  // the last update of each connected source: [{at, stopped, skipped, retry}]
+  wire(root) {
+    root.querySelectorAll("[data-source]").forEach((b) => b.addEventListener("click", () => this.pick(b.dataset.source)));
+  }
+
+  pick(v) {
+    if (v === S.data_source) return;
+    const first = v !== "garmin" && !S.intervals_icu?.last_pull?.at;       // intervals.icu's whole history comes first
+    api.saveOnly({action: "data_source", value: v},
+      `Rides, sleep and HRV now come from ${SOURCE_NAME[v]}${first ? " – press Update now to bring in your history" : ""}`);
+  }
+}
+export const sourceChoice = new SourceChoice();
+
+class SyncStatus {
+  // where the data comes from (sync.DataSource): Garmin, intervals.icu, both or none ("")
+  source() {
+    const g = !!S.garmin_api?.pull, i = !!S.intervals_icu?.pull;
+    return g && i ? SOURCE_NAME.both : g ? SOURCE_NAME.garmin : i ? SOURCE_NAME.intervals_icu : "";
+  }
+
+  // the last update of each source Update now uses: [{at, stopped, skipped, retry}]
   lastSyncs() {
     const G = S.garmin_api || {}, I = S.intervals_icu || {};
-    return [G.configured ? G.last_sync || {} : null, I.pull ? I.last_pull || {} : null].filter(Boolean);
+    return [G.pull ? G.last_sync || {} : null, I.pull ? I.last_pull || {} : null].filter(Boolean);
   }
 
   // one state for the icon: run (a job is going), off (no source and no mornings), bad (the last update stopped or
@@ -120,6 +149,7 @@ class SyncStatus {
     return `<div class="${POP}" role="dialog" aria-label="Sync status"><h4 class="${POP_HEAD}">${esc(this.label(lv))}</h4>
       <div class="flex flex-col">${this.rows().map(([s, k, w]) => `<div class="${POP_ROW}">${led(s)}<span>${esc(k)}</span><span class="text-right tabular-nums text-muted">${esc(w)}</span></div>`).join("")}</div>
       <div class="text-sm text-muted">${this.note()}</div>
+      ${sourceChoice.html()}
       <div class="flex flex-wrap items-center gap-2.5">${this.source()
         ? `<button class="btn btn-sm btn-primary" data-st="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>`
         : '<a class="btn btn-sm btn-primary" href="#settings/keys">Connect your data</a>'}
@@ -221,6 +251,7 @@ class StatusBar {
   wirePanel(box) {
     $("#syncicon", box)?.addEventListener("click", () => this.toggle("sync"));
     $("#setupbtn", box)?.addEventListener("click", () => this.toggle("setup"));
+    sourceChoice.wire(box);
     box.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click", () => {
       api.action({action: b.dataset.st}, b.dataset.st === "garmin_sync" ? `Checking ${syncStatus.source() || "Garmin"}…` : "Syncing…");
     }));

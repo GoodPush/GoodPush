@@ -9,6 +9,7 @@ import {markers} from "../markers.js";
 import {el} from "../charts.js";
 import {ask, Pref} from "../controls.js";
 import {diagnostics} from "../diagnostics.js";
+import {sourceChoice} from "../status_bar.js";
 
 // what each goodpush.toml section holds, shown beside its title while it is closed
 const SECTION_NOTE = {
@@ -366,8 +367,13 @@ class SettingsPage extends Page {
     const G = S.garmin_api || {}, I = S.intervals_icu || {};
     const saved = (k) => `${markers.chipFor("done", "Saved")}<span class="${NOTE}">${esc((k.saved || "").slice(0, 10))}</span>`;
     const missing = markers.chipFor("amber", "Not set");
-    if (!LOCAL) return `<div class="card ${NOTE}">Garmin ${G.configured ? "✓" : "–"} · intervals.icu ${I.configured ? "✓" : "–"}.
-      Add or change keys from the app on your PC (they never travel over Wi-Fi).</div>`;
+    if (!LOCAL) return `<div class="card"><p class="${NOTE} m-0">Garmin ${G.configured ? "✓" : "–"} · intervals.icu ${I.configured ? "✓" : "–"}.
+      Add or change keys from the app on your PC (they never travel over Wi-Fi).</p>
+      ${sourceChoice.shown() ? `<div class="mt-3">${sourceChoice.html()}</div>` : ""}</div>`;
+    // both keys: where Update now brings your data in from (sourceChoice); intervals.icu's key only: its switch
+    const pull = sourceChoice.shown() ? `<div class="mt-2">${sourceChoice.html()}</div>`
+      : `<label class="mt-2 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="icupullon" ${I.pull ? "checked" : ""}>
+        Also bring in my rides, sleep and HRV from intervals.icu</label>`;
     return `<div class="card">
     <p class="${NOTE} mt-0 mb-3">Stored only on this PC, in goodpush's own folder, never in the project or sent to other computers.</p>
     <div data-jump="garmin"><h3 class="mt-0 mb-1.5">Garmin Personal API</h3>
@@ -381,8 +387,7 @@ class SettingsPage extends Page {
       ${this.keyInput("Save &amp; update")}`}</div>
     <div data-jump="icu"><h3 class="mt-4.5 mb-1.5">intervals.icu</h3>
     <div class="${ROW}">${I.configured ? saved(I) : missing}</div>
-    ${I.configured ? `<label class="mt-2 block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" id="icupullon" ${I.pull ? "checked" : ""}>
-        Also bring in my rides, sleep and HRV from intervals.icu</label>
+    ${I.configured ? `${pull}
       <div class="${ROW} mt-2"><button class="btn btn-sm" id="icuforget">Remove key</button></div>
       <details class="mt-2"><summary class="text-sm">Replace the key</summary>${this.icuKeyInput(false)}</details>` : `
       <ol class="${HOW} mt-2 mb-2.5">
@@ -458,6 +463,7 @@ class SettingsPage extends Page {
   }
 
   wire() {
+    sourceChoice.wire($("#main"));
     const secs = [...document.querySelectorAll("details[data-sec-id]")];
     const allBtn = $("#setall");
     const label = () => { allBtn.textContent = secs.every((d) => d.open) ? "Collapse all" : "Expand all"; };

@@ -37,7 +37,7 @@ DEFAULTS = {
              "min_ramp": 0.0, "max_ramp": 0.0, "test_every_weeks": 6, "ramp_every_weeks": 6, "test_efforts": False,
              "ftp": 0},
     "incyclist": {"sync": False, "folder": ""},
-    "garmin": {"auto_sync_hours": 0},
+    "garmin": {"auto_sync_hours": 0, "pull": True},   # pull: rides and mornings from Garmin (sync.DataSource)
     "intervals_icu": {"pull": False},   # rides and mornings from intervals.icu (sync.intervals_icu.IcuPull)
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
     "sync": {"home": "", "serve": True, "share_sign_ins": False},
@@ -164,6 +164,8 @@ SETTINGS = {
     "garmin": {"title": "Garmin", "then": "nothing", "fields": [
         setting("auto_sync_hours", "float", "Check Garmin / intervals.icu every (hours)",
                 "once the last update is this old; 24 = daily, 0 = only when you press Update now", lo=0, hi=48, step=1),
+        setting("pull", "bool", "Bring in my rides, sleep and HRV from Garmin", "off = only from intervals.icu, "
+                "when it has your key too (Bring in from); with Update now and the automatic checks"),
     ]},
     "intervals_icu": {"title": "intervals.icu", "then": "nothing", "fields": [
         setting("pull", "bool", "Bring in my rides, sleep and HRV from intervals.icu", "for a rider whose data is "

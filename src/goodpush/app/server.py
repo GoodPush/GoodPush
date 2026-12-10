@@ -176,7 +176,9 @@ class Data:
                     out["marker_status"] = {}
         from ..sync import garmin_api
         from ..sync.google_health import GoogleHealth
-        out["garmin_api"] = {**garmin_api.key_info(), "auto_hours": _auto_hours(proj)}
+        from ..sync import DataSource
+        out["garmin_api"] = {**garmin_api.key_info(), "auto_hours": _auto_hours(proj), "pull": DataSource.garmin(proj.cfg)}
+        out["data_source"] = DataSource.choice(proj.cfg)        # Bring in from: garmin, intervals_icu, both or ""
         out["google_health"] = GoogleHealth.info()
         from ..sync import incyclist
         out["incyclist"] = incyclist.status(proj.cfg)
@@ -1392,12 +1394,12 @@ def _auto_hours(proj) -> float:
 
 
 def _garmin_sync(proj, log, force_rebuild=False) -> bool:
-    """Update now: the Garmin Personal API pull and / or intervals.icu's ([intervals_icu] pull), then rebuild only
-    if something new arrived (true then)."""
-    from ..sync import garmin_api
+    """Update now: the Garmin Personal API pull and / or intervals.icu's, as Bring in from chose (DataSource),
+    then rebuild only if something new arrived (true then)."""
+    from ..sync import DataSource, garmin_api
     from ..sync.intervals_icu import IcuPull
     icu, new = IcuPull.on(proj.cfg), False
-    if garmin_api.has_key() or not icu:          # (no source at all: Garmin's own error says what to do)
+    if DataSource.garmin(proj.cfg) or not icu:   # (no source at all: Garmin's own error says what to do)
         r = garmin_api.sync(proj.path("garmin"), proj.path("strava"), progress=log)
         new = bool(r["activities"] or r["days"])
     if icu:
@@ -1423,10 +1425,10 @@ def _google_sync(proj, gh, log, rebuild=True):
 def _health_sync(proj, gh, log) -> bool:
     """Garmin, intervals.icu and / or Google Health, whichever is connected; one rebuild at the end (true: something
     new)."""
-    from ..sync import garmin_api
+    from ..sync import DataSource, garmin_api
     from ..sync.intervals_icu import IcuPull
     new = False
-    if garmin_api.has_key():
+    if DataSource.garmin(proj.cfg):
         r = garmin_api.sync(proj.path("garmin"), proj.path("strava"), progress=log)
         new = bool(r["activities"] or r["days"])
     if IcuPull.on(proj.cfg):
@@ -1457,11 +1459,11 @@ class AutoSync:
     @staticmethod
     def last_updates(proj, gh) -> list[str]:
         """the connected sources' last updates (local ISO times; "" = never)"""
-        from ..sync import garmin_api
+        from ..sync import DataSource, garmin_api
         from ..sync.google_health import GoogleHealth
         from ..sync.intervals_icu import IcuPull
         out = []
-        if garmin_api.has_key():
+        if DataSource.garmin(proj.cfg):
             out.append(str((garmin_api.key_info().get("last_sync") or {}).get("at") or ""))
         if IcuPull.on(proj.cfg):
             out.append(str(IcuPull.last().get("at") or ""))
@@ -2245,7 +2247,19 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         if a == "garmin_sync":
             if not hub.home_here():                  # home downloads; this computer asks it (PeerHub.garmin_job)
                 return hub.garmin_job(lambda log: _garmin_sync(proj, log))
-            return jobs.start("Updating from Garmin", lambda log: _garmin_sync(proj, log))
+            from ..sync import DataSource
+            return jobs.start(f"Updating from {DataSource.label(proj.cfg)}", lambda log: _garmin_sync(proj, log))
+        if a == "data_source":                # Bring in from: Garmin, intervals.icu or both (sync.DataSource)
+            from ..sync import DataSource, garmin_api
+            from ..sync.intervals_icu import IntervalsIcu
+            choice = str(body.get("value") or "")
+            vals = DataSource.settings(choice)
+            if (choice != "intervals_icu" and not garmin_api.has_key()) or (choice != "garmin" and not IntervalsIcu().key):
+                raise ValueError("Add that source's API key first (Settings > API keys).")
+            for section, v in vals.items():
+                _save_settings(proj, section, v)
+            data.proj = load_project(proj.root)
+            return "saved"
         if a == "garmin_import":
             from ..cli import _downloads_dir
             from ..sync import garmin

@@ -2,9 +2,9 @@
 // sync icon links here.
 import {Page} from "./page.js";
 import {jobs, S} from "../api.js";
-import {esc, fmt, LOCAL} from "../util.js";
+import {$, esc, fmt, LOCAL} from "../util.js";
 import {niceDate} from "../widgets.js";
-import {led, morningLabel, syncStatus, whenLabel, wellnessAge, syncIcon} from "../status_bar.js";
+import {led, morningLabel, sourceChoice, syncStatus, whenLabel, wellnessAge, syncIcon} from "../status_bar.js";
 
 const STATE = {ok: "Up to date", warn: "Behind", bad: "Problem", off: "Not connected", run: "Updating"};
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
@@ -18,7 +18,7 @@ class SyncPage extends Page {
   rows() {
     const G = S.garmin_api || {}, ls = G.last_sync || {}, age = wellnessAge(), R = S.rides?.[0], H = S.import_guide || {};
     const I = S.intervals_icu || {}, inc = S.incyclist || {}, gh = S.google_health || {};
-    const garmin = G.configured ? (I.pull ? "Garmin (Personal API), intervals.icu" : "Garmin (Personal API)")
+    const garmin = G.pull ? (I.pull ? "Garmin (Personal API), intervals.icu" : "Garmin (Personal API)")
       : I.pull ? "intervals.icu" : S.garmin_import ? "Garmin" : "Garmin (not connected)";
     const at = syncStatus.lastSyncs().map((l) => l.at).filter(Boolean).sort().at(-1), checked = at ? whenLabel(at) : "–";
     const L = (s, t) => `<span class="inline-flex items-baseline gap-1.75">${led(s, "-translate-y-px")}${esc(t)}</span>`;
@@ -53,7 +53,8 @@ class SyncPage extends Page {
     <div class="card syncsum"><div class="${ROW}"><span class="syncicon big s-${lv}">${syncIcon(lv)}</span>
       <div class="min-w-0 flex-[1_1_240px]"><b>${esc(syncStatus.tip(lv))}</b><div class="text-sm text-muted">${syncStatus.note()}${last ? `<br>${last}` : ""}</div></div>
       ${syncStatus.source() ? `<button class="btn btn-primary" data-act="garmin_sync"${lv === "run" ? " disabled" : ""}>Update now</button>` : '<a class="btn btn-primary" href="#settings/keys">Connect your data</a>'}
-      ${syncStatus.peers().length && LOCAL ? '<button class="btn" data-act="peer_sync_all">Sync other computer</button>' : ""}</div></div>
+      ${syncStatus.peers().length && LOCAL ? '<button class="btn" data-act="peer_sync_all">Sync other computer</button>' : ""}</div>
+      ${sourceChoice.shown() ? `<div class="mt-3">${sourceChoice.html()}</div>` : ""}</div>
     <div class="card my-3 overflow-x-auto p-0"><table class="table w-full min-w-170 border-collapse text-md">
       <thead><tr>${["Data", "From / to", "Newest", "Last checked", "State"].map((h) => `<th class="${HEAD}">${h}</th>`).join("")}</tr></thead>
       <tbody>${this.rows().map((r) => `<tr>${r.map((c, i) => `<td class="${i === 2 || i === 3 ? DATE_CELL : CELL}">${i < 4 ? esc(c) : c}</td>`).join("")}</tr>`).join("")}</tbody>
@@ -64,6 +65,6 @@ class SyncPage extends Page {
     ${jobs.jobLog()}`;
   }
 
-  wire() {}
+  wire() { sourceChoice.wire($("#main") || document); }
 }
 export const syncPage = new SyncPage();
