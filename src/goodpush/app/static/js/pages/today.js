@@ -239,7 +239,7 @@ class TodayPage extends Page {
     const g = (S.test_gains || []).filter((x) => x.date === d || x.date === addDays(d, -1)).at(-1);
     if (!g) return "";
     const when = g.date === d ? (d === today() ? "Today's test" : "That day's test") : (d === today() ? "Yesterday's test" : "The test the day before");
-    return `<div class="card small mb-4"><a href="#ride/${encodeURIComponent(g.id)}">${when}</a>${g.name ? ` <span class="muted">(${esc(g.name)})</span>` : ""}: ${esc(g.why || "")}</div>`;
+    return `<div class="card text-sm mb-4"><a href="#ride/${encodeURIComponent(g.id)}">${when}</a>${g.name ? ` <span class="text-muted">(${esc(g.name)})</span>` : ""}: ${esc(g.why || "")}</div>`;
   }
 
   wire() {

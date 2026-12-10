@@ -456,15 +456,15 @@ class RidePage extends Page {
     const efforts = (G.efforts || []).filter((e) => e.s >= 60).map((e) => `<tr><td>${fmt(e.s / 60)} min</td>
       <td class="n">${fmt(e.w)} W</td><td class="n">${fmt(e.model_w)} W</td><td class="n">${fmt(e.pct)} %</td></tr>`).join("");
     const readings = (G.readings || []).map((r) => `<li>${esc(this.READING_NAMES[r.source] || r.source)}: <b>${fmt(r.w)} W</b>
-      <span class="muted">(the model: ${fmt(r.model_w)} W)</span></li>`).join("");
+      <span class="text-muted">(the model: ${fmt(r.model_w)} W)</span></li>`).join("");
     return `<h2>What the model learned${hint("What this test told the model: it is fitted again without the test's best powers and readings.\n• The difference is what the test moved\n• A best power well under what the model expected reads as not all-out: it learns little\n• Your training that day counts either way")}</h2>
   <div class="card">
     <p class="mt-0">${esc(G.why || "")}</p>
-    <div class="tw"><table><thead><tr><th></th><th class="n">Without the test</th><th class="n">With it</th><th class="n">Change</th></tr></thead><tbody>${moved}</tbody></table></div>
+    <div class="tw"><table class="table"><thead><tr><th></th><th class="n">Without the test</th><th class="n">With it</th><th class="n">Change</th></tr></thead><tbody>${moved}</tbody></table></div>
     ${efforts ? `<h3>Best powers that day</h3>
-    <div class="tw"><table><thead><tr><th>Duration</th><th class="n">Ridden</th><th class="n">The model expected</th><th class="n">Share</th></tr></thead><tbody>${efforts}</tbody></table></div>` : ""}
-    ${readings ? `<h3>Threshold readings</h3><ul class="small">${readings}</ul>` : ""}
-    <p class="small muted mb-0">Your numbers as of ${esc(niceDate(G.judged_on, {day: "numeric", month: "short"}))}, from the model's best fit (no ranges).</p>
+    <div class="tw"><table class="table"><thead><tr><th>Duration</th><th class="n">Ridden</th><th class="n">The model expected</th><th class="n">Share</th></tr></thead><tbody>${efforts}</tbody></table></div>` : ""}
+    ${readings ? `<h3>Threshold readings</h3><ul class="text-sm">${readings}</ul>` : ""}
+    <p class="${NOTE}">Your numbers as of ${esc(niceDate(G.judged_on, {day: "numeric", month: "short"}))}, from the model's best fit (no ranges).</p>
   </div>`;
   }
 
