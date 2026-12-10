@@ -42,7 +42,7 @@ always win. "Add these phases" adds them; "Not now" hides them until your races 
 
 ## Your time
 
-**Settings > Plan**: hours per weekday (Mon..Sun). The longest day gets the long ride, a 0 day is rest, no session is
+**Settings > Plan**: hours per weekday (Mon..Sun). The longest day gets the long ride (on a tie: your long ride day, else the weekend), a 0 day is rest, no session is
 longer than its day. `hours_per_week` caps the week. The plan builds up to it gradually: a week at most 10 % above
 your average week of the last 4, one ride at most 10 % above your longest recent ride.
 
@@ -58,7 +58,7 @@ your average week of the last 4, one ride at most 10 % above your longest recent
 | `availability` * | `[]` | Hours you can ride each weekday, Mon..Sun; 0 = no riding. `[]` = use the day settings below. |
 | `rest_days` * | `["mon"]` | Days off (with `availability`: the 0 days). |
 | `key_days` * | `["tue", "thu"]` | The two days for hard sessions; tests go on the first. |
-| `long_day` * | `"sat"` | The long ride, only used without `availability`. |
+| `long_day` * | `"sat"` | The long ride's day. With `availability` the long ride goes on the day with the most hours, this one (else Saturday, then Sunday) when several have as many. |
 | `recovery_days` * | `["fri"]` | Easy spin days. |
 | `intensity` * | `"model"` | What the hard days are: `"model"` (the physiological model picks each key day's session for the best forecast on your race mornings; pyramidal until it's fitted), `"polarized"` (easy below LT1 plus hard work above LT2 only; {cite:alp}`seiler2006,stoggl2014`) or `"pyramidal"` (tempo and sweet spot in base, threshold and VO2max in build and specialty). Every style has the same number of hard days: 2 a week in base, build and specialty, 1 in maintenance and recovery weeks. |
 | `mix_draws` | `10` | With `intensity = "model"`: how many of the model's possible versions of you the choice is averaged over (robust to what your data barely pins down); 0 = the best fit alone (faster). |

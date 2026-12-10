@@ -8,7 +8,7 @@
         <link rel="prefetch" href="../../../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../../../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>goodpush.physio.model - GoodPush 0.3.1.dev2+g5c05c32a2</title>
+        <title>goodpush.physio.model - GoodPush 0.8.0</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -167,7 +167,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../index.html"><div class="brand">GoodPush 0.3.1.dev2+g5c05c32a2</div></a>
+      <a href="../../../index.html"><div class="brand">GoodPush 0.8.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -222,6 +222,7 @@
 <p class="caption" role="heading"><span class="caption-text">How it works</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/method.html">Methods in short</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/load_trend.html">Climbs, holds and falls</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/overview.html">Overview</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/inputs.html">Inputs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/dynamics.html">Dynamics</a></li>
@@ -568,6 +569,17 @@
                        <span class="n">effort_day</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_day</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">effort_s</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_s</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">effort_w</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_w</span><span class="p">[</span><span class="n">e</span><span class="p">],</span>
                        <span class="n">effort_kind</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_kind</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">reading_day</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_day</span><span class="p">[</span><span class="n">r</span><span class="p">],</span> <span class="n">reading_w</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_w</span><span class="p">[</span><span class="n">r</span><span class="p">],</span>
                        <span class="n">reading_source</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_source</span><span class="p">[</span><span class="n">r</span><span class="p">],</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">weight_part</span><span class="p">(</span><span class="n">e</span><span class="p">),</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">hr_part</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">hr_day</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="PhysioData.without">
+<a class="viewcode-back" href="../../../api.html#goodpush.physio.model.PhysioData.without">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">without</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">day</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PhysioData</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""the same days with day `day`'s best powers and threshold readings left out, its training kept: what the</span>
+<span class="sd">        model would know without that day's test (models.physio.TestGain)."""</span>
+        <span class="n">e</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">effort_day</span> <span class="o">!=</span> <span class="n">day</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reading_day</span> <span class="o">!=</span> <span class="n">day</span>
+        <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">effort_day</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_day</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">effort_s</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_s</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">effort_w</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_w</span><span class="p">[</span><span class="n">e</span><span class="p">],</span>
+                       <span class="n">effort_kind</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">effort_kind</span><span class="p">[</span><span class="n">e</span><span class="p">],</span> <span class="n">reading_day</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_day</span><span class="p">[</span><span class="n">r</span><span class="p">],</span> <span class="n">reading_w</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_w</span><span class="p">[</span><span class="n">r</span><span class="p">],</span>
+                       <span class="n">reading_source</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">reading_source</span><span class="p">[</span><span class="n">r</span><span class="p">],</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">weight_part</span><span class="p">(</span><span class="n">e</span><span class="p">))</span></div>
 
 
 <div class="viewcode-block" id="PhysioData.window">
@@ -1212,7 +1224,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e3176f5"></script>
+</div><script src="../../../_static/documentation_options.js?v=a85d417d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -10,6 +10,8 @@ server, account or tracking of its own. Nothing is sent anywhere unless you set 
 * **intervals.icu**, when you press *Send plan now* (Settings > intervals.icu): the planned workouts of the next two
   weeks (date, name, steps) go to your own intervals.icu calendar, with the API key you gave it. From there
   intervals.icu passes them to the accounts you connected in its settings (Garmin, Wahoo, Zwift, ...).
+* **intervals.icu, the other way**, if you chose it as your data's source: your rides (their files) and mornings
+  (sleep, HRV, resting HR, weight) come down from your intervals.icu account with the same key; nothing is sent.
 * **Map tiles**: when you open a ride, its map comes from OpenStreetMap / CyclOSM (with Leaflet), so those servers
   see which area you're looking at. Nothing is stored; offline the route shows without a map.
 * **Your other computers**, if you pair them: only on your home network or Tailscale, encrypted

@@ -17,7 +17,7 @@ and that morning's numbers, or what's planned.
 **At the top right**, the sync icon (two arrows) shows whether your data is up to date (green), behind (amber), had a problem (red)
 or isn't connected yet (grey). Hover it for a summary; click it for each kind of data, **Update now** and **All sync
 details**, the Sync page with the last update's log. **Setup 2/4** (until you've done them) lists what's left to set
-up: connecting Garmin, bringing in your whole history, the model's full run and a ride app. **Later** and **Don't
+up: connecting your data (Garmin or intervals.icu), bringing in your whole history, the model's full run and a ride app. **Later** and **Don't
 show** put a task away.
 
 ## Calendar

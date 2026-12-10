@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>The training plan - GoodPush 0.7.1</title>
+        <title>The training plan - GoodPush 0.8.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.7.1</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.8.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -353,7 +353,7 @@ always win. “Add these phases” adds them; “Not now” hides them until you
 </section>
 <section id="your-time">
 <h2>Your time<a class="headerlink" href="#your-time" title="Link to this heading">¶</a></h2>
-<p><strong>Settings &gt; Plan</strong>: hours per weekday (Mon..Sun). The longest day gets the long ride, a 0 day is rest, no session is
+<p><strong>Settings &gt; Plan</strong>: hours per weekday (Mon..Sun). The longest day gets the long ride (on a tie: your long ride day, else the weekend), a 0 day is rest, no session is
 longer than its day. <code class="docutils literal notranslate"><span class="pre">hours_per_week</span></code> caps the week. The plan builds up to it gradually: a week at most 10 % above
 your average week of the last 4, one ride at most 10 % above your longest recent ride.</p>
 </section>
@@ -395,7 +395,7 @@ your average week of the last 4, one ride at most 10 % above your longest recent
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">long_day</span></code> *</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;sat&quot;</span></code></p></td>
-<td><p>The long ride, only used without <code class="docutils literal notranslate"><span class="pre">availability</span></code>.</p></td>
+<td><p>The long ride’s day. With <code class="docutils literal notranslate"><span class="pre">availability</span></code> the long ride goes on the day with the most hours, this one (else Saturday, then Sunday) when several have as many.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">recovery_days</span></code> *</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[&quot;fri&quot;]</span></code></p></td>
@@ -568,7 +568,7 @@ How it works: <a class="reference internal" href="../model/overview.html"><span 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=26f1c5af"></script>
+</div><script src="../_static/documentation_options.js?v=a85d417d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

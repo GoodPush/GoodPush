@@ -1,7 +1,30 @@
-## goodpush 0.7.1
+## goodpush 0.8.0
 
-Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports
-and the Garmin Personal API.
+Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
+the Garmin Personal API or intervals.icu.
+
+### New in 0.8.0
+
+- **Your data from intervals.icu instead of Garmin.** For riders whose watch and apps send everything to
+  intervals.icu (Wahoo, Coros, Zwift, Oura, ...): the setup's first step is now **Connect your data**, Garmin or
+  intervals.icu. With intervals.icu, its API key brings in your whole history (every ride with its original file,
+  and each morning's sleep, HRV, resting HR and weight), then checks daily for what's new. Rides intervals.icu got
+  from Strava can't be passed on: drop your Strava export into the app for those. With Garmin connected too,
+  Garmin's copy wins; intervals.icu fills the gaps, and HRV is never mixed between devices. Already sending your
+  plan to intervals.icu? Nothing changes unless you tick *Also bring in my rides, sleep and HRV* under its key.
+- **Automatic checks that work daily.** "Check by itself every N hours" now counts from your last update, not from
+  when the app started, so a daily check also happens when you open the app every morning (not in its first 10
+  minutes). Set it for intervals.icu under **Settings > intervals.icu**; the same setting checks Garmin.
+- **The long ride on the weekend.** With hours per day, the long ride goes on your longest day; when several days
+  have as many hours it now goes on your long ride day (Saturday by default), then the weekend, instead of the first
+  of them (equal hours every day put it on Monday).
+- **After a test, what it told the model.** The ride's page and Today show what your test moved: the model fitted
+  with and without the test, and whether your best powers looked all-out.
+- **A planned session over your ride counts riding seconds**, like the workout timer: it waits through stops.
+- **Beats lost on the radio** while riding with GoodPush are recorded as such and split exactly for alpha1, and a
+  strap losing contact on and off no longer fails a ride's alpha1 (alpha1 is worked out again for your rides).
+- **The app's look**: every page on Tailwind CSS and daisyUI's components, the top bar a navbar with the phone's
+  dock (thanks, Vincent).
 
 ### New in 0.7.1
 

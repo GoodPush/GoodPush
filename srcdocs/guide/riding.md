@@ -19,6 +19,20 @@ the devices and apps you connect there. GoodPush doesn't talk to Garmin, Wahoo o
 * intervals.icu is free and paid for by the riders who support it. If it gets your plan to your watch, please
   consider supporting it.
 
+## Your data from intervals.icu instead of Garmin
+
+If your watch and apps send everything to intervals.icu (Wahoo, Coros, Zwift, Oura, ...), GoodPush can bring it in
+from there: in the setup list choose **intervals.icu**, or under **Settings > API keys** paste its key and tick *My
+rides, sleep and HRV are in intervals.icu*.
+
+* The first update brings your whole history: every ride with its original file, and each morning's sleep, HRV,
+  resting HR and weight. After that, **Update now** and the automatic check (daily when you choose intervals.icu;
+  **Settings > intervals.icu**) bring what's new.
+* Rides intervals.icu got from Strava can't be passed on (Strava's terms): drop your Strava export (.zip) into the
+  app for those.
+* With Garmin connected too, Garmin's copy of a ride and Garmin's morning numbers win; intervals.icu fills the gaps.
+  HRV is never mixed between devices.
+
 ## On a Garmin watch or bike computer, without intervals.icu
 
 Each session is written as a structured workout (`reports/plan/workouts/gp_*.fit`). Plug the watch in by USB and
