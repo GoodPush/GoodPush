@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .. import __version__, code_on_disk
+from ..clock import RiderClock
 from ..config import SETTINGS, clean_settings
 from ..progress import Progress
 from ..planning import DEFAULT_PLAN, LADDERS, Planner, PlanState, Season, WorkoutLibrary
@@ -123,7 +124,7 @@ class Data:
                **self.versions(self._cache["stamp"]),
                "about": {"version": __version__, "installed": bool(getattr(sys, "frozen", False))}}   # Help: issue forms
         season = Season.load(proj.root)            # what you entered, even before the plan has caught up
-        day = pd.Timestamp.now(tz=proj.tz).tz_localize(None).normalize()
+        day = RiderClock.load(proj).today()
         out["season"] = {"phases": [vars(p) for p in season.phases], "events": [vars(e) for e in season.events],
                          **Planner.suggestion(season, pstate, day)}     # also before the first plan
         from ..planning.builder import MyWorkouts
@@ -198,7 +199,7 @@ class Data:
         if days:
             t = max(p.stat().st_mtime for p in days)
             out["garmin_import"] = {"latest_day": days[-1].stem,
-                                    "at": pd.Timestamp(t, unit="s", tz="UTC").tz_convert(proj.tz)
+                                    "at": RiderClock.load(proj).local([pd.Timestamp(t, unit="s", tz="UTC")])[0]
                                     .strftime("%Y-%m-%d %H:%M")}
         return out
 
@@ -911,7 +912,7 @@ def calendar_data(proj, daily: pd.DataFrame | None, acts: pd.DataFrame | None) -
     for p in planned.values():
         if p.get("type") == "rest":
             p["tss"] = 0
-    now = pd.Timestamp.now(tz=proj.tz).tz_localize(None).normalize()
+    now = RiderClock.load(proj).today()
     st = PlanState(pstate)
     for k, p in planned.items():               # interval sessions to come (the plan's, moved too): easier / harder
         if k[:10] >= str(now.date()) and p.get("type") in LADDERS:
@@ -1343,7 +1344,7 @@ def plan_at_start(proj) -> bool:
     if not (proj.cfg.get("plan") or {}).get("enabled"):
         return False
     plan = json.loads(plan_file.read_text(encoding="utf-8")) if plan_file.exists() else {}
-    day = str(pd.Timestamp.now(tz=proj.tz).tz_localize(None).date())
+    day = str(RiderClock.load(proj).today().date())
     if not _plan_stale(plan, day):
         return False
     print("Updating the plan for today before opening ...")
@@ -1404,7 +1405,7 @@ def _garmin_sync(proj, log, force_rebuild=False) -> bool:
         new = bool(r["activities"] or r["days"])
     if icu:
         r = IcuPull(proj.path("intervals_icu")).sync(progress=log)
-        new = bool(r["files"] or r["days"]) or new
+        new = bool(r["files"] or r["days"] or r.get("redated")) or new
     if force_rebuild or new:
         _full_rebuild(proj, log)
     else:
@@ -1433,7 +1434,7 @@ def _health_sync(proj, gh, log) -> bool:
         new = bool(r["activities"] or r["days"])
     if IcuPull.on(proj.cfg):
         r = IcuPull(proj.path("intervals_icu")).sync(progress=log)
-        new = bool(r["files"] or r["days"]) or new
+        new = bool(r["files"] or r["days"] or r.get("redated")) or new
     if gh.connected():
         new = bool(_google_sync(proj, gh, log, rebuild=False)["new"]) or new
     if new:
@@ -2043,7 +2044,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
             "Updating the plan (model refitted)", lambda log: _plan_only(proj, log), queue=True))).start()
 
     def today():
-        return pd.Timestamp.now(tz=proj.tz).tz_localize(None).normalize()
+        return RiderClock.load(proj).today()
 
     def act(body: dict):
         nonlocal proj

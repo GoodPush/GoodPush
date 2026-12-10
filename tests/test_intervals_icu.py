@@ -5,6 +5,7 @@ import json
 import pandas as pd
 import pytest
 
+from goodpush.io.strava import LocalStart
 from goodpush.sync.intervals_icu import IcuPull, IcuRateLimited, IntervalsIcu, IntervalsIcuError
 
 
@@ -159,6 +160,24 @@ def test_pull_brings_the_whole_history_then_only_whats_new(tmp_path, monkeypatch
     r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-23"))
     assert (r["files"], r["total"], icu.got) == (1, 4, 2)               # i5, and i3 (still no file) asked again
     assert len(icu.paths) - first == 2                                  # one listing, one wellness request
+
+
+def test_a_table_from_before_local_days_is_listed_again_once_without_downloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOODPUSH_SECRETS", str(tmp_path / "secrets"))
+    acts = [icu_activity("i1", "2024-03-01T20:00:00", start_date="2024-03-02T04:00:00Z"),
+            icu_activity("i2", "2026-11-20T08:00:00")]
+    icu = FakePull(acts, {"i1": FIT, "i2": FIT})
+    pull = IcuPull(tmp_path / "icu", icu)
+    pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    t = pd.read_csv(pull.table, dtype=str, keep_default_na=False)
+    t.drop(columns=[LocalStart.COLUMN]).to_csv(pull.table, index=False)       # as an older goodpush wrote it
+    icu.got = 0
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    t = pd.read_csv(pull.table, dtype=str, keep_default_na=False).set_index("id")
+    assert (r["redated"], r["files"], icu.got) == (2, 0, 0)                  # every ride again, no file again
+    assert t.loc["icu_i1", LocalStart.COLUMN] == "-480.0"
+    r = pull.sync(progress=lambda m: None, today=pd.Timestamp("2026-11-22"))
+    assert r["redated"] == 0                                                 # once
 
 
 def test_pull_stopped_by_a_rate_limit_keeps_what_it_got_and_goes_on(tmp_path, monkeypatch):

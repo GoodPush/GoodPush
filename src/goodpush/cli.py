@@ -269,6 +269,7 @@ def cmd_run(args):
 
 def cmd_inspect(args):
     """Show what data goodpush can see (useful after adding new exports)."""
+    from .clock import RiderClock
     from .io.garmin import load_wellness
     from .io.strava import project_activities
     proj = _proj(args)
@@ -279,7 +280,7 @@ def cmd_inspect(args):
         print(acts["type"].value_counts().to_string())
     except FileNotFoundError as e:
         print(e)
-    daily, inv = load_wellness(proj.path("garmin"), proj.tz, cache_dir=proj.processed)
+    daily, inv = load_wellness(proj.path("garmin"), RiderClock.load(proj), cache_dir=proj.processed)
     print(f"\nGarmin: {inv['json_files']} json files, {inv['fit_files']} loose fit files")
     for label, info in inv["sources"].items():
         print(f"  {label}: {info}")

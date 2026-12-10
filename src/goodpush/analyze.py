@@ -13,7 +13,8 @@ from .io.icu_wellness import IcuWellness
 from .io.hrv import NightHrv
 from .models.ftp_model import TEST_WEIGHT, FtpModel
 from .progress import Progress
-from .io.strava import mood_flags, project_activities, sport_class, weight_history
+from .clock import RiderClock
+from .io.strava import LocalStart, mood_flags, project_activities, sport_class, weight_history
 from .metrics import load as L
 from .metrics.power import MMP_DURATIONS
 from .metrics.power_check import PowerCheck
@@ -44,8 +45,10 @@ def build_activities(proj: Project, progress=print) -> tuple[pd.DataFrame, dict]
         sub = acts["fit_sub_sport"].fillna("").astype(str)
         acts["indoor"] = acts["indoor"] | sub.isin(["indoor_cycling", "virtual_activity"])
     acts["sport"] = acts["type"].map(sport_class)
-    acts["start_local"] = acts["start_utc"].dt.tz_convert(proj.tz)
-    acts["date"] = acts["start_local"].dt.tz_localize(None).dt.normalize()
+    acts[LocalStart.COLUMN] = LocalStart.known(acts)                # each ride's own time zone, where known
+    clock = RiderClock.from_activities(acts, proj.tz)               # ... and the rider's, between them
+    acts["start_local"] = np.asarray(clock.local(acts["start_utc"], own=acts[LocalStart.COLUMN]))
+    acts["date"] = acts["start_local"].dt.normalize()
     # duration: prefer stream moving time, else CSV moving time, else elapsed
     acts["duration_s"] = acts["moving_s"].where(acts["moving_s"] > 0, acts["moving_s_csv"])
     acts["duration_s"] = acts["duration_s"].fillna(acts["elapsed_s"]).fillna(0)
@@ -355,20 +358,21 @@ def analyse(proj: Project, progress=print) -> dict:
     if acts["date"].isna().all():
         raise RuntimeError("no dated activities found")
     start = acts["date"].min()
-    end = max(acts["date"].max(), pd.Timestamp.now(tz=proj.tz).tz_localize(None).normalize())
+    clock = RiderClock.from_activities(acts, proj.tz)                    # sleep, HRV and today on the rides' clock
+    end = max(acts["date"].max(), clock.today())
     days = pd.date_range(start, end, freq="D")
 
-    wellness, inv = load_wellness(proj.path("garmin"), proj.tz, cache_dir=proj.processed,
+    wellness, inv = load_wellness(proj.path("garmin"), clock, cache_dir=proj.processed,
                                    progress=progress)
     icu = IcuWellness.load(proj.path("intervals_icu"))                   # whatever sent it to intervals.icu
     if len(icu):
         wellness = IcuWellness.merge(wellness, icu)
         inv["sources"]["intervals.icu"] = {"days": int(len(icu))}
-    gh = GoogleHealthDays.load(proj.path("google_health"), proj.tz)      # Fitbit, via Google Health
+    gh = GoogleHealthDays.load(proj.path("google_health"), clock)      # Fitbit, via Google Health
     if len(gh):
         wellness = GoogleHealthDays.merge(wellness, gh)
         inv["sources"]["Google Health (Fitbit)"] = {"days": int(len(gh))}
-    NightHrv.update(proj.path("garmin"), proj.processed, proj.tz, progress)   # every night's 5-min HRV
+    NightHrv.update(proj.path("garmin"), proj.processed, clock, progress)   # every night's 5-min HRV
     nh = NightHrv.quantiles(proj.processed)
     if len(nh):
         wellness = wellness.join(nh, how="outer")
@@ -462,7 +466,6 @@ def analyse(proj: Project, progress=print) -> dict:
                 out[c] = out[c].astype(str)
         if "start_utc" in out:
             out["start_utc"] = out["start_utc"].dt.tz_convert("UTC").dt.tz_localize(None)
-            out["start_local"] = out["start_local"].dt.tz_localize(None)
         store.save(out, proj.processed, name)
     Progress.step(progress, "Analysing", 5, 5)
     progress(f"analysis tables: {len(acts)} activities, {len(daily)} days, {len(weekly)} weeks, "

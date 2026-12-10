@@ -166,7 +166,8 @@ class RideRecorder:
                    name=self.title, type=kind, description=description, elapsed_s=s["elapsed_s"],
                    moving_s_csv=s["timer_s"], distance_m=round(s["distance_m"], 1), avg_hr_csv=s["avg_hr"],
                    max_hr_csv=s["max_hr"], avg_watts_csv=s["avg_power"], wap_csv=s["np"], max_watts_csv=s["max_power"],
-                   commute=False, filename=f"{self.id}.fit")
+                   commute=False, filename=f"{self.id}.fit",
+                   utc_offset_min=time.localtime(self.start).tm_gmtoff // 60)    # this computer's time zone then
         return row
 
     def partial_path(self, folder: Path) -> Path:

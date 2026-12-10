@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..clock import RiderClock
+
 
 SOURCE = "goodpush"
 CAL_FILE = ("workouts", "calendar.json")
@@ -104,13 +106,8 @@ def workout(s, ds: str) -> dict:
             "name": outbound_title(s.title), "description": desc, "category": {"name": "goodpush plan"}, "steps": steps}
 
 
-def _day_utc(ds: str, tz: str) -> str:
-    """Local midnight as JavaScript writes a Date into JSON (UTC, milliseconds, Z)."""
-    t = pd.Timestamp(ds).tz_localize(tz).tz_convert("UTC")
-    return t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-
-
-def entries(out: dict, tz: str) -> list[dict]:
+def entries(out: dict, clock: RiderClock | str | None) -> list[dict]:
+    clock = RiderClock.of(clock)
     from ..report.plan_out import has_file
     now = pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%S.000Z")
     res = []
@@ -119,31 +116,28 @@ def entries(out: dict, tz: str) -> list[dict]:
             continue
         ds = str(s.date.date())
         wid = (s.key or ds).replace("#", "-")          # a second session that day: goodpush-<day>-2
-        res.append({"day": _day_utc(ds, tz), "workoutId": f"{SOURCE}-{wid}", "workout": workout(s, wid),
+        day = clock.midnight(ds).strftime("%Y-%m-%dT%H:%M:%S.000Z")    # local midnight as JavaScript writes a Date
+        res.append({"day": day, "workoutId": f"{SOURCE}-{wid}", "workout": workout(s, wid),
                     "updated": now, "source": SOURCE})
     return res
 
 
-def _local_day(e: dict, tz: str) -> str:
-    try:
-        return str(pd.Timestamp(e["day"]).tz_convert(tz).date())
-    except Exception:  # noqa: BLE001
-        return str(e.get("day", ""))[:10]
-
-
-def sync(out: dict, cfg: dict, tz: str, progress=print) -> dict:
+def sync(out: dict, cfg: dict, clock: RiderClock | str | None, progress=print) -> dict:
     """Write the plan (today on) into Incyclist's calendar, keeping everything not ours."""
     f = folder(cfg)
     if not f.is_dir():
         raise FileNotFoundError(f"no Incyclist data folder at {f} - is Incyclist installed? "
                                 "(Set the folder in Settings > Incyclist.)")
-    p = calendar_path(cfg)
+    p, clock = calendar_path(cfg), RiderClock.of(clock)
     today = str(out["today"].date())
     keep_from = str((out["today"] - pd.Timedelta(days=KEEP_PAST_DAYS)).date())
     old = _read(p)
     others = [e for e in old if e.get("source") != SOURCE]
-    past = [e for e in old if e.get("source") == SOURCE and keep_from <= _local_day(e, tz) < today]
-    new = entries(out, tz)
+    ours = [e for e in old if e.get("source") == SOURCE]
+    days = clock.days([e.get("day") for e in ours]).strftime("%Y-%m-%d")       # (NaN: no date there)
+    past = [e for e, d in zip(ours, days)
+            if keep_from <= (d if isinstance(d, str) else str(e.get("day", ""))[:10]) < today]
+    new = entries(out, clock)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.goodpush-tmp")
     tmp.write_text(json.dumps(others + past + new, indent=1), encoding="utf-8")

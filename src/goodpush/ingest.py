@@ -19,11 +19,11 @@ from .config import Project
 from .io import store
 from .io.stamps import in_seconds, stamp
 from .io.streams import read_any
-from .io.strava import DeletedActivities, project_activities
+from .io.strava import DeletedActivities, LocalStart, project_activities
 from .metrics.power import MMP_DURATIONS, summarize_stream, to_1hz
 from .progress import Progress
 
-PARSER_VERSION = 3
+PARSER_VERSION = 4          # 4: the ride file's own time zone (fit_utc_offset_min)
 SUMMARY_TABLE = "activity_streams"
 
 
@@ -44,6 +44,7 @@ def process_file(job: tuple) -> dict:
         s = to_1hz(res["records"], max_power=max_power)
         row["fit_sport"] = res.get("sport") or ""
         row["fit_sub_sport"] = res.get("sub_sport") or ""
+        row[LocalStart.FIT_COLUMN] = LocalStart.valid([res.get("utc_offset_min", np.nan)])[0]
         if s is None:
             row["error"] = "no samples"
             return row

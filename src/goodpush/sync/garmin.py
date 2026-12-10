@@ -25,6 +25,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..io.stamps import in_seconds, stamp
+from ..io.strava import LocalStart
 from . import FIRST_SYNC_DAYS, secrets_dir
 
 API_SUBDIR = "api"
@@ -457,7 +458,7 @@ def garmin_activity_row(a: dict, filename: str = "") -> dict:
         "max_watts_csv": a.get("maxPower"), "relative_effort": None,
         "perceived_exertion": None, "athlete_weight": None, "gear": "",
         "commute": False, "filename": filename, "avg_temp": a.get("averageTemperature"),
-        "calories": a.get("calories"),
+        "calories": a.get("calories"), LocalStart.COLUMN: LocalStart.offset_min(a.get("startTimeLocal"), start),
     }
 
 
@@ -590,6 +591,8 @@ def export_summary(a: dict) -> dict:
     out = {"activityId": a["activityId"], "activityName": a.get("name") or "",
            "activityType": {"typeKey": a.get("activityType") or ""},
            "startTimeGMT": pd.Timestamp(a["startTimeGmt"], unit="ms").strftime("%Y-%m-%d %H:%M:%S")}
+    if a.get("startTimeLocal"):
+        out["startTimeLocal"] = pd.Timestamp(a["startTimeLocal"], unit="ms").strftime("%Y-%m-%d %H:%M:%S")
     out.update({k: a[src] * f for k, (src, f) in EXPORT_FIELDS.items() if a.get(src) is not None})
     return out
 

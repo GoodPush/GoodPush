@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..clock import RiderClock
 from ..io.store import load_tables
 from ..models import markers
 from ..models.illness import find_notes
@@ -214,7 +215,7 @@ class Planner:
         With `today` given (plan as if...) nothing is pushed to Incyclist. No analysis yet (no rides): planned
         from nothing (`no_rides`)."""
         asked = today is not None
-        today = today if asked else pd.Timestamp.now(tz=self.proj.tz).tz_localize(None).normalize()
+        today = today if asked else RiderClock.load(self.proj).today()
         self.cfg = dict(self.settings)       # as written (no_rides reads it); from_history fills in the rest below
         if not tables:
             try:
@@ -321,7 +322,7 @@ class Planner:
             return None
         from ..sync import incyclist
         try:
-            return incyclist.sync(out, self.proj.cfg, self.proj.tz, progress=progress)
+            return incyclist.sync(out, self.proj.cfg, RiderClock.load(self.proj), progress=progress)
         except Exception as e:  # noqa: BLE001
             progress(f"Incyclist: plan not written - {e}")
             return None

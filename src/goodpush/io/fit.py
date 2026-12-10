@@ -46,6 +46,7 @@ MESG_LAP = 19
 MESG_RECORD = 20
 MESG_EVENT = 21
 MESG_SPORT = 12
+MESG_ACTIVITY = 34
 
 
 class FitError(Exception):
@@ -253,15 +254,16 @@ SUB_SPORTS = {58: "virtual_activity", 6: "indoor_cycling", 7: "road", 8: "mounta
 
 
 def read_activity(src) -> dict:
-    """Return {'records': dict of column lists, 'sport': str, 'sub_sport': str}.
+    """Return {'records': dict of column lists, 'sport': str, 'sub_sport': str, 'utc_offset_min': float | None}.
 
     Record columns: time (unix s), power, heart_rate, cadence, speed (m/s),
-    altitude (m), distance (m), temperature (C).
+    altitude (m), distance (m), temperature (C). utc_offset_min: the activity message's local_timestamp less its
+    timestamp (the recorder's time zone), None without one.
     """
     cols = {k: [] for k in ("time", "power", "heart_rate", "cadence", "speed",
                             "altitude", "distance", "temperature")}
-    sport = sub = None
-    for gmn, m in iter_messages(src, (MESG_RECORD, MESG_SESSION, MESG_SPORT)):
+    sport = sub = offset = None
+    for gmn, m in iter_messages(src, (MESG_RECORD, MESG_SESSION, MESG_SPORT, MESG_ACTIVITY)):
         if gmn == MESG_RECORD:
             ts = m.get(253)
             if ts is None:
@@ -281,6 +283,9 @@ def read_activity(src) -> dict:
             dist = m.get(5)
             cols["distance"].append(dist / 100.0 if isinstance(dist, (int, float)) else None)
             cols["temperature"].append(_first(m.get(13)))
+        elif gmn == MESG_ACTIVITY:
+            if offset is None and isinstance(m.get(5), int) and isinstance(m.get(253), int):
+                offset = (m[5] - m[253]) / 60.0
         else:
             s = m.get(5 if gmn == MESG_SESSION else 0)
             ss = m.get(6 if gmn == MESG_SESSION else 1)
@@ -288,7 +293,7 @@ def read_activity(src) -> dict:
                 sport = SPORTS.get(s, str(s))
             if ss is not None and sub is None:
                 sub = SUB_SPORTS.get(ss, str(ss))
-    return {"records": cols, "sport": sport, "sub_sport": sub}
+    return {"records": cols, "sport": sport, "sub_sport": sub, "utc_offset_min": offset}
 
 
 def _first(v):

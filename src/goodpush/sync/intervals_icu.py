@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..io.strava import API_COLUMNS, ICU_TABLE
+from ..io.strava import API_COLUMNS, ICU_TABLE, LocalStart
 from ..report.plan_out import outbound_title
 from . import TLS, read_secret, secrets_dir, write_secret
 from .strava import TYPE_MAP
@@ -229,7 +229,8 @@ class IcuPull:
                 "athlete_weight": a.get("icu_weight"),
                 "gear": (gear.get("name") or "") if isinstance(gear, dict) else "",
                 "commute": bool(a.get("commute")), "filename": filename, "avg_temp": a.get("average_temp"),
-                "calories": a.get("calories")}
+                "calories": a.get("calories"),
+                LocalStart.COLUMN: LocalStart.offset_min(a.get("start_date_local"), a.get("start_date"))}
 
     @staticmethod
     def unpack(blob: bytes) -> tuple[bytes, str]:
@@ -275,7 +276,11 @@ class IcuPull:
     def activities(self, today: pd.Timestamp, progress=print) -> dict:
         old = self.old_rows()
         starts = pd.to_datetime(old["start_utc"], utc=True, errors="coerce").dropna()
-        if len(starts):
+        redate = len(starts) > 0 and LocalStart.COLUMN not in old     # a table from before rides had their own zone
+        if redate:
+            oldest = pd.Timestamp(f"{self.FIRST_YEAR}-01-01")
+            progress("intervals.icu: listing your whole history again for each ride's own day (once; no downloads)")
+        elif len(starts):
             oldest = starts.max().tz_localize(None).normalize() - pd.Timedelta(days=self.OVERLAP_DAYS)
             progress(f"intervals.icu: rides since {oldest:%Y-%m-%d}")
         else:
@@ -306,7 +311,7 @@ class IcuPull:
             stopped = str(e)
         total = self.write_rows(old, rows) if rows else len(old)
         return {"activities": len(rows), "files": files, "strava_only": len(stubs), "total": total,
-                "stopped": stopped}
+                "stopped": stopped, "redated": len(rows) if redate else 0}
 
     # --- wellness -----------------------------------------------------------------------------
     def wellness(self, today: pd.Timestamp, progress=print) -> int:
@@ -332,7 +337,7 @@ class IcuPull:
         return n
 
     def sync(self, progress=print, today: pd.Timestamp | None = None) -> dict:
-        """rides, then mornings; {"activities", "files", "days", "strava_only", "total", "stopped"}"""
+        """rides, then mornings; {"activities", "files", "days", "strava_only", "total", "stopped", "redated"}"""
         if not self.icu.key:
             raise IntervalsIcuError("No intervals.icu API key yet: add it under Settings > API keys.")
         today = today if today is not None else pd.Timestamp.now().normalize()

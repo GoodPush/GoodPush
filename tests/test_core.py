@@ -1301,7 +1301,8 @@ def test_garmin_ftp_from_fit_and_in_thresholds(tmp_path):
     recs += bytes([0x01]) + struct.pack("<H", 262)
     data = struct.pack("<BBHI4sH", 14, 0x20, 2100, len(recs), b".FIT", 0) + bytes(recs) + b"\x00\x00"
     day = pd.Timestamp(1_160_000_000 + fit.FIT_EPOCH_OFFSET, unit="s").strftime("%Y-%m-%d")
-    assert list(parse_fit_wellness(data, "UTC")) == [{"date": day, "ftp_garmin": 262}]
+    at = float(1_160_000_000 + fit.FIT_EPOCH_OFFSET)          # the time in UTC: its day comes from the clock
+    assert list(parse_fit_wellness(data)) == [{"at": at, "ftp_garmin": 262}]
     # a synced ride (garmin/activities): read up to its first record only - a later zones_target is ignored
     recs += bytes([0x42, 0, 0]) + struct.pack("<H", 20) + bytes([1, 253, 4, 0x86])
     recs += bytes([0x02]) + struct.pack("<I", 1_160_000_100) + bytes([0x01]) + struct.pack("<H", 999)

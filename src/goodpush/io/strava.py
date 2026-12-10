@@ -49,10 +49,52 @@ API_COLUMNS = ["id", "start_utc", "name", "type", "description", "private_note",
                "moving_s_csv", "distance_m", "elev_gain", "avg_hr_csv", "max_hr_csv",
                "avg_watts_csv", "wap_csv", "max_watts_csv", "relative_effort",
                "perceived_exertion", "athlete_weight", "gear", "commute", "filename", "avg_temp",
-               "calories"]
+               "calories", "utc_offset_min"]
 _NUM = ["elapsed_s", "moving_s_csv", "distance_m", "elev_gain", "avg_hr_csv", "max_hr_csv",
         "avg_watts_csv", "wap_csv", "max_watts_csv", "relative_effort", "perceived_exertion",
-        "athlete_weight", "avg_temp", "calories"]
+        "athlete_weight", "avg_temp", "calories", "utc_offset_min"]
+
+
+class LocalStart:
+    """Each activity's own time zone, where it was ridden: its offset (local - UTC, minutes) from the source's local
+    start (intervals.icu, Strava's API, Garmin: column utc_offset_min), else from the ride file (a FIT activity's
+    local_timestamp: fit_utc_offset_min, from ingest). Rides without either (a GPX, a Strava export row without its
+    file) and everything else (sleep, HRV, today) go by clock.RiderClock, which follows these offsets."""
+    COLUMN = "utc_offset_min"
+    FIT_COLUMN = "fit_utc_offset_min"
+    MAX_MIN = 14 * 60          # time zones run from UTC-12 to UTC+14
+    STEP_MIN = 15              # ... in quarter hours
+
+    @classmethod
+    def offset_min(cls, local, utc) -> float | None:
+        """minutes from the UTC start to the local one; None without both, or when it is no time zone's offset.
+        A zone on the local time is dropped (Strava writes its local start with a "Z")."""
+        if not local or not utc:
+            return None
+        lo, u = pd.to_datetime(local, errors="coerce"), pd.to_datetime(utc, errors="coerce", utc=True)
+        if pd.isna(lo) or pd.isna(u):
+            return None
+        lo = lo.tz_localize(None) if lo.tzinfo else lo
+        m = cls.valid([(lo - u.tz_localize(None)).total_seconds() / 60])[0]
+        return None if np.isnan(m) else float(m)
+
+    @classmethod
+    def valid(cls, minutes) -> np.ndarray:
+        """the offsets that are a time zone's (whole quarter hours within +-14 h); NaN for the rest"""
+        m = np.asarray(minutes, dtype=float)
+        with np.errstate(invalid="ignore"):
+            ok = (np.abs(m) <= cls.MAX_MIN) & (np.abs(m - np.round(m / cls.STEP_MIN) * cls.STEP_MIN) < 0.5)
+        return np.where(ok, np.round(m), np.nan)
+
+    @classmethod
+    def known(cls, acts: pd.DataFrame) -> pd.Series:
+        """each row's offset (minutes): the source's, else the ride file's; NaN without either (clock.RiderClock
+        places those)"""
+        off = pd.Series(np.nan, index=acts.index)
+        for c in (cls.COLUMN, cls.FIT_COLUMN):
+            if c in acts:
+                off = off.fillna(pd.Series(cls.valid(pd.to_numeric(acts[c], errors="coerce")), index=acts.index))
+        return off
 
 
 def load_activities_csv(strava_dir: str | Path, garmin_dir: str | Path | None = None,
@@ -304,6 +346,7 @@ def _load_export(strava_dir: Path) -> pd.DataFrame:
     df["is_cycling"] = df["type"].isin(CYCLING_TYPES)
     df["indoor"] = df["type"].isin({"Virtual Ride", "VirtualRide"})
     df["id"] = df["id"].astype(str)
+    df[LocalStart.COLUMN] = np.nan            # the export's dates are UTC only: the ride file's offset, else the zone
     df = df.drop(columns=["date_raw", "distance_km"])
     return df
 

@@ -21,6 +21,7 @@ import pandas as pd
 
 from . import fit, streamstore
 from .stamps import in_seconds, stamp
+from ..clock import RiderClock
 from ..progress import Progress
 
 INDEX = "hrv_sources.json"
@@ -32,9 +33,9 @@ class NightHrv:
     """Every night's HRV readings: collect them into the stream store, summarise them per night."""
 
     @staticmethod
-    def night(t: np.ndarray, tz: str) -> str:
-        """The night's date: the local day of its last reading."""
-        return pd.Timestamp(int(t.max()), unit="s", tz="UTC").tz_convert(tz).strftime("%Y-%m-%d")
+    def night(t: np.ndarray, clock: RiderClock | str | None) -> str:
+        """The night's date: the local day of its last reading (on the rider's clock)."""
+        return RiderClock.of(clock).day(pd.Timestamp(int(t.max()), unit="s", tz="UTC"))
 
     @staticmethod
     def from_fit(data: bytes) -> tuple[np.ndarray, np.ndarray] | None:
@@ -85,7 +86,8 @@ class NightHrv:
         return dict(zip(rel, in_seconds(s)))
 
     @classmethod
-    def update(cls, garmin_dir: str | Path, processed: str | Path, tz: str = "UTC", progress=print) -> int:
+    def update(cls, garmin_dir: str | Path, processed: str | Path, clock: RiderClock | str | None = "UTC",
+               progress=print) -> int:
         """Stage the nights of new / changed sources and pack them into streams.h5. Returns nights written."""
         garmin_dir, processed = Path(garmin_dir), Path(processed)
         if not garmin_dir.exists():
@@ -95,7 +97,7 @@ class NightHrv:
         seen = cls.sources_read(stored, garmin_dir.name)
         sources = sorted([*garmin_dir.rglob("UploadedFiles*.zip"), *garmin_dir.rglob("*.fit"),
                           *(garmin_dir / "api" / "raw").glob("????-??-??.json")])
-        nights, done = {}, {}
+        nights, done, clock = {}, {}, RiderClock.of(clock)
         for i, p in enumerate(sources, 1):
             Progress.step(progress, "Overnight HRV files", i, len(sources))
             rel, key = p.relative_to(garmin_dir).as_posix(), stamp(os.stat(p))
@@ -105,7 +107,7 @@ class NightHrv:
                 [cls.from_fit(b) for b in cls.fit_files(p)]
             for r in got:
                 if r is not None and r[0].size:
-                    d = cls.night(r[0], tz)
+                    d = cls.night(r[0], clock)
                     if r[0].size > nights.get(d, (np.zeros(0),))[0].size:
                         nights[d] = r
             done[rel] = key

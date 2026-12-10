@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..clock import RiderClock
+
 STAGES = {"DEEP": "deep_h", "LIGHT": "light_h", "REM": "rem_h", "AWAKE": "awake_h"}
 # REST data type -> (DataPoint field, {value field: column})
 DAILY = {"daily-resting-heart-rate": ("dailyRestingHeartRate", {"beatsPerMinute": "rhr"}),
@@ -49,7 +51,7 @@ class GoogleHealthDays:
             return np.nan
 
     @classmethod
-    def sleep_rows(cls, points: list, tz: str) -> list[dict]:
+    def sleep_rows(cls, points: list, clock: RiderClock | str | None) -> list[dict]:
         rows = []
         for p in points:                                   # one per night (or nap)
             s = p.get("sleep") or {}
@@ -63,8 +65,7 @@ class GoogleHealthDays:
                 if st.get("type") in STAGES:
                     row[STAGES[st["type"]]] = cls.num(st.get("minutes")) / 60
             if iv.get("startTime"):
-                t = pd.Timestamp(iv["startTime"])
-                t = (t.tz_localize("UTC") if t.tzinfo is None else t).tz_convert(tz)
+                t = RiderClock.of(clock).local([iv["startTime"]])[0]
                 h = t.hour + t.minute / 60
                 row["bedtime_h"] = h if h >= 12 else h + 24     # 23.5 = 11:30pm, 25 = 1am
             rows.append(row)
@@ -81,7 +82,7 @@ class GoogleHealthDays:
                 for x in (p.get(field) or {} for p in points)]
 
     @classmethod
-    def load(cls, folder: str | Path, tz: str = "UTC") -> pd.DataFrame:
+    def load(cls, folder: str | Path, clock: RiderClock | str | None = "UTC") -> pd.DataFrame:
         """Daily rows (index date) from folder/<type>.json; empty when nothing is synced."""
         folder = Path(folder)
         frames = []
@@ -90,7 +91,7 @@ class GoogleHealthDays:
             if t != "sleep" and t not in DAILY and t != "daily-sleep-temperature-derivations":
                 continue
             pts = list(json.loads(f.read_text()).values())
-            rows = cls.sleep_rows(pts, tz) if t == "sleep" else cls.daily_rows(t, pts)
+            rows = cls.sleep_rows(pts, clock) if t == "sleep" else cls.daily_rows(t, pts)
             df = pd.DataFrame(rows)
             if len(df):
                 df["date"] = pd.to_datetime(df["date"], errors="coerce")

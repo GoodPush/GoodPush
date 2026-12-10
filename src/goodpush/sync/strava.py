@@ -32,7 +32,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import FIRST_SYNC_DAYS, TLS, read_secret, write_secret
-from ..io.strava import API_COLUMNS, API_SUBDIR, API_TABLE, load_activities_csv
+from ..io.strava import API_COLUMNS, API_SUBDIR, API_TABLE, LocalStart, load_activities_csv
 
 API = "https://www.strava.com/api/v3"
 TOKEN_URL = "https://www.strava.com/oauth/token"
@@ -204,6 +204,7 @@ def activity_row(a: dict, filename: str = "") -> dict:
         "athlete_weight": None, "gear": (a.get("gear") or {}).get("name") or a.get("gear_id") or "",
         "commute": bool(a.get("commute")), "filename": filename,
         "avg_temp": a.get("average_temp"), "calories": a.get("calories"),
+        LocalStart.COLUMN: LocalStart.offset_min(a.get("start_date_local"), a.get("start_date")),
     }
 
 
