@@ -95,6 +95,29 @@ def test_curve_history_gives_model_and_measured_curves_weekly():
     json.dumps(out)
 
 
+def test_curve_history_gives_todays_model_curve_fresh_and_tired():
+    """the Rider page's power-duration curve: the model's curve on its last day at the bests' durations, and that
+    curve x the day's form (fatigue)."""
+    import json
+    import pandas as pd
+    from goodpush.metrics.power import MMP_DURATIONS
+    from goodpush.models.power_history import CurveHistory
+    from goodpush.physio import PowerCurve
+    days = pd.date_range("2025-01-06", periods=30)
+    states = pd.DataFrame({"cp": np.linspace(240, 260, 30), "w_prime": 18000.0, "pmax": 1000.0, "fade": 0.08,
+                           "form": 0.9}, index=days)
+    acts = pd.DataFrame({"date": days[::3], "sport": "ride", "mmp_300": 290.0})
+    t = CurveHistory(states, acts).build()["today"]
+    want = np.asarray(PowerCurve.power(np.asarray(MMP_DURATIONS, float), 260.0, 18000.0, 1000.0, 0.08))
+    assert t["date"] == "2025-02-04" and t["s"] == list(MMP_DURATIONS) and t["form"] == 0.9
+    assert np.allclose(t["fresh"], want, atol=0.5) and np.allclose(t["tired"], 0.9 * want, atol=0.5)
+    assert np.all(np.diff(t["fresh"]) <= 0)                                    # falls with duration
+    t = CurveHistory(states.drop(columns="form"), acts).today()               # no form stored: fresh = today
+    assert t["tired"] == t["fresh"] and t["form"] == 1.0
+    assert CurveHistory(states.iloc[:0], acts).today() == {}
+    json.dumps(t)
+
+
 def test_curve_history_centres_the_measured_window_on_the_week():
     """2026-11-12: one big effort shows in the columns within 21 days of its week's middle - before and after it, as
     many weeks each side - not for the six weeks after it (which trailed the model)."""

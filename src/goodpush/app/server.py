@@ -115,7 +115,8 @@ class Data:
                "plan_cfg": {**_plan_defaults(), **proj.cfg.get("plan", {})},
                "power": _pick(res.get("power", {}), ["ftp_now", "ftp_peak", "ftp_peak_date", "wkg_now",
                                                      "wkg_peak", "cp_90d", "wprime_90d_kj", "phenotype",
-                                                     "phenotype_reason", "bests_90d", "bests_all"]),
+                                                     "phenotype_reason", "bests_90d", "bests_180d",
+                                                     "bests_all"]),
                "load": res.get("load", {}), "athlete": res.get("athlete", {}),
                "thresholds": res.get("thresholds", {}),
                "season_meta": {"types": {k: {"label": v[0], "build_weeks": v[1], "about": v[2]}

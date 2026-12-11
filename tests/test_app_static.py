@@ -869,6 +869,19 @@ def test_the_power_curve_colours_ignore_the_theme():
     assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
 
 
+def test_the_rider_page_draws_the_power_duration_curve():
+    """2026-12-10: the Rider page's classic power-duration curve on a log axis: all-time and 180-day bests (the state's
+    power, results.json) and the model's curve today (/api/curve "today"), drawn again when /api/curve arrives."""
+    rider = (JS / "pages" / "rider.js").read_text(encoding="utf-8")
+    assert "${this.pdcSection()}" in rider and 'EChart.draw("pdcChart", {xType: "log"' in rider
+    body = rider.split("  chartPDC() {", 1)[1].split("\n  }\n", 1)[0]
+    for k in ("p.bests_all", "p.bests_180d", 'model("fresh")', 'model("tired")', "this.curve.data?.today"):
+        assert k in body, k
+    assert "this.chartCurve(); this.chartPDC();" in rider                       # /api/curve back: both charts
+    server = (Path(__file__).parents[1] / "src/goodpush/app/server.py").read_text(encoding="utf-8")
+    assert '"bests_180d"' in server                                               # in the app's state
+
+
 def test_at_your_hours_goes_to_the_hours_setting():
     """2026-11-30: "at your hours" (the Calendar's week totals, the Plan page's weeks) is a link to Settings > Plan >
     Hours per week; #settings/<section>/<setting> opens the section, centres that setting, focuses it and lights it."""
