@@ -46,7 +46,7 @@ class MarkersSection {
     const M = S.markers, ms = S.marker_status || {};
     const title = `<h2 id="markers">Illness watch</h2>`;
     if (!M) return `${title}<div class="card"><p class="mt-0 text-sm text-muted">Replays your history to find which morning signals showed up in the week before you noticed you were getting sick (from sickness words in your ride notes, and illness events in goodpush.toml), then watches those signals every day. Takes a few seconds.</p><button class="btn btn-primary" data-act="learn_markers">Analyze my history</button></div>`;
-    const fb = M.fallback ? `<p class="mt-0 mb-2.5 text-sm">Not enough illness history to personalise yet (${M.confirmed_episodes || 0} confirmed illnesses; at least 4 with Garmin data are needed). Using the general rule meanwhile. Each illness you record teaches it: mark the day <b>Sick</b> on the Today page, add it under Settings → Life events, or write "sick", "cold", "flu"… in a ride note. It learns again by itself after each one.</p>` : "";
+    const fb = M.fallback ? `<p class="mt-0 mb-2.5 text-sm">Not enough illness history to personalise yet (${M.confirmed_episodes || 0} confirmed illnesses; at least 4 with Garmin data are needed). Using the general rule meanwhile. Each illness you record teaches it: mark the day <b>Sick</b> on the Today page or write "sick", "cold", "flu"… in a ride note. It learns again by itself after each one.</p>` : "";
     let strip = "";
     if (ms.markers?.length) {
       const old = (i) => (i < ms.dates.length - 7 ? DCOL_OLD : "");

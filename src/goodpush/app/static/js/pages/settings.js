@@ -18,7 +18,6 @@ const SECTION_NOTE = {
   ftp: "Where your FTP comes from",
   load: "CTL / ATL and TSS without power",
   physio: "How often the model's ranges are refreshed",
-  events: "Illness, injury, travel",
   analysis: "Windows for progress and detection",
   ride: "The trainer overlay",
   ingest: "Reading ride files",
@@ -112,7 +111,7 @@ class SettingsPage extends Page {
   ${this.section("phone", "Phone", "Open the app on your phone", `<div class="card text-sm">Start the app with <code>goodpush app --lan</code> and open the link it prints on your phone (same Wi-Fi). Keep that link private – it opens your training and health data.</div>`)}
 
   <h2 class="${GROUP}">Training and analysis</h2>
-  ${toml(["plan", "athlete", "ftp", "load", "physio", "events", "analysis"])}
+  ${toml(["plan", "athlete", "ftp", "load", "physio", "analysis"])}
 
   <h2 class="${GROUP}">App and data</h2>
   ${toml(["ride", "updates", "ingest", "paths"])}

@@ -67,7 +67,6 @@ SETTINGS = {
         setting("max_hr", "int", "Max HR", "0 = from your rides", lo=120, hi=230, zero=True),
         setting("resting_hr", "int", "Resting HR", "0 = from Garmin (or 55 without data)", lo=25, hi=100, zero=True),
         setting("lthr", "int", "Threshold HR", "lactate threshold; 0 = from your best 20-min HR", lo=100, hi=210, zero=True),
-        setting("sex", "choice", "Sex", "for power-profile percentiles", choices=[("male", "Male"), ("female", "Female")]),
         setting("birth_year", "int", "Birth year", "0 = unknown", lo=1920, hi=2020, zero=True),
         setting("timezone", "tz", "Time zone", "puts rides and sleep on the right days, e.g. America/Los_Angeles"),
     ]},

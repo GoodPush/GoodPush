@@ -1923,6 +1923,7 @@ def test_settings_checks_and_tables(tmp_path: Path):
     from goodpush.config import SETTINGS, template_text
     start = next(f for f in SETTINGS["physio"]["fields"] if f["key"] == "start")
     assert "year-month-day" in start["help"] and "year-month-day" in template_text()
+    assert "sex" not in {f["key"] for f in SETTINGS["athlete"]["fields"]}     # not asked on the You card
     _save_settings(proj, "ftp", clean_settings("ftp", {"mode": "manual", "history": "2026-10-22 250\n2026-01-05=240"}))
     _save_settings(proj, "ftp", clean_settings("ftp", {"history": "2026-10-22 238"}))        # 2026-01-05 removed
     _save_settings(proj, "load", clean_settings("load", {"default_tss_per_hour": {"ride": 50, "run": 55}}))

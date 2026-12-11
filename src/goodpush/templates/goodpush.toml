@@ -3,7 +3,6 @@
 
 [athlete]
 name = ""              # shown in the report title
-sex = "male"            # "male" or "female" (used for power-profile percentiles)
 birth_year = 0          # 0 = unknown
 timezone = "UTC"        # your timezone, e.g. "Europe/London", "America/Los_Angeles" (assigns rides/sleep to days)
 weight_kg = 0           # fallback when no weight history is available (0 = unknown)

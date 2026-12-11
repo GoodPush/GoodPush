@@ -1058,3 +1058,12 @@ def test_setup_lets_a_rider_choose_garmin_or_intervals_icu():
     assert "[data-jump=" in settings.split("  jumpTo(section, key) {", 1)[1].split("\n  }\n", 1)[0]
     assert '{action: "icu_key", key: k, pull}' in settings
     assert 'section: "intervals_icu", values: {pull: on}' in settings
+
+
+def test_settings_hides_life_events_and_days_away_stay_on_the_calendar():
+    settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
+    cards = re.findall(r"toml\(\[([^\]]*)\]\)", settings)
+    assert cards and all('"events"' not in c for c in cards)
+    assert "Life events" not in (JS / "markers.js").read_text(encoding="utf-8")
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    assert 'id="calaway"' in cal and "awayDays.awayModal()" in cal
