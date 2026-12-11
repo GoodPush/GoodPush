@@ -264,7 +264,8 @@ class Diagnostics:
         return facts
 
     def slump(self) -> str:
-        """the last plan's slump (planning.readiness.Slump): on or lifted, its signs, how long tests wait"""
+        """the last plan's slump (planning.readiness.Slump): on or lifted, its signs, how long tests wait and the
+        gentle restart lasts"""
         plan = self.read_json(self.proj.reports / "plan" / "plan.json")
         if not plan:
             return "no plan yet"
@@ -274,7 +275,8 @@ class Diagnostics:
         n = len(s.get("signs") or [])
         state = (f"lifted, since {s['since']}" if s.get("lifted") else
                  f"on since {s['since']}, {n} sign{'s' if n != 1 else ''}")
-        return f"{state}; tests and all-out efforts wait {s.get('test_hold_days', 0)} days"
+        return (f"{state}; tests and all-out efforts wait {s.get('test_hold_days', 0)} days, "
+                f"gentle restart {s.get('restart_days', 0)} days")
 
     def athletes(self) -> list[Fact]:
         from ..athletes import Athletes

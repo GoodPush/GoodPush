@@ -22,7 +22,7 @@ import pandas as pd
 
 from .load import MAX_TSS_PER_HOUR, RECOVERY_SHARE, LoadModel, VolumeRamp
 from .optimizer import DAY_MINUTES, HARDNESS, SessionOptimizer
-from .readiness import EASY_DAYS
+from .readiness import EASY_DAYS, Slump
 from .season import Season
 from .state import PlanState
 from .workouts import (AT_THRESHOLD_UP, DAYS, EASY_LIMITS, EASY_LIMITS_RECOVERY, HARD_RIDES, KEY_TYPES, LABELS, LADDERS,
@@ -43,7 +43,7 @@ DEFAULT_PLAN = {
     "ramp_every_weeks": 6,            # ramp test with alphaHRV (LT1 / LT2); 0 = never
     "test_efforts": False,            # all-out efforts (1, 3, 5 min) opening key sessions in loading weeks too
     "ftp": 0,                        # 0 = use the analysis' FTP
-    "load_model": "ctl",              # weekly load: "ctl" (ramp / recovery / taper rules) or "physio" (the model)
+    "load_model": "physio",           # weekly load: "physio" (the model) or "ctl" (ramp / recovery / taper rules)
     "intensity": "model",             # "model" (the physio model picks each key day's session), "pyramidal"
                                       # (tempo / sweet spot / threshold / VO2max) or "polarized"
     "mix_draws": 10,                  # "model": posterior draws the choice is averaged over; 0 = the best fit alone
@@ -85,6 +85,7 @@ class Scheduler:
         self.lags = {}                           # steady formats behind their type (PlanState.lags), set by `plan`
         self.chosen = None                       # intensity "model": {day: session type} on key days, set by `plan`
         self.mix_info = None                     # ... and how the choice went (for the plan's log)
+        self.restart_until = None                # after a slump: the gentler restart's end (Slump), set by `plan`
 
     def long_day(self) -> str:
         """The long ride's day: with hours per day the day with the most; among days with as many, your long ride
@@ -104,6 +105,8 @@ class Scheduler:
         self.offsets = state.offsets()
         self.lags = state.lags()
         self.kept = self.kept_days(state, today)
+        restart = int(((ready or {}).get("slump") or {}).get("restart_days", 0))
+        self.restart_until = today + pd.Timedelta(days=restart) if restart > 0 else None
         past = daily.loc[:today - pd.Timedelta(days=1)]
         ctl = float(past["ctl"].iloc[-1]) if len(past) else 0.0
         atl = float(past["atl"].iloc[-1]) if len(past) else 0.0
@@ -181,8 +184,8 @@ class Scheduler:
             if not self.choosable(w):
                 continue
             monday = w.date - pd.Timedelta(days=w.date.weekday())
-            kinds = MIX_TYPES
-            if monday in free:                               # a base loading week: one hard session
+            kinds = (Slump.RESTART_KIND,) if self.restarting(w.date) else MIX_TYPES   # a gentle restart: tempo
+            if monday in free and not self.restarting(w.date):                               # a base loading week: one hard session
                 kinds = MIX_TYPES if free[monday] > 0 else tuple(k for k in MIX_TYPES if HARDNESS[k] < 2)
                 free[monday] -= 1
             cap = self.day_max(w.date)
@@ -210,10 +213,18 @@ class Scheduler:
         mix = SessionOptimizer.phase_mix(row, fixed_hard, self.cfg["intensity"])
         monday = start - pd.Timedelta(days=start.weekday())
         n = min(len(mix), RACE_WEEK_QUALITY) if monday in self.race_weeks() else len(mix)
+        if self.restarting(start):                       # a gentle restart: one tempo session, nothing harder
+            n = min(n, Slump.RESTART_QUALITY)
+            mix = [Slump.RESTART_KIND] * len(mix)
         if self.chosen is not None:
             end = start + pd.Timedelta(days=7)
             mix = [k for d, k in sorted(self.chosen.items()) if k and start <= pd.Timestamp(d) < end]
         return mix[:n]
+
+    def restarting(self, d: pd.Timestamp) -> bool:
+        """`d` is in the gentler restart after a slump (or in its week)"""
+        monday = pd.Timestamp(d).normalize() - pd.Timedelta(days=pd.Timestamp(d).weekday())
+        return self.restart_until is not None and monday < self.restart_until
 
     def race_weeks(self) -> set:
         """the Mondays of weeks (Mon-Sun) with a race."""
@@ -382,6 +393,8 @@ class Scheduler:
                 mix = self.quality(row.type, row.recovery, row.block, row.week, cfg["intensity"])
                 kind = mix[0] if first and mix else (mix[1] if not first and len(mix) > 1 else None)
                 kind = self.kept.get(ds) or (self.chosen or {}).get(ds, kind)   # yours kept, else the model's choice
+                if self.restarting(d) and ds not in self.kept:     # a gentle restart: one tempo session a week
+                    kind = Slump.RESTART_KIND if first and kind else None
                 if monday in race_weeks and kind:                 # a race week: the race + at most one more
                     kind = kind if quality_in.get(monday, 0) < RACE_WEEK_QUALITY else None
                     quality_in[monday] = quality_in.get(monday, 0) + (kind is not None)
@@ -453,7 +466,9 @@ class Scheduler:
 
     def fitting_intervals(self, d, kind: str, level: int, day_max: float | None) -> Workout:
         """The interval session at `level` (with your easier / harder for its format, and its steady format's lag),
-        or the highest lower step that fits the day's time."""
+        or the highest lower step that fits the day's time; a step lower in the restart after a slump."""
+        if self.restarting(d):
+            level = max(level - Slump.RESTART_STEP, 0)
         w = WL.intervals(d, kind, level, offsets=self.offsets, lags=self.lags)
         while day_max and w.minutes > day_max and w.level > 0:
             w = WL.intervals(d, kind, w.level - 1, offsets=self.offsets)

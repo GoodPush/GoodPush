@@ -194,6 +194,20 @@ def test_season_phases_events_and_storage(tmp_path):
     assert back.end == pd.Timestamp("2027-02-21")
 
 
+def test_races_as_text_read_back_the_same():
+    s = Season()
+    s.add_events_text("# my season\n2027-03-07, A, road, Final, the big one\n"
+                      "series: Winter crits\n2027-01-12, C, crit, Round #1\n2027-01-19, C, crit, Round #2  # wet\n"
+                      "series:\n2027-02-14, B, mtb", series="Spring")
+    assert [(e.date, e.series, e.name) for e in s.events] == [
+        ("2027-01-12", "Winter crits", "Round #1"), ("2027-01-19", "Winter crits", "Round #2"),
+        ("2027-02-14", "", "Mtb"), ("2027-03-07", "Spring", "Final, the big one")]
+    back = Season(events=Season.parse_events(s.events_text()))
+    key = lambda x: [(e.date, e.priority, e.kind, e.name, e.series) for e in x.events]  # noqa: E731
+    assert key(back) == key(s)
+    assert Season().events_text() == ""
+
+
 def test_a_race_is_edited_in_place():
     s = Season()
     a, b = s.add_event(date="2027-02-07", priority="B", name="Opener"), s.add_event(date="2027-03-01", name="Later")
@@ -2580,3 +2594,50 @@ def test_a_slump_holds_tests_and_keeps_the_week_easy_and_light(st):
     assert all(HARDNESS.get(s.type, 0) < 2 for s in week)
     cap = max(RED_TSS, Slump.DAY_LOAD * float(d["ctl"].iloc[-1]))
     assert all(s.tss() <= cap + 1 for s in week)
+
+
+def hard_in_week(sessions, monday) -> list:
+    """the interval sessions (LADDERS) of the week from `monday`"""
+    return [s for s in sessions if s.type in LADDERS and monday <= s.date < monday + pd.Timedelta(days=7)]
+
+
+def test_after_a_slump_the_restart_is_gentler_one_hard_session_a_week_a_step_lower(tmp_path):
+    from goodpush.planning.readiness import Slump
+    today = pd.Timestamp("2026-10-26")
+    daily = daily_until(today - pd.Timedelta(days=1))
+    ready = readiness(daily, today)
+    days = 28                                            # (the first weeks hold tests: compare the 4th)
+    lifted = {**ready, "slump": {"on": False, "lifted": True, "since": "2026-10-10", "signs": [],
+                                 "test_hold_days": 0, "restart_days": days}}
+    out = {}
+    for name, r in (("plain", ready), ("restart", lifted)):
+        st = PlanState.load(tmp_path / f"{name}.json")
+        st["levels"] = {**st["levels"], **{k: 4 for k in LADDERS}}
+        out[name] = Scheduler({"hours_per_week": 8.0}, build_season()).plan(
+            st, daily, NO_RIDES, 200, today, r, pd.date_range(today, periods=35))["sessions"]
+    fourth, fifth = today + pd.Timedelta(days=21), today + pd.Timedelta(days=28)
+    assert len(hard_in_week(out["plain"], fourth)) == 2
+    assert all(len(hard_in_week(out["restart"], today + pd.Timedelta(days=7 * k))) <= Slump.RESTART_QUALITY
+               for k in range(4))
+    plain = {s.type: s.level for s in hard_in_week(out["plain"], fourth)}
+    for s in hard_in_week(out["restart"], fourth):
+        assert s.level <= plain.get(s.type, s.level + 1) - Slump.RESTART_STEP
+    assert len(hard_in_week(out["restart"], fifth)) == len(hard_in_week(out["plain"], fifth)) == 2   # then as usual
+    first = [s for s in out["restart"] if s.type in LADDERS and s.date < fifth]
+    assert first and {s.type for s in first} == {Slump.RESTART_KIND}             # ease in with tempo: no VO2max
+    assert any(s.type in LADDERS and s.type != Slump.RESTART_KIND for s in out["plain"] if s.date < fifth)
+    st = PlanState.load(tmp_path / "model.json")                                 # the model choosing VO2max: tempo
+    st["levels"] = {**st["levels"], **{k: 4 for k in LADDERS}}
+    model = Scheduler({"hours_per_week": 8.0, "intensity": "model"}, build_season(), physio=PickOne("vo2max")).plan(
+        st, daily, NO_RIDES, 200, today, lifted, pd.date_range(today, periods=35))["sessions"]
+    assert {s.type for s in model if s.type in LADDERS and s.date < fifth} <= {Slump.RESTART_KIND}
+    assert any(s.type == "vo2max" for s in model if s.date >= fifth)
+
+
+def test_weekly_load_defaults_to_physio_model():
+    """A new plan sizes its weeks with the physiological model, in the code's defaults and the template alike."""
+    import tomllib
+    from goodpush.config import template_text
+    from goodpush.planning.scheduler import DEFAULT_PLAN
+    assert DEFAULT_PLAN["load_model"] == "physio"
+    assert tomllib.loads(template_text())["plan"]["load_model"] == "physio"

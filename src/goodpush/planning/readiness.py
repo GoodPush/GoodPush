@@ -320,8 +320,11 @@ class Slump:
       stall marker's STALL_PER_WEEK (models.plateau_review) - at any load, not only while it's held.
     Two together are a slump. It lifts on the trend, not at the first good morning: the recovery markers back within
     LIFT_OFF SDs (it came on at OFF: room between the two, so it doesn't flicker) and LIFT_GREEN of the last 4
-    mornings green. While it lasts: amber, EASY_DAYS easy from each morning, a day at most DAY_LOAD x CTL; tests and all-out
-    efforts wait until TEST_HOLD_DAYS after its last morning. The thresholds are the codebase's, for every rider."""
+    mornings green. While it lasts: amber, EASY_DAYS easy from each morning, a day at most DAY_LOAD x CTL; tests
+    and all-out efforts wait until TEST_HOLD_DAYS after its last morning. Then a gentler restart for RESTART_DAYS:
+    RESTART_QUALITY quality session a week and that one RESTART_KIND (no VO2max, anaerobic or threshold work yet: ease
+    in), intervals RESTART_STEP below your level (the volume restarts lower on its own: VolumeRamp grows from your
+    recent load). The thresholds are the codebase's, for every rider."""
     DAYS = 7
     BASE_DAYS, BASE_MIN = 90, 30
     OFF = 1.0
@@ -337,6 +340,10 @@ class Slump:
     LIFT_GREEN = 3                    # of the last 4 mornings green: lifted
     EASY_DAYS = 7                     # a recovery week from each morning while it lasts
     TEST_HOLD_DAYS = 7
+    RESTART_DAYS = 14                 # after it: the gentler restart
+    RESTART_QUALITY = 1               # ... quality sessions a week
+    RESTART_KIND = "tempo"            # ... and its kind
+    RESTART_STEP = 1                  # ... interval levels below yours
     DAY_LOAD = 0.75                   # x CTL a day: over 5 riding days about half a steady week (7 x CTL)
 
     def __init__(self, daily: pd.DataFrame, fitness: pd.Series | None = None):
@@ -454,13 +461,17 @@ class Slump:
         run = self.on.loc[:last][::-1]
         since = run.index[(~run).to_numpy().argmax() - 1] if (~run).any() else run.index[-1]
         if not on:
-            hold = (end - today).days + self.TEST_HOLD_DAYS + 1
-            if hold <= 0:
+            hold = max((end - today).days + self.TEST_HOLD_DAYS + 1, 0)
+            restart = (end - today).days + self.RESTART_DAYS + 1
+            if restart <= 0:
                 return ready
-            until = (today + pd.Timedelta(days=hold)).date()
+            words = [f"tests and all-out efforts wait until {(today + pd.Timedelta(days=hold)).date()}"] if hold else []
+            words.append(f"until {(today + pd.Timedelta(days=restart)).date()} a gentle restart: "
+                         f"{self.RESTART_QUALITY} {self.RESTART_KIND} session a week (no VO2max yet), a step below "
+                         "your level")
             return {**ready, "slump": {"on": False, "since": str(since.date()), "lifted": True, "signs": [],
-                                       "test_hold_days": hold},
-                    "notes": ready["notes"] + [f"the slump has lifted: tests and all-out efforts wait until {until}"]}
+                                       "test_hold_days": hold, "restart_days": restart},
+                    "notes": ready["notes"] + ["the slump has lifted: " + "; ".join(words)]}
         signs = self.texts(today) or ["easing, but not back to your level yet, or not 3 of the last 4 mornings green"]
         why = (f"a slump since {since.date()} (" + "; ".join(signs) + "): a recovery week - easy riding only, "
                "no tests until it lifts and a week after")
@@ -468,4 +479,5 @@ class Slump:
         return {**ready, "status": status, "reasons": ready.get("reasons", []) + [why],
                 "easy_days": max(ready.get("easy_days", 0), self.EASY_DAYS),
                 "slump": {"on": True, "since": str(since.date()), "lifted": False, "signs": signs,
-                          "test_hold_days": self.EASY_DAYS + self.TEST_HOLD_DAYS}}
+                          "test_hold_days": self.EASY_DAYS + self.TEST_HOLD_DAYS,
+                          "restart_days": self.EASY_DAYS + self.RESTART_DAYS}}
