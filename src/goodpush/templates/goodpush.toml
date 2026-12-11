@@ -80,7 +80,7 @@ intensity = "model"          # what the hard days are:
                             #   "pyramidal": tempo and sweet spot in base, threshold + VO2max / sweet spot in
                             #   build, threshold + VO2max / anaerobic in specialty, a tempo in recovery weeks
 mix_draws = 10              # intensity "model": posterior draws the choice is averaged over; 0 = best fit only
-load_model = "ctl"            # how much to ride each week:
+load_model = "physio"         # how much to ride each week:
                             #   "physio": the physiological model fitted to your data (goodpush physio) picks
                             #   each week's easy hours and hard work for the best forecast on your race
                             #   mornings; how much fatigue costs you is learned from your data (no limit
