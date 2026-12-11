@@ -1487,6 +1487,35 @@ def test_app_physio_start_change_reanalyses(tmp_path: Path, monkeypatch):
         srv.shutdown()
 
 
+def test_app_name_change_saves_only_and_a_weight_with_it_reanalyses(tmp_path: Path, monkeypatch):
+    """the top bar's ✎: [athlete] name saved without re-analysing; changed together with a field that needs it
+    (Settings > You), the most any changed field needs is done."""
+    import threading
+    import time
+    import tomllib
+    from http.server import ThreadingHTTPServer
+    from goodpush.app import server
+    from goodpush.config import init_project, load_project
+    ran = []
+    monkeypatch.setattr(server, "_reanalyse", lambda proj, log: ran.append(proj.cfg["athlete"]["name"]))
+    init_project(tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(load_project(tmp_path), "k" * 20, lan=False))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/action"
+    try:
+        assert post_settings(url, {"name": "Rider One"}, "athlete") == {"ok": True, "saved": True}
+        time.sleep(0.3)
+        assert ran == [] and tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["athlete"]["name"] == "Rider One"
+        assert post_settings(url, {"name": "Rider Two", "weight_kg": 70}, "athlete")["started"] is True
+        for _ in range(50):
+            if ran:
+                break
+            time.sleep(0.05)
+        assert ran == ["Rider Two"]
+    finally:
+        srv.shutdown()
+
+
 def test_app_removes_several_days_away_at_once(tmp_path: Path):
     """2026-11-05: days away picked on the calendar go in one action, one re-plan."""
     import json

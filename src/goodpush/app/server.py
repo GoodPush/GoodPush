@@ -1837,8 +1837,18 @@ class AthleteSwitch:
         parent = reg.folders[reg.default].parent if reg.default in reg.folders else root.parent
         return {"current": reg.name_of(root) or "", "name": self.data.proj.cfg["athlete"].get("name") or "",
                 "default": reg.default, "parent": str(parent),
-                "athletes": [{"name": k, "folder": str(v), "missing": not (v / CONFIG_NAME).exists()}
-                             for k, v in sorted(reg.folders.items())]}
+                "athletes": [{"name": k, "folder": str(v), "missing": not (v / CONFIG_NAME).exists(),
+                              "label": self.display_name(v)} for k, v in sorted(reg.folders.items())]}
+
+    @staticmethod
+    def display_name(folder: Path) -> str:
+        """[athlete] name in their goodpush.toml ("" unset or unreadable)."""
+        import tomllib
+        from ..config import CONFIG_NAME
+        try:
+            return str(tomllib.loads((folder / CONFIG_NAME).read_text(encoding="utf-8")).get("athlete", {}).get("name") or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
 
     def why_not(self) -> str:
         """empty when the app may switch now, else why not."""
@@ -1985,15 +1995,34 @@ class AthleteSwitch:
                     log(f"Not run (it was asked for during the move): {dropped}. Do it again.")
                 self.hub.moved()
 
-    def remove(self, name: str) -> None:
-        """take athlete `name` off this computer (Athletes.remove: their folder stays); not the one the app shows."""
+    def remove(self, name: str, delete_folder: bool = False) -> None:
+        """take athlete `name` off this computer (Athletes.remove: their folder stays unless `delete_folder`); not
+        the one the app shows."""
         from .. import athletes
         reg = athletes.Athletes()
         if name not in reg.folders:
             raise ValueError(f"There is no athlete '{name}' on this computer.")
         if reg.name_of(self.data.proj.root) == name:
             raise ValueError("Switch to another athlete first.")
-        reg.remove(name)
+        reg.remove(name, delete_folder=delete_folder)
+
+    def start_over(self, plan: bool):
+        """Settings > Data > Start over: what was worked out from the athlete's data deleted (athletes.FolderReset;
+        with `plan` their plan and races too), then everything rebuilt from the raw data, as a job. ValueError: why
+        not now (a job, a ride, a model run: they hold those files)."""
+        from ..models.physio import PhysioRun
+        proj = self.data.proj
+        why = self.why_not().replace("switch", "start over") or (
+            FullModelRun.NUTS_BUSY if PhysioRun.nuts_running(proj.processed) else "")
+        if why:
+            raise ValueError(why)
+        return self.ranges.jobs.start("Starting over from your raw data", lambda log: self.starting_over(proj, plan, log))
+
+    def starting_over(self, proj, plan: bool, log) -> None:
+        from ..athletes import FolderReset
+        FolderReset(proj, plan, progress=log).run()
+        self.data._cache = {}
+        _full_rebuild(proj, log)
 
 
 def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int = 8765):
@@ -2325,9 +2354,10 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
             section = body.get("section") or "plan"
             vals = clean_settings(section, body.get("values") or {})
             was = proj.cfg.get(section) or {}
-            then = next((f["then"] for f in SETTINGS[section]["fields"]   # a changed field's own (e.g. [physio]
-                         if "then" in f and f["key"] in vals and vals[f["key"]] != was.get(f["key"])),   # start)
-                        SETTINGS[section]["then"])                         # ... else its section's
+            thens = {f.get("then", SETTINGS[section]["then"]) for f in SETTINGS[section]["fields"]  # each changed
+                     if f["key"] in vals and vals[f["key"]] != was.get(f["key"])}    # field's own, else its section's
+            then = next(t for t in ("reanalyse", "replan", "reload", "nothing")      # the most it needs
+                        if t in (thens or {SETTINGS[section]["then"]}))
             _save_settings(proj, section, vals)
             proj = load_project(proj.root)
             data.proj = proj
@@ -2707,14 +2737,18 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     return self._json(switcher.restore(str(body.get("file") or ""), str(body.get("passphrase") or ""),
                                                        str(body.get("name") or ""), str(body.get("folder") or ""),
                                                        body.get("replace")))
-                if body.get("action") in ("athlete_switch", "athlete_add", "athlete_remove", "athlete_move"):
-                    if self.client_address[0] not in ("127.0.0.1", "::1"):     # the app name's menu
-                        return self._json({"error": "Switch athletes on the computer running goodpush."}, 400)
+                if body.get("action") in ("athlete_switch", "athlete_add", "athlete_remove", "athlete_move",
+                                          "athlete_start_over"):
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):     # the app name's menu, Settings > Data
+                        return self._json({"error": "Do this on the computer running goodpush."}, 400)
+                    if body["action"] == "athlete_start_over":
+                        started = switcher.start_over(bool(body.get("plan")))
+                        return self._json({"started": bool(started), "busy": not started})
                     if body["action"] == "athlete_move":
                         started = switcher.move(str(body.get("name") or ""), str(body.get("folder") or ""))
                         return self._json({"started": bool(started), "busy": not started})
                     if body["action"] == "athlete_remove":
-                        switcher.remove(str(body.get("name") or ""))
+                        switcher.remove(str(body.get("name") or ""), bool(body.get("delete_folder")))
                         return self._json({"athletes": switcher.status()})
                     if body["action"] == "athlete_add":
                         switcher.add(str(body.get("name") or ""), str(body.get("folder") or ""))

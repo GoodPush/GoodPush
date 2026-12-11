@@ -127,12 +127,27 @@ class SettingsPage extends Page {
         update the analysis and plan (the same as <code>goodpush physio --fresh</code>). Use it after a model update or when
         its numbers look implausible. Takes a few minutes. It also clears the 5–95 % ranges until a sampling run on the
         <a href="#model">Model</a> page.</p>
+      ${LOCAL ? `<div><button class="btn btn-error btn-outline w-full" id="startover">Start over</button></div>
+      <p class="${MAINT_NOTE}">Delete everything worked out from your data (tables, model fits, reports) and work it all out
+        again from your downloads and ride files, which stay, as do your settings. Optionally your plan and races go too.
+        Takes a while; the model's 5–95 % ranges need a sampling run again.</p>` : ""}
     </div>
     <p class="${NOTE} mt-3 mb-0">Last analysis: ${lastRun ? esc(lastRun) : "never"}</p>
     ${(S.notes || []).length ? `<h3 class="mt-3.5 mb-1">Data notes</h3><ul class="${NOTE} m-0">${S.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
   </div>`)}
   ${this.section("diagnostics", "Diagnostics", `GoodPush ${esc(S.about?.version || "")} · versions, folders and logs`, diagnostics.card())}
   <p class="${NOTE} mt-4">GoodPush ${esc(S.about?.version || "")} (beta) · <a href="#help">Help &amp; feedback</a> · where the methods come from: <a href="#sources">Sources</a>.</p>`;
+  }
+
+  // Data > Start over (athletes.FolderReset, then a full rebuild): the box also clears the plan and races
+  async startOver() {
+    const plan = await ask.confirmCheck({title: "Start over from your raw data?", yes: "Start over", danger: true,
+      text: "Everything worked out from your data goes: the tables, the model's fits and checks, the reports. Then it's all "
+        + "worked out again from your downloads and ride files (they stay, as do your settings and sign-ins).\n\n"
+        + "This takes a while. The model's 5–95 % ranges come back only after a sampling run on the Model page.",
+      check: "Also clear my plan and races (interval levels, days away, races)"});
+    if (plan === null) return;
+    api.action({action: "athlete_start_over", plan}, "Starting over – working it all out again…");
   }
 
   // one collapsible section: its title, a one-line status that stays visible when closed, and the card
@@ -499,6 +514,7 @@ class SettingsPage extends Page {
           + "are cleared until a sampling run on the Model page (about an hour)."})) return;
       api.action({action: "physio_fresh"}, "Resetting the model…");
     });
+    $("#startover")?.addEventListener("click", () => this.startOver());
     const sk = $("#savekey");
     if (sk) sk.addEventListener("click", async () => {
       const k = $("#gkey").value.trim();

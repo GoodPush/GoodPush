@@ -70,16 +70,34 @@ class Athletes:
             self.copy_credentials(name)
         return self.folders[name]
 
-    def remove(self, name: str) -> Path:
+    def remove(self, name: str, delete_folder: bool = False) -> Path:
         """Take athlete `name` off this machine: out of the registry, their credentials here deleted. Their folder
-        (data, plan, fits) stays on disk and is returned; another athlete becomes the default if they were it."""
+        (data, plan, fits) stays on disk and is returned, unless `delete_folder` (only an athlete folder: one with a
+        goodpush.toml, holding no other athlete's folder nor this machine's); another athlete becomes the default
+        if they were it. ValueError before anything changed: why not."""
         folder = self.folder(name)
+        if delete_folder:
+            self.check_deletable(name, folder)
         del self.folders[name]
         if self.default == name:
             self.default = min(self.folders, default="")
         self.save()
         shutil.rmtree(self.secrets(name), ignore_errors=True)
+        if delete_folder and folder.exists():
+            shutil.rmtree(folder)
         return folder
+
+    def check_deletable(self, name: str, folder: Path) -> None:
+        from .config import CONFIG_NAME
+        f = folder.resolve()
+        if not f.exists():
+            return
+        if not (f / CONFIG_NAME).is_file():
+            raise ValueError(f"{f} has no {CONFIG_NAME}: it isn't an athlete folder, so it isn't deleted.")
+        inside = [Path.home().resolve(), self.home.resolve(),
+                  *(v.resolve() for k, v in self.folders.items() if k != name)]
+        if len(f.parts) < 2 or any(p == f or p.is_relative_to(f) for p in inside):
+            raise ValueError(f"{f} holds other folders GoodPush needs: delete what you want there yourself.")
 
     def copy_credentials(self, name: str) -> list[str]:
         dest = self.secrets(name)
@@ -211,3 +229,46 @@ class FolderMove:
     def registered(self) -> None:
         self.reg.folders[self.name] = self.dest
         self.reg.save()
+
+
+class FolderReset:
+    """Start an athlete over from their raw data: everything worked out from it (the processed folder and reports:
+    tables, streams, model fits, checks, caches) is deleted, to be rebuilt from the downloads and ride files, which
+    stay, as do goodpush.toml and their other decisions (sync.peer.PeerRules.DECISIONS). With `plan`, their plan and
+    races go too (PLAN). Files another program holds open stay; `run` names them."""
+    PLAN = ("data/plans.json", "data/processed/plan_state.json")
+
+    def __init__(self, proj, plan: bool = False, progress=print):
+        self.proj, self.plan, self.progress = proj, plan, progress
+
+    def files(self) -> list[Path]:
+        """what goes, by its path in the usual layout (a processed or reports folder set elsewhere counts as its)."""
+        from .sync.peer import PeerRules
+        out = []
+        for top, rel_top in ((self.proj.processed, "data/processed/"), (self.proj.reports, "reports/")):
+            for p in sorted(top.rglob("*")) if top.is_dir() else []:
+                rel = rel_top + p.relative_to(top).as_posix()
+                if p.is_file() and (rel not in PeerRules.DECISIONS or self.plan and rel in self.PLAN):
+                    out.append(p)
+        plans = self.proj.root / self.PLAN[0]
+        return out + ([plans] if self.plan and plans.is_file() else [])
+
+    def run(self) -> dict:
+        """delete them, then the folders left empty under processed and reports: {"files", "mb", "kept"}"""
+        files, kept, size = self.files(), [], 0
+        for p in files:
+            try:
+                n = p.stat().st_size
+                p.unlink()
+                size += n
+            except OSError:
+                kept.append(str(p))
+        for top in (self.proj.processed, self.proj.reports):
+            for d in sorted((d for d in top.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)) if top.is_dir() else []:
+                if not any(d.iterdir()):
+                    d.rmdir()
+        self.progress(f"Deleted {len(files) - len(kept)} files ({size / FolderMove.MB:.0f} MB) worked out from your data"
+                      + (", your plan and races." if self.plan else "."))
+        if kept:
+            self.progress(f"In use, so kept: {len(kept)} file(s), e.g. {kept[0]}")
+        return {"files": len(files) - len(kept), "mb": size / FolderMove.MB, "kept": kept}

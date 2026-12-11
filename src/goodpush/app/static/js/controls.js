@@ -103,7 +103,12 @@ export class Ask {
     return this.open({title, text, yes, no, field: {label, value, input}});
   }
 
-  open({title, text, yes, no, danger = false, field = null}) {
+  // yes or no with a box to tick (check: its label, off to start with): null for no, else whether it was ticked
+  confirmCheck({title = "", text = "", check = "", yes = "OK", no = "Cancel", danger = false}) {
+    return this.open({title, text, yes, no, danger, check});
+  }
+
+  open({title, text, yes, no, danger = false, field = null, check = ""}) {
     const id = `ask${++this.n}`, d = document.createElement("dialog");
     const attrs = Object.entries(field?.input || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
     d.className = "modal";
@@ -113,12 +118,13 @@ export class Ask {
       ${title ? `<h3 class="mt-0 mb-1.5 text-lg" id="${id}t">${esc(title)}</h3>` : ""}
       ${text ? `<div class="text-md text-ink2 wrap-anywhere [&_p]:mt-0 [&_p]:mb-2" id="${id}b">${this.paragraphs(text)}</div>` : ""}
       ${field ? `<label class="f mt-1.5">${esc(field.label)}<input class="input" name="answer" value="${esc(field.value)}"${attrs}></label>` : ""}
+      ${check ? `<label class="mt-2 flex items-start gap-2 text-md"><input type="checkbox" class="checkbox mt-0.5" name="check">${esc(check)}</label>` : ""}
       <div class="modal-action mt-4 flex-wrap"><button type="button" class="btn" data-no>${esc(no)}</button>
         <button class="btn ${danger ? "btn-error btn-outline" : "btn-primary"}" data-yes>${esc(yes)}</button></div></form>`;
     const input = d.querySelector("input");
     return new Promise((resolve) => {
       let answer = null, down = null;
-      d.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); answer = input ? input.value : true; d.close(); });
+      d.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); answer = field ? input.value : check ? input.checked : true; d.close(); });
       d.querySelector("[data-no]").addEventListener("click", () => d.close());
       d.addEventListener("pointerdown", (e) => { down = e.target; });
       d.addEventListener("click", (e) => { if (e.target === d && down === d) d.close(); });   // on the backdrop
@@ -126,7 +132,7 @@ export class Ask {
       d.addEventListener("close", () => { d.remove(); resolve(answer); });
       document.body.appendChild(d);
       d.showModal();
-      (input || d.querySelector(danger ? "[data-no]" : "[data-yes]")).focus();
+      ((field && input) || d.querySelector(danger ? "[data-no]" : "[data-yes]")).focus();
       input?.select();
     });
   }

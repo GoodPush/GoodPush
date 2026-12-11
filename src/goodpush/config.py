@@ -62,7 +62,7 @@ def setting(key: str, kind: str, label: str, help: str = "", **opts) -> dict:
 # or nothing (used next time: the next import or ride). Incyclist has its own card (and handler).
 SETTINGS = {
     "athlete": {"title": "You", "then": "reanalyse", "fields": [
-        setting("name", "text", "Name", "shown in the report title", hi=40),
+        setting("name", "text", "Name", "shown in the top bar and the report title", hi=40, then="reload"),
         setting("weight_kg", "float", "Weight kg", "0 = from your Garmin weight log", lo=30, hi=200, step=.1, zero=True),
         setting("max_hr", "int", "Max HR", "0 = from your rides", lo=120, hi=230, zero=True),
         setting("resting_hr", "int", "Resting HR", "0 = from Garmin (or 55 without data)", lo=25, hi=100, zero=True),

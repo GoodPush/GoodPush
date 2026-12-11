@@ -113,6 +113,78 @@ def test_removing_an_athlete_keeps_their_folder(home, capsys):
     assert Athletes().folders == {} and Athletes().default == ""
 
 
+def test_deleting_an_athlete_folder_only_when_its_one(home):
+    """remove with delete_folder: the folder goes with everything in it, but only an athlete folder holding no other
+    folder GoodPush needs; a refusal changes nothing."""
+    from goodpush.app.server import AthleteSwitch
+    reg = Athletes()
+    outer = athlete_folder(home / "athletes" / "outer", reg, "outer")
+    athlete_folder(outer / "inner", reg, "inner")                         # another athlete's folder inside it
+    plain = home / "plain"
+    plain.mkdir()
+    reg.add("plain", plain)                                              # no goodpush.toml: not an athlete folder
+    (outer / "goodpush.toml").write_text('[athlete]\nname = "Rider Name"\n', encoding="utf-8")
+    assert AthleteSwitch.display_name(outer) == "Rider Name" and AthleteSwitch.display_name(plain) == ""
+    for name, why in (("outer", "holds other folders"), ("plain", "isn't an athlete folder")):
+        with pytest.raises(ValueError, match=why):
+            reg.remove(name, delete_folder=True)
+    assert sorted(Athletes().folders) == ["inner", "outer", "plain"]
+    reg.remove("inner", delete_folder=True)
+    assert not (outer / "inner").exists() and (outer / "data" / "raw" / "rides" / "a.fit").exists()
+    reg.remove("outer", delete_folder=True)
+    assert not outer.exists() and sorted(Athletes().folders) == ["plain"] and not reg.secrets("outer").exists()
+
+
+def test_starting_over_deletes_only_what_was_worked_out(tmp_path):
+    """FolderReset: processed and reports go (empty folders too), downloads, settings and your decisions stay; with
+    the plan, the plan and races go too."""
+    from goodpush.athletes import FolderReset
+    reg = Athletes()
+    root = athlete_folder(tmp_path / "a", reg)
+    proj = load_project(root)
+    files = {"data/processed/daily.parquet": "derived", "data/processed/streams/x.npz": "derived",
+             "data/processed/jax_cache/k": "derived", "reports/plan/plan.md": "derived",
+             "data/processed/plan_state.json": "plan", "data/plans.json": "plan",
+             "data/processed/dip_labels.json": "kept", "data/deleted_activities.json": "kept",
+             "data/my_workouts.json": "kept"}
+    for rel in files:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("{}", encoding="utf-8")
+    said = []
+    out = FolderReset(proj, progress=said.append).run()
+    left = {rel for rel in files if (root / rel).exists()}
+    assert left == {rel for rel, k in files.items() if k != "derived"} and out["files"] == 4 and not out["kept"]
+    assert not (root / "data" / "processed" / "streams").exists() and proj.processed.is_dir()
+    assert (root / "goodpush.toml").exists() and (root / "data" / "raw" / "rides" / "a.fit").exists()
+    assert said and "plan" not in said[0]
+    FolderReset(proj, plan=True, progress=said.append).run()
+    assert {rel for rel in files if (root / rel).exists()} == {rel for rel, k in files.items() if k == "kept"}
+
+
+def test_the_app_starts_over_as_a_job_then_rebuilds(home, monkeypatch):
+    import time
+    from goodpush.app import server
+    from goodpush.app.server import AthleteSwitch, DailyRanges, Data, Jobs, PeerHub
+    rebuilt = []
+    monkeypatch.setattr(server, "_full_rebuild", lambda proj, log: rebuilt.append((proj.processed / "daily.parquet").exists()))
+    root = athlete_folder(home / "athletes" / "first", Athletes(), "first")
+    (root / "data" / "processed" / "daily.parquet").write_text("x")
+    data, jobs = Data(load_project(athlete="first")), Jobs()
+    hub = PeerHub(data, jobs, 0)
+    switch = AthleteSwitch(data, hub, DailyRanges(jobs, hub.home_here, lambda: data.proj))
+    switch.ranges.jobs = BusyJobs()
+    with pytest.raises(ValueError, match="then start over"):
+        switch.start_over(False)
+    switch.ranges.jobs = jobs
+    assert switch.start_over(False) is True
+    for _ in range(100):
+        if not jobs.status()["running"]:
+            break
+        time.sleep(0.05)
+    assert jobs.status()["ok"], jobs.status()["log"]
+    assert rebuilt == [False]                                    # deleted first, then worked out again
+
+
 def athlete_folder(root, reg, name="athlete_name"):
     """a registered athlete folder with a few files of old dates (what peer sync compares: size, time)."""
     from goodpush.config import init_project

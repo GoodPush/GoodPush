@@ -20,11 +20,24 @@ class AthleteMenu {
   open = false;
   menu = new Dropdown("#brand", "#brandbtn");
 
-  // the button's label: the app's name and, with more than one athlete, whose data it shows
+  // the button's label: the app's name and whose data it shows (your name; with more than one athlete and no name,
+  // the athlete's); the ✎ next to it changes the name
   label() {
-    const a = S?.athletes, who = a && a.athletes.length > 1 ? a.current || a.name : "";
+    const a = S?.athletes, who = a ? a.name || (a.athletes.length > 1 ? a.current : "") : "";
     $("#brandwho").textContent = who;
     $("#brandwho").hidden = !who;
+    $("#brandname").hidden = !a;
+    $("#brandname").title = who ? "Change your name" : "Add your name";
+  }
+
+  // your name ([athlete] name in goodpush.toml, as Settings > You): saved without re-analysing
+  async rename() {
+    const name = await ask.prompt({title: "Your name", text: "Shown in the top bar and on your reports.", label: "Name",
+      value: S.athletes?.name || "", yes: "Save", input: {maxlength: 40, autocomplete: "off"}});
+    if (name === null) return;
+    if (!await api.action({action: "settings", section: "athlete", values: {name: name.trim()}}, "Name saved")) return;
+    S.athletes.name = name.trim();
+    this.label();
   }
 
   html() {
@@ -32,7 +45,7 @@ class AthleteMenu {
       const on = x.name === a.current;
       return `<li class="${ROW}"><button type="button" class="${ITEM}${on ? " menu-active font-semibold" : ""}"
       data-athlete="${esc(x.name)}" ${on || x.missing || !LOCAL ? "disabled" : ""} title="${esc(x.folder)}">
-      <span class="w-3.5 text-(--accent)">${on ? "✓" : ""}</span><span>${esc(x.name)}</span>
+      <span class="w-3.5 text-(--accent)">${on ? "✓" : ""}</span><span>${esc(x.label || x.name)}</span>${x.label ? `<span class="text-sm text-muted">${esc(x.name)}</span>` : ""}
       ${x.missing ? '<span class="text-sm text-muted">folder missing</span>' : x.name === a.default ? '<span class="text-sm text-muted">default</span>' : ""}</button>
       ${LOCAL ? `<button type="button" class="${ICON}" data-folder="${esc(x.name)}" title="${x.missing ? `Where is ${esc(x.name)}'s folder now?` : `Move ${esc(x.name)}'s folder (now ${esc(x.folder)})`}" aria-label="${esc(x.name)}'s folder">📁</button>` : ""}
       ${LOCAL && !on ? `<button type="button" class="${ICON}" data-remove="${esc(x.name)}" title="Remove ${esc(x.name)} from this computer" aria-label="Remove ${esc(x.name)}">×</button>` : ""}</li>`;
@@ -89,17 +102,22 @@ class AthleteMenu {
     if (folder && await api.action({action: "athlete_move", name, folder}, `Moving ${name}'s folder…`)) this.toggle(false);
   }
 
-  // take an athlete off this computer: their sign-ins here go, their folder stays (the menu redraws, no reload)
+  // take an athlete off this computer: their sign-ins here go; their folder stays unless ticked, then it's deleted
+  // with everything in it (the menu redraws, no reload)
   async remove(name) {
     const x = S.athletes.athletes.find((a) => a.name === name);
-    if (!await ask.confirm({title: `Remove ${name} from this computer?`, yes: "Remove", danger: true,
-      text: `Their sign-ins here (Garmin etc.) are deleted. Their folder stays:\n${x?.folder || ""}`})) return;
-    const j = await api.query({action: "athlete_remove", name});
+    const del = await ask.confirmCheck({title: `Remove ${x?.label || name} from this computer?`, yes: "Remove", danger: true,
+      text: `Their sign-ins here (Garmin etc.) are deleted. Their folder stays, unless you tick the box:\n${x?.folder || ""}`,
+      check: "Also delete their folder: rides, downloads, plan and settings, for good"});
+    if (del === null) return;
+    if (del && !await ask.confirm({title: `Delete ${x?.folder || name}?`, yes: "Delete for good", danger: true,
+      text: "Everything in it goes, including the raw downloads and ride files. A backup (Settings > Backup) is the only way back."})) return;
+    const j = await api.query({action: "athlete_remove", name, delete_folder: del});
     if (!j) return;
     S.athletes = j.athletes;
     this.label();
     this.toggle(true);
-    toast.show(`${name} removed`);
+    toast.show(del ? `${name} and their folder deleted` : `${name} removed`);
   }
 
   async send(body) {
@@ -111,6 +129,7 @@ class AthleteMenu {
 
   wire() {
     $("#brandbtn").addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
+    $("#brandname").addEventListener("click", (e) => { e.stopPropagation(); this.toggle(false); this.rename(); });
     $("#athmenu").addEventListener("click", (e) => e.stopPropagation());
     document.addEventListener("click", () => { if (this.open) this.toggle(false); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.open) this.toggle(false); });
