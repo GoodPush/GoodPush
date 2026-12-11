@@ -11,7 +11,7 @@ from ..models import markers
 from ..models.illness import find_notes
 from ..models.intervals import IntervalLog
 from .load import RampRange, VolumeRamp
-from .readiness import readiness, sustained
+from .readiness import Slump, readiness, sustained
 from .scheduler import DEFAULT_PLAN, Scheduler
 from .scoring import SessionScorer
 from .season import Season
@@ -100,7 +100,8 @@ class Planner:
     def readiness(self, daily: pd.DataFrame, acts: pd.DataFrame, state: PlanState, today: pd.Timestamp,
                   season=None) -> dict:
         """today's readiness; with the season, a recovery week (today's, or one that ended yesterday) is the test
-        of its block: markers not back by then keep the recovery going (readiness.sustained)."""
+        of its block: markers not back by then keep the recovery going (readiness.sustained). A slump (a decline
+        over weeks, readiness.Slump) from the mornings and the model's fitness."""
         try:
             notes = find_notes(acts)
             ill = bool(len(notes) and (notes["date"] >= today - pd.Timedelta(days=10)).any())
@@ -112,7 +113,16 @@ class Planner:
                       markers=markers.status(d, learned) if learned else None,
                       markers_learned=bool(learned and not learned.get("fallback")))
         week = season.day_table(pd.DatetimeIndex([today - pd.Timedelta(days=1), today]))["recovery"] if season else None
-        return sustained(daily, today, r, recovery_week=bool(week is not None and week.any()))
+        slump = Slump(d, Slump.fitness_of(self.states()))
+        return sustained(daily, today, r, recovery_week=bool(week is not None and week.any()), slump=slump)
+
+    def states(self) -> pd.DataFrame | None:
+        """the physiological model's daily states (physio_states.parquet), or None"""
+        from ..models.physio import PhysioRun
+        try:
+            return pd.read_parquet(self.proj.processed / PhysioRun.STATES)
+        except (OSError, ValueError):
+            return None
 
     @staticmethod
     def in_your_watts(out: dict, generic: list, sched, daily: pd.DataFrame, today: pd.Timestamp) -> None:

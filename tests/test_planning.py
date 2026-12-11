@@ -2496,3 +2496,87 @@ def test_the_long_ride_goes_on_the_weekend_when_days_have_as_many_hours():
              ({"availability": [1, 1, 1, 1, 1, 2, 4]}, "sun"),           # the most hours win over the setting
              ({"availability": [], "long_day": "fri"}, "fri")]           # without hours per day: the setting
     assert [Scheduler(cfg, Season([], [])).long_dn for cfg, _ in cases] == [want for _, want in cases]
+
+
+def slumped(today, hrv_drop=8.0, sleep=6.3, days=200) -> pd.DataFrame:
+    """steady mornings (HRV 60 +- 3, 7.5 h, in bed 22:45), then the last week's HRV down `hrv_drop` and the last two
+    weeks' sleep at `sleep` h"""
+    d = daily_until(today)
+    idx = pd.date_range(end=today, periods=days, freq="D")
+    d = d.reindex(idx).bfill()
+    rng = np.random.default_rng(3)
+    d["hrv"], d["rhr"] = 60 + rng.normal(0, 3, days), 50 + rng.normal(0, 1, days)
+    d["bedtime_h"] = 22.75
+    d.iloc[-7:, d.columns.get_loc("hrv")] -= hrv_drop
+    d.iloc[-14:, d.columns.get_loc("sleep_h")] = sleep
+    return d
+
+
+def test_slump_needs_two_signs_and_reads_against_a_baseline_before_the_slide():
+    from goodpush.planning.readiness import Slump
+    today = pd.Timestamp("2026-12-11")
+    both = Slump(slumped(today))
+    assert both.on[today] and both.signs.loc[today, ["recovery", "sleep"]].all()
+    assert both.off_by("hrv")[today] <= -2                      # 8 ms off a 90-day baseline that ends a week ago
+    text = both.texts(today)
+    assert any(t.startswith("HRV") for t in text) and any("6.3 h a night" in t for t in text)
+    assert not Slump(slumped(today, hrv_drop=0.0)).on[today]    # short sleep alone: no slump
+    assert not Slump(slumped(today, sleep=7.5)).on[today]       # a low week of HRV alone: no slump
+    slow = slumped(today, hrv_drop=0.0, sleep=7.5)              # a slide of weeks: the 28-day z's baseline follows it,
+    slow["hrv"] -= np.clip(np.arange(len(slow)) - (len(slow) - 42), 0, None) * 0.25   # the 90 days before don't
+    assert Slump(slow).off_by("hrv")[today] <= -Slump.OFF
+    days = slow.index                                           # fitness falling 0.5 % a week, sleep short: a slump
+    fit = pd.Series(250 * np.exp(np.log(0.995) / 7 * np.arange(len(days))), days)
+    s = Slump(slumped(today, hrv_drop=0.0), fit)
+    assert s.fit_per_week()[today] == pytest.approx(-0.5, abs=0.01) and s.on[today]
+    states = pd.DataFrame({"date": days, "cp": fit, "lt1": fit, "map": fit})
+    assert np.allclose(Slump.fitness_of(states).to_numpy(), fit.to_numpy())
+
+
+def test_slump_answers_with_a_recovery_week_and_lifts_on_the_trend():
+    from goodpush.planning.readiness import Slump, sustained
+    today = pd.Timestamp("2026-12-11")
+    d = slumped(today)
+    r = sustained(d, today, readiness(d, today), slump=Slump(d))
+    assert r["status"] == "amber" and r["easy_days"] == Slump.EASY_DAYS and r["slump"]["on"]
+    assert r["slump"]["test_hold_days"] == Slump.EASY_DAYS + Slump.TEST_HOLD_DAYS
+    assert "a slump since" in r["reasons"][-1] and any("Sleep is short" in n for n in r["notes"])
+    later = today + pd.Timedelta(days=3)                        # signs gone, the mornings green: lifted, tests wait
+    back = slumped(today).reindex(pd.date_range(d.index[0], later)).ffill()
+    back.loc[today + pd.Timedelta(days=1):, ["hrv", "rhr", "sleep_h"]] = [75.0, 50.0, 8.0]
+    s = Slump(back)
+    assert not s.on[later] and s.on[today]
+    g = [{"date": "", "status": "green", "reasons": []}] * 7
+    r = s.apply(later, {"status": "green", "reasons": [], "notes": [], "mornings": g})
+    assert r["status"] == "green" and not r["slump"]["on"] and r["slump"]["lifted"]
+    end = s.held[s.held].index[-1]                              # (one good morning doesn't lift the week's mean)
+    assert today <= end < later and "wait until" in r["notes"][-1]
+    assert r["slump"]["test_hold_days"] == (end - later).days + Slump.TEST_HOLD_DAYS + 1
+    easing = back.copy()                                        # HRV's week only part way back: not lifted yet
+    easing.loc[later - pd.Timedelta(days=6):, "hrv"] = 58.0
+    e = Slump(easing)
+    assert -Slump.OFF < e.off_by("hrv")[later] <= -Slump.LIFT_OFF and not e.on[later] and e.held[later]
+    assert e.apply(later, {"status": "green", "reasons": [], "notes": [], "mornings": g})["slump"]["on"]
+    a = [{"date": "", "status": "amber", "reasons": []}] * 7    # signs gone but the mornings not green: still on
+    assert s.apply(later, {"status": "green", "reasons": [], "notes": [], "mornings": a})["slump"]["on"]
+
+
+def test_a_slump_holds_tests_and_keeps_the_week_easy_and_light(st):
+    from goodpush.planning.optimizer import HARDNESS, RED_TSS
+    from goodpush.planning.readiness import Slump, sustained
+    today = pd.Timestamp("2026-10-26")
+    plain = run_plan(st, today)
+    assert any(s.type in ("test", "ramp") for s in plain["sessions"] if (s.date - today).days < 14)   # a test is due
+    d = slumped(today - pd.Timedelta(days=1))
+    ready = sustained(d, today - pd.Timedelta(days=1), readiness(d, today - pd.Timedelta(days=1)), slump=Slump(d))
+    assert ready["slump"]["on"]
+    st2 = PlanState.load(st.path.parent / "slump_state.json")
+    out = Scheduler({"hours_per_week": 8.0}, build_season()).plan(st2, d, NO_RIDES, 200, today, ready,
+                                                                    pd.date_range(today, periods=21))
+    hold = ready["slump"]["test_hold_days"]
+    soon = [s for s in out["sessions"] if (s.date - today).days < hold]
+    assert not [s for s in soon if s.type in ("test", "ramp") or "all-out" in s.title.lower()]
+    week = [s for s in out["sessions"] if (s.date - today).days < Slump.EASY_DAYS]
+    assert all(HARDNESS.get(s.type, 0) < 2 for s in week)
+    cap = max(RED_TSS, Slump.DAY_LOAD * float(d["ctl"].iloc[-1]))
+    assert all(s.tss() <= cap + 1 for s in week)

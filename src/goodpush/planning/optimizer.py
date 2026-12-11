@@ -40,7 +40,7 @@ import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from .load import TSB_A, TSB_B
-from .readiness import EASY_DAYS
+from .readiness import EASY_DAYS, Slump
 from .workouts import (AT_THRESHOLD_UP, DAYS, EASY_BEFORE, LABELS, LADDERS, LEVELS, SPIN_FROM_HOURS, Workout,
                        WorkoutLibrary as WL)
 
@@ -429,6 +429,9 @@ class SessionOptimizer:
             rows.add_rows(H[capped], np.full(capped.size, -np.inf), np.full(capped.size, 0 if status == "red" else 1))
             if status == "red":
                 rows.add_rows(T[capped], np.full(capped.size, -np.inf), RED_TSS - const[capped])
+            elif (ready.get("slump") or {}).get("on"):          # a recovery week: about half a steady week's load
+                cap = max(RED_TSS, Slump.DAY_LOAD * ctl)
+                rows.add_rows(T[capped], np.full(capped.size, -np.inf), np.maximum(cap - const[capped], 0.0))
         lag = pos[:, None] - pos[None, :] - 1                  # days between an earlier day and this morning
         load = {}
         for name, days_tc, y0 in (("ctl", 42, ctl), ("atl", 7, atl)):

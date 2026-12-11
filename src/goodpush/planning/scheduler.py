@@ -261,7 +261,7 @@ class Scheduler:
         MAX_EFFORT_EVERY_WEEKS of the last such effort your heart rate confirmed or planned (that keeps them rare),
         nor on days readiness may still change or that you set yourself. With test_efforts: every loading week
         without a race, its first session one of the lengths is due for (TestEfforts) - 1, 3 and 5 min."""
-        hold = (ready or {}).get("easy_days", EASY_DAYS.get((ready or {}).get("status"), 0))
+        hold = max((ready or {}).get("easy_days", EASY_DAYS.get((ready or {}).get("status"), 0)), self.test_hold(ready))
         last = self.last_max_efforts(acts)
         rotation = TestEfforts(last) if self.cfg.get("test_efforts") else None
         for W in meta:
@@ -287,6 +287,11 @@ class Scheduler:
                 if rotation is not None:
                     rotation.placed(sec, w.date)
                 break
+
+    @staticmethod
+    def test_hold(ready: dict | None) -> int:
+        """days tests and all-out efforts wait for a slump (readiness.Slump): through it and a week after"""
+        return int(((ready or {}).get("slump") or {}).get("test_hold_days", 0))
 
     @staticmethod
     def last_max_efforts(acts: pd.DataFrame) -> dict:
@@ -341,6 +346,7 @@ class Scheduler:
         race_weeks = self.race_weeks()
         quality_in = {}                 # race weeks: quality sessions placed so far (at most RACE_WEEK_QUALITY)
         unready = (ready or {}).get("easy_days", EASY_DAYS.get((ready or {}).get("status"), 0))   # days a test must wait
+        unready = max(unready, self.test_hold(ready))
         # tests you placed yourself (moved, copied, added) are the plan's: none of that kind in the weeks before
         # one of yours, and the next is due the usual interval after it
         own_tests = {t: sorted({pd.Timestamp(k[:10]) for k, v in state.get("manual_plan", {}).items()
@@ -627,6 +633,7 @@ class Scheduler:
         if ready["status"] == "green" or not workouts:
             return
         red, why, pending = ready["status"] == "red", "; ".join(ready["reasons"]), None
+        slump = bool((ready.get("slump") or {}).get("on"))
         for j in range(min(ready.get("easy_days", EASY_DAYS[ready["status"]]), len(workouts))):
             w = workouts[j]
             if w.locked or w.type in ("rest", "race"):
@@ -643,6 +650,9 @@ class Scheduler:
                 workouts[j] = WL.easy(w.date, "endurance", 60)
                 workouts[j].adjusted = why + " - test moved"
                 pending = w
+            elif slump and w.type in LADDERS:                # a slump: a recovery week, nothing hard
+                workouts[j] = WL.easy(w.date, "endurance", 60)
+                workouts[j].adjusted = why
             elif w.type in ("threshold", "vo2max", "anaerobic"):
                 workouts[j] = w.trimmed(why)
             elif w.type in ("sweetspot", "tempo", "long", "endurance"):

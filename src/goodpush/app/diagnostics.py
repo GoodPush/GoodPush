@@ -260,7 +260,21 @@ class Diagnostics:
             v = {k: sum(h.get("verdict") == k for h in holds) for k in ("rising", "holding", "sliding")}
             facts.append(Fact("Plateau review (rising / holding / sliding)",
                               f"{v['rising']} / {v['holding']} / {v['sliding']} of {len(holds)} holds"))
+        facts.append(Fact("Slump (a decline over weeks)", self.slump()))
         return facts
+
+    def slump(self) -> str:
+        """the last plan's slump (planning.readiness.Slump): on or lifted, its signs, how long tests wait"""
+        plan = self.read_json(self.proj.reports / "plan" / "plan.json")
+        if not plan:
+            return "no plan yet"
+        s = (plan.get("readiness") or {}).get("slump")
+        if not s:
+            return f"none (plan of {str(plan.get('generated') or '')[:10]})"
+        n = len(s.get("signs") or [])
+        state = (f"lifted, since {s['since']}" if s.get("lifted") else
+                 f"on since {s['since']}, {n} sign{'s' if n != 1 else ''}")
+        return f"{state}; tests and all-out efforts wait {s.get('test_hold_days', 0)} days"
 
     def athletes(self) -> list[Fact]:
         from ..athletes import Athletes

@@ -61,6 +61,13 @@ def test_the_report_has_versions_model_athletes_and_folders(tmp_path: Path):
     assert m["Climb review"]["value"] == "2 climbs, 3 comparisons, 1 findings"
     assert m["Fall review"]["value"] == "3 falls (1 unplanned), 1 comparisons, 0 findings"
     assert m["Plateau review (rising / holding / sliding)"]["value"] == "1 / 0 / 1 of 3 holds"
+    assert m["Slump (a decline over weeks)"]["value"] == "no plan yet"
+    (proj.reports / "plan").mkdir()
+    plan = {"generated": "2026-12-11T07:00", "readiness": {"status": "amber", "slump": {
+        "on": True, "lifted": False, "since": "2026-12-05", "signs": ["HRV ...", "sleep ..."], "test_hold_days": 14}}}
+    (proj.reports / "plan" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    m = facts(Diagnostics(proj).report())["model"]
+    assert m["Slump (a decline over weeks)"]["value"] == "on since 2026-12-05, 2 signs; tests and all-out efforts wait 14 days"
 
 
 def test_what_may_be_shared_leaves_out_folders_and_names(tmp_path: Path):
