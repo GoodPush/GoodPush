@@ -128,6 +128,11 @@ class SharePackage:
         self.files: list[str] = []
         self.left: list[str] = []
 
+    @staticmethod
+    def file_name() -> str:
+        """the .zip's name: today's date in it"""
+        return f"goodpush_share_{time.strftime('%Y-%m-%d')}.zip"
+
     # --- choosing ---------------------------------------------------------------------------------------------
     def kind(self, path: Path) -> str | None:
         """how a file of processed/ is written: table / csv / json / npz / plain, or None (left out)."""

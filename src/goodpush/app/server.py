@@ -1905,6 +1905,21 @@ class AthleteSwitch:
             + (f", {len(m['sealed'])} sign-in files sealed)." if m["sealed"] else ", no sign-ins)."))
         log("Take it to the other computer and restore it there: Settings > Backup > Restore.")
 
+    def share(self):
+        """this athlete's processed data, sanitised (share.SharePackage), in one .zip in Downloads, as a job; a
+        leak left in it (ShareLeak) fails the job with nothing written"""
+        from ..cli import _downloads_dir
+        from ..share import SharePackage
+        proj = self.data.proj
+        out = _downloads_dir(proj) / SharePackage.file_name()
+        return self.ranges.jobs.start("Packing a copy to share", lambda log: self.sharing(SharePackage(proj), out, log))
+
+    @staticmethod
+    def sharing(package, out: Path, log) -> None:
+        m = package.write(out, log)
+        log(f"Saved {out} ({out.stat().st_size / 1e6:.1f} MB, {m['rides']} rides, {len(m['files'])} files).")
+        log("Taken out: " + "; ".join(m["taken_out"]) + ". Dates and your power and heart-rate data stay in.")
+
     def restore(self, path: str, passphrase: str, name: str, folder: str, replace):
         """a backup onto this computer (backup.Restore) as a job, then the app shows them. ValueError before
         anything is written: why not. {"ask": ...} when this computer has other sign-ins for them: replace them?"""
@@ -2733,9 +2748,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if a == "peer_share":
                         hub.set_share(bool(body.get("on")))
                         return self._json({"ok": True})
-                if body.get("action") in ("athlete_backup", "athlete_restore"):    # Settings > Backup
+                if body.get("action") in ("athlete_backup", "athlete_restore", "athlete_share"):   # Settings > Backup
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
-                        return self._json({"error": "Back up and restore on the computer running goodpush."}, 400)
+                        return self._json({"error": "Back up, restore and share on the computer running goodpush."},
+                                          400)
+                    if body["action"] == "athlete_share":
+                        started = switcher.share()
+                        return self._json({"started": bool(started), "busy": not started})
                     if body["action"] == "athlete_backup":
                         started = switcher.backup(str(body.get("passphrase") or ""))
                         return self._json({"started": bool(started), "busy": not started})
