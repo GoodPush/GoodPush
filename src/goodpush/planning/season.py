@@ -293,13 +293,30 @@ class Season:
     def delete_event(self, eid: str) -> None:
         self.events = [e for e in self.events if e.id != eid]
 
+    def events_text(self) -> str:
+        """the races as text that parse_events reads back: one per line, those of a series after a `series:` line."""
+        lines, series = [], ""
+        for e in sorted(self.events, key=lambda x: (x.series, x.date)):
+            if e.series != series:
+                lines.append(f"series: {e.series}")
+                series = e.series
+            lines.append(f"{e.date}, {e.priority}, {e.kind}, {e.name}")
+        return "\n".join(lines)
+
     @staticmethod
     def parse_events(text: str, series: str = "") -> list[Event]:
         """Several races, one per line: `2026-11-08, B, crit, Race name` (priority, type and name
-        optional; '#' starts a comment). Errors name the line."""
+        optional). A line `series: Name` puts the races after it in that series (`series:` alone: none); before
+        any, `series`. A line starting with '#' is a comment, and ' # ' starts one ('Race #3' is a name). Errors
+        name the line."""
         out = []
         for n, line in enumerate(str(text).splitlines(), 1):
-            parts = [x.strip() for x in re.split(r"[,;\t]", line.split("#")[0].strip())]
+            line = "" if line.lstrip().startswith("#") else re.split(r"\s#(?:\s|$)", line)[0].strip()
+            head = re.match(r"series\s*:(.*)", line, re.I)
+            if head:
+                series = head.group(1).strip()
+                continue
+            parts = [x.strip() for x in re.split(r"[,;\t]", line)]
             if not parts[0]:
                 continue
             try:

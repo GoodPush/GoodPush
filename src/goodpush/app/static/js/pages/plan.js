@@ -28,6 +28,19 @@ const LADDER = "grid grid-cols-[96px_1fr_84px] items-center gap-x-2.5 gap-y-1 py
 class PlanPage extends Page {
   editingRace = null;          // the race being edited in the race form (its id), else the form adds one
 
+  // the race list as text (Season.events_text) on the clipboard; where the browser won't (the app over the
+  // network, not on this computer), it opens in the text box to copy by hand
+  async copyRaces() {
+    const text = S.season?.events_text || "";
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }
+    if (ok) return toast.show("Races copied as text");
+    $("#ev-paste").open = true;
+    $("#ev-text").value = text;
+    $("#ev-text").select();
+    toast.show("Copy the races from the text box (Ctrl+C) and clear it before adding new ones");
+  }
+
   mixText(mix) {
     if (!mix) return "";
     if (mix.error) return ` The model couldn't choose (${esc(mix.error)}): pyramidal for now.`;
@@ -75,7 +88,8 @@ class PlanPage extends Page {
     <p class="${NOTE}">Build and change your season on the <a href="#calendar">Calendar</a> (click a phase to open
       it there): drag Base, Build, Specialty and Recovery blocks onto the chart, then lock 🔒 it to re-plan, or
       auto-plan it from your races.</p>
-    <h3 class="mt-4">Races</h3>
+    <div class="${ROW} mt-4"><h3 class="m-0">Races</h3>${se.events.length ? `<button class="btn btn-sm btn-ghost" id="copyevents"
+      title="All your races as lines of text: keep them, edit them, or paste them on another computer">Copy as text</button>` : ""}</div>
     <div class="tw"><table class="table">${events ? "<thead><tr><th>Date</th><th>Priority</th><th>Name</th><th>Type</th><th>Series</th><th></th></tr></thead>" : ""}
       <tbody>${events || '<tr><td class="text-muted">No races yet.</td></tr>'}</tbody></table></div>
     ${ed ? `<p class="mt-2.5 mb-0 text-sm"><b>Editing ${esc(ed.name)}</b> (${esc(niceDate(ed.date))})</p>` : ""}
@@ -88,11 +102,12 @@ class PlanPage extends Page {
       <div class="${ROW} self-end"><button class="btn btn-primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
         ${ed ? '<button class="btn" id="canceledit">Cancel</button>' : ""}</div>
     </div>
-    <details id="ev-paste" class="mt-2.5"><summary class="text-sm">Paste several races</summary>
-      <textarea class="textarea snip" id="ev-text" placeholder="2026-11-08, B, crit, Race name&#10;2026-11-15, A, road, Final"></textarea>
+    <details id="ev-paste" class="mt-2.5"><summary class="text-sm">Add several races as text</summary>
+      <textarea class="textarea snip" id="ev-text" placeholder="2026-11-08, B, crit, Race name&#10;series: Winter crits&#10;2026-11-15, C, crit, Round 1"></textarea>
       <div class="${ROW}"><input type="text" id="ev-tseries" placeholder="Series (optional)" class="input max-w-60">
         <button class="btn btn-sm btn-primary" id="addevents">Add all</button>
-        <span class="${NOTE}">One per line: date, priority, type, name (priority / type / name optional)</span></div></details>
+        <span class="${NOTE}">One per line: date, priority, type, name (priority / type / name optional);
+          a line "series: Name" puts the races after it in that series</span></div></details>
   </div>`;
   }
 
@@ -188,6 +203,7 @@ class PlanPage extends Page {
       if (await api.action({action: "add_events", values: {text: $("#ev-text").value, series: val("#ev-tseries")}},
         "Races added – re-planning…")) forms.clearFields("ev-text", "ev-tseries");
     });
+    $("#copyevents")?.addEventListener("click", () => this.copyRaces());
     $("#acceptphases")?.addEventListener("click", () => api.action({action: "accept_phases"}, "Phases added – re-planning…"));
     $("#dismissphases")?.addEventListener("click", (e) => api.action({action: "dismiss_phases", sig: e.target.dataset.sig}, "Hidden until your races or phases change"));
     document.querySelectorAll("[data-del-event]").forEach((b) => b.addEventListener("click", async () => {

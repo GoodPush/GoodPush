@@ -126,6 +126,7 @@ class Data:
         season = Season.load(proj.root)            # what you entered, even before the plan has caught up
         day = RiderClock.load(proj).today()
         out["season"] = {"phases": [vars(p) for p in season.phases], "events": [vars(e) for e in season.events],
+                         "events_text": season.events_text(),                   # Plan: "Copy as text"
                          **Planner.suggestion(season, pstate, day)}     # also before the first plan
         from ..planning.builder import MyWorkouts
         out["my_workouts"] = MyWorkouts(proj.root).load()
