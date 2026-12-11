@@ -2194,7 +2194,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                 st.replan(today())
             return jobs.start("Updating the plan", lambda log: _plan_only(proj, log), queue=True)
         if a in ("add_phase", "edit_phase", "delete_phase", "add_event", "edit_event", "add_events",
-                 "delete_event"):             # your season (Plan)
+                 "delete_event", "delete_series"):             # your season (Plan)
             season = Season.load(proj.root)
             v = body.get("values") or {}
             if a in ("add_phase", "edit_phase"):       # next to a phase of the same kind: ask to merge first
@@ -2205,8 +2205,12 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     return {"ask": ask, "title": "Merge the phases?", "yes": "Merge them", "no": "Keep them apart"}
             elif a == "delete_phase":
                 season.delete_phase(str(body.get("id")))
-            elif a == "add_event":
-                season.add_event(**{k: v.get(k) for k in ("date", "priority", "kind", "name", "series")})
+            elif a == "add_event":                     # with every_weeks: on that day every so many weeks, to until
+                kw = {k: v.get(k) for k in ("date", "priority", "kind", "name", "series")}
+                every = int(v.get("every_weeks") or 0)
+                season.add_repeating(every, v.get("until"), **kw) if every else season.add_event(**kw)
+            elif a == "delete_series":
+                season.delete_series(str(body.get("series") or ""))
             elif a == "edit_event":
                 season.edit_event(str(body.get("id")), **{k: v.get(k) for k in ("date", "priority", "kind", "name", "series")})
             elif a == "add_events":

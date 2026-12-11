@@ -276,6 +276,34 @@ class Season:
         self.events = sorted(self.events + [e], key=lambda x: x.date)
         return e
 
+    REPEAT_MAX = 60                  # races one repeating race adds at most
+
+    def add_repeating(self, every_weeks: int, until, **kw) -> list[Event]:
+        """race `kw` on its date and every `every_weeks` weeks after it up to `until` (included): a series (named
+        after the race when it has none), each date a race of its own."""
+        first = Event(**kw)
+        if not 1 <= int(every_weeks) <= 52:
+            raise ValueError("repeat every 1 to 52 weeks")
+        try:
+            last = pd.Timestamp(str(until or "").strip() or None)
+        except (ValueError, TypeError):
+            last = None
+        if last is None or pd.isna(last):
+            raise ValueError("give the date of the last one")
+        days = pd.date_range(first.date, last, freq=f"{7 * int(every_weeks)}D")
+        if not len(days):
+            raise ValueError("the last one is before the first")
+        if len(days) > self.REPEAT_MAX:
+            raise ValueError(f"that's {len(days)} races: {self.REPEAT_MAX} at most at once")
+        new = [replace(first, date=str(d.date()), series=first.series or first.name, id=new_id()) for d in days]
+        self.events = sorted(self.events + new, key=lambda x: x.date)
+        return new
+
+    def delete_series(self, series: str) -> None:
+        if not series.strip():
+            raise ValueError("no series given")
+        self.events = [e for e in self.events if e.series != series]
+
     def add_events_text(self, text: str, series: str = "") -> list[Event]:
         new = self.parse_events(text, series)
         self.events = sorted(self.events + new, key=lambda x: x.date)

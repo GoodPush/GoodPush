@@ -41,6 +41,17 @@ class PlanPage extends Page {
     toast.show("Copy the races from the text box (Ctrl+C) and clear it before adding new ones");
   }
 
+  // a race's Delete (its button's data-): in a series of several, the box deletes all of them
+  async deleteRace({delEvent, series, what}) {
+    const n = series ? (S.season?.events || []).filter((e) => e.series === series).length : 0;
+    const q = {title: `Delete ${what}?`, text: "The plan no longer tapers for it.", yes: "Delete", danger: true};
+    const all = n > 1 ? await ask.confirmCheck({...q, check: `Delete all ${n} races of ${series}`})
+      : (await ask.confirm(q) ? false : null);
+    if (all === null) return;
+    if (all) api.action({action: "delete_series", series}, `${n} races deleted – re-planning…`);
+    else api.action({action: "delete_event", id: delEvent}, "Race deleted – re-planning…");
+  }
+
   mixText(mix) {
     if (!mix) return "";
     if (mix.error) return ` The model couldn't choose (${esc(mix.error)}): pyramidal for now.`;
@@ -62,7 +73,7 @@ class PlanPage extends Page {
     <td class="n">${p.hours ? fmt(p.hours, 1) + " h/week" : "your usual hours"}</td></tr>`).join("");
     const events = se.events.map((e) => `<tr><td>${esc(niceDate(e.date))}</td><td><b>${esc(e.priority)}</b></td><td>${esc(e.name)}</td>
     <td>${esc(e.kind)}</td><td class="text-muted">${esc(e.series)}</td><td><button class="btn btn-sm" data-edit-event="${esc(e.id)}">Edit</button>
-      <button class="btn btn-sm" data-del-event="${esc(e.id)}" data-what="${esc(`the race ${e.name || ""} on ${niceDate(e.date)}`)}">Delete</button></td></tr>`).join("");
+      <button class="btn btn-sm" data-del-event="${esc(e.id)}" data-series="${esc(e.series)}" data-what="${esc(`the race ${e.name || ""} on ${niceDate(e.date)}`)}">Delete</button></td></tr>`).join("");
     const opts = (xs, sel) => xs.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(l)}</option>`).join("");
     const ed = se.events.find((e) => e.id === this.editingRace);
     const sug = se.suggestion || [];
@@ -99,6 +110,8 @@ class PlanPage extends Page {
       <label class="f">Type<select class="select" id="ev-kind">${opts(meta.kinds.map((k) => [k, k]), ed?.kind || "road")}</select></label>
       <label class="f">Name<input class="input" type="text" id="ev-name" value="${esc(ed?.name || "")}"></label>
       <label class="f">Series (optional)<input class="input" type="text" id="ev-series" value="${esc(ed?.series || "")}"></label>
+      ${ed ? "" : `<label class="f">Repeat<select class="select" id="ev-every">${opts([["0", "Once"], ["1", "Every week"], ["2", "Every 2 weeks"], ["4", "Every 4 weeks"]], "0")}</select></label>
+      <label class="f">Last one (when repeating)<input class="input" type="date" id="ev-until"></label>`}
       <div class="${ROW} self-end"><button class="btn btn-primary" id="addevent">${ed ? "Save race" : "Add race"}</button>
         ${ed ? '<button class="btn" id="canceledit">Cancel</button>' : ""}</div>
     </div>
@@ -181,11 +194,13 @@ class PlanPage extends Page {
       if (!val("#ev-date")) { toast.show("Pick the race date"); return; }
       const values = {date: val("#ev-date"), priority: val("#ev-pr"), kind: val("#ev-kind"), name: val("#ev-name"),
         series: val("#ev-series")};
-      const id = this.editingRace;
+      const id = this.editingRace, every = id ? 0 : Number($("#ev-every").value);
+      if (every && !val("#ev-until")) { toast.show("Pick the date of the last one"); return; }
+      if (every) Object.assign(values, {every_weeks: every, until: val("#ev-until")});
       if (await api.action(id ? {action: "edit_event", id, values} : {action: "add_event", values},
-        id ? "Race saved – re-planning…" : "Race added – re-planning…")) {
+        id ? "Race saved – re-planning…" : every ? "Races added – re-planning…" : "Race added – re-planning…")) {
         this.editingRace = null;
-        forms.clearFields("ev-date", "ev-pr", "ev-kind", "ev-name", "ev-series");
+        forms.clearFields("ev-date", "ev-pr", "ev-kind", "ev-name", "ev-series", "ev-every", "ev-until");
       }
     });
     $("#canceledit")?.addEventListener("click", () => {
@@ -206,11 +221,7 @@ class PlanPage extends Page {
     $("#copyevents")?.addEventListener("click", () => this.copyRaces());
     $("#acceptphases")?.addEventListener("click", () => api.action({action: "accept_phases"}, "Phases added – re-planning…"));
     $("#dismissphases")?.addEventListener("click", (e) => api.action({action: "dismiss_phases", sig: e.target.dataset.sig}, "Hidden until your races or phases change"));
-    document.querySelectorAll("[data-del-event]").forEach((b) => b.addEventListener("click", async () => {
-      if (!await ask.confirm({title: `Delete ${b.dataset.what}?`, text: "The plan no longer tapers for it.", yes: "Delete",
-        danger: true})) return;
-      api.action({action: "delete_event", id: b.dataset.delEvent}, "Race deleted – re-planning…");
-    }));
+    document.querySelectorAll("[data-del-event]").forEach((b) => b.addEventListener("click", () => this.deleteRace(b.dataset)));
   }
 }
 export const planPage = new PlanPage();

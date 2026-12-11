@@ -208,6 +208,25 @@ def test_races_as_text_read_back_the_same():
     assert Season().events_text() == ""
 
 
+def test_a_repeating_race_is_a_series_of_races():
+    s = Season()
+    s.add_event(date="2027-01-13", name="Other")
+    new = s.add_repeating(1, "2027-02-02", date="2027-01-12", priority="C", kind="crit", name="Tuesday crit")
+    assert [e.date for e in new] == ["2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02"]   # the last day included
+    assert {e.series for e in new} == {"Tuesday crit"} and len({e.id for e in new}) == 4
+    assert [e.date for e in s.add_repeating(2, "2027-03-01", date="2027-02-01", series="Spring")] == [
+        "2027-02-01", "2027-02-15", "2027-03-01"]
+    for every, until, why in ((1, "", "date of the last one"), (1, "2027-01-01", "before the first"),
+                              (0, "2027-03-01", "1 to 52"), (1, "2029-01-01", "at most")):
+        with pytest.raises(ValueError, match=why):
+            s.add_repeating(every, until, date="2027-01-12")
+    assert len(s.events) == 8
+    s.delete_series("Tuesday crit")
+    assert [e.name for e in s.events] == ["Other", "Road", "Road", "Road"]
+    with pytest.raises(ValueError, match="no series"):
+        s.delete_series(" ")
+
+
 def test_a_race_is_edited_in_place():
     s = Season()
     a, b = s.add_event(date="2027-02-07", priority="B", name="Opener"), s.add_event(date="2027-03-01", name="Later")
