@@ -1,13 +1,16 @@
-// Help & feedback (HelpPage): the beta notice, GitHub's issue forms (version and kind of computer filled in), the guide.
+// Help & feedback (HelpPage): the beta notice, GitHub's issue forms (version and kind of computer filled in), reading a
+// ride and a session (#help/read), the guide.
 import {Page} from "./page.js";
 import {S} from "../api.js";
 import {esc} from "../util.js";
+import {router} from "../main.js";
 
 const REPO = "https://github.com/GoodPush/GoodPush";      // privacy: ok (the project's public home, not a rider)
 export const GUIDE = "https://goodpush.github.io/GoodPush/";     // privacy: ok (the project's guide)
 // The page is styled with Tailwind utilities (styles/README.md). An issue form's row: its button beside what it's for
 // (one above the other on a phone)
 const ACTION_ROW = "grid grid-cols-[240px_1fr] items-center gap-3.5 border-b border-line py-2 max-md:grid-cols-1 max-md:gap-1.5";
+const LIST = "m-0 flex flex-col gap-1.5 pl-4.5";
 
 class HelpPage extends Page {
   // a GitHub issue form (.github/ISSUE_TEMPLATE/<form>.yml) with what the app knows filled in: its version and the
@@ -31,6 +34,38 @@ class HelpPage extends Page {
       <span class="text-sm">${text}</span></div>`;
   }
 
+  // how to read a ride you've done and a session you're about to ride (#help/read, from the setup checklist)
+  reading() {
+    return `<h2 id="read">Reading a ride and a session</h2>
+  <div class="grid gap-3 md:grid-cols-2 *:mt-0!">
+    <div class="card text-sm"><h3 class="mt-0">After a ride</h3>
+      <p class="mt-0">Open it from <a href="#rides">Rides</a>, or from its day on Today or the Calendar.</p>
+      <ul class="${LIST}">
+        <li><b>Training load (TSS)</b> and <b>Intensity (IF)</b>: what it cost, against your FTP. Close to the planned session's TSS: you rode it as meant.</li>
+        <li><b>Intervals</b>: the efforts it found, each with its watts, % of your critical power and heart rate.</li>
+        <li><b>Heart rate</b>: on a steady ride, an <b>HR drift</b> under about 5 % is usually read as comfortably aerobic; a big drift on an easy ride can be heat, too little food or fatigue.</li>
+        <li><b>Power curve</b>: the ride's bests against your last 90 days. A new best lifts your numbers on Rider, so check it's real.</li>
+        <li><b>Power looks wrong?</b> A spike or a meter dropping out: <b>Power is wrong</b> at the top sets it aside; its time and heart rate still count.</li>
+        <li>A <b>test</b> (ramp, LSCT) gets its own card, and what the model learned from it.</li>
+      </ul></div>
+    <div class="card text-sm"><h3 class="mt-0">Before a session</h3>
+      <p class="mt-0">Today shows today's; click any day on the <a href="#calendar">Calendar</a> for its session.</p>
+      <ul class="${LIST}">
+        <li><b>The line under the title</b>: kind, time, TSS and the FTP its watts come from.</li>
+        <li><b>The profile and steps</b>: each step's watts and time. The line under them says what the session is for.</li>
+        <li><b>A ⚠ line</b>: goodpush changed it from that morning's sleep, HRV and resting HR, or your recent load, and says why.</li>
+        <li><b>Easier / harder</b> (on the Calendar) moves it a step, if you know better how you feel.</li>
+        <li>After: a ride that day is matched to it by itself (or drag the ride onto it on the Calendar); <b>Skipped</b> if you didn't ride it.</li>
+        <li><b>Plan update proposed</b>: how your recent sessions went suggests changes; review them on the Calendar.</li>
+      </ul></div>
+  </div>`;
+  }
+
+  wire() {
+    // after the router's scroll to the top of a new page
+    if (router.routeArg() === "read") requestAnimationFrame(() => document.getElementById("read")?.scrollIntoView({block: "start"}));
+  }
+
   html() {
     const v = S.about?.version;
     return `<h1>Help &amp; feedback</h1>
@@ -47,6 +82,7 @@ class HelpPage extends Page {
     <p class="mt-1 mb-0 text-sm text-muted">These open GitHub in your browser (a free account is needed). Only your GoodPush version and kind of computer are filled in, and nothing is posted until you press Submit there. Issues are public: never attach ride files or exports, and check screenshots for your name, maps and health numbers.</p>
     <p class="mt-1 mb-0 text-sm text-muted">Reporting a problem? <a href="#settings/diagnostics">Settings → Diagnostics</a> has <b>Copy for a bug report</b> (versions and counts, no folders or names) to paste into it, and the logs.</p>
   </div>
+  ${this.reading()}
   <h2>Learn more</h2>
   <div class="card text-sm">
     <ul class="m-0 flex flex-col gap-1.5 pl-4.5">

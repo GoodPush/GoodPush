@@ -27,13 +27,14 @@ def _best(acts, d, since=None):
     col = f"mmp_{d}"
     v = r[col].dropna().sort_values(ascending=False)
     if v.empty:
-        return None, None
+        return None, None, None
     # drop isolated outliers (power-meter spikes): top value >25 % (short) / 15 % above the next
     tol = 1.25 if d <= 60 else 1.15
     while len(v) > 2 and v.iloc[0] > tol * v.iloc[1]:
         v = v.iloc[1:]
     i = v.index[0]
-    return float(v.iloc[0]), r.at[i, "date"].date().isoformat()
+    rid = str(r.at[i, "id"]).removesuffix(".0") if "id" in r else None      # its ride, for the Rider page's curve
+    return float(v.iloc[0]), r.at[i, "date"].date().isoformat(), rid
 
 
 def build_results(proj, r: dict) -> dict:
@@ -41,6 +42,7 @@ def build_results(proj, r: dict) -> dict:
     sex = proj.athlete.get("sex", "male")
     today = acts["date"].max()  # "now" = the 90 days up to the latest activity
     since90 = today - pd.Timedelta(days=90)
+    since180 = today - pd.Timedelta(days=180)        # the Rider page's power-duration curve: the last half-year
     weight = info.get("weight_kg")
     res = {"generated": pd.Timestamp.now().isoformat(timespec="seconds"),
            "athlete": {"name": proj.athlete.get("name", ""), "sex": sex,
@@ -63,9 +65,10 @@ def build_results(proj, r: dict) -> dict:
     }
 
     # ---- power profile ---------------------------------------------------------
-    cur, peak = {}, {}
+    cur, half, peak = {}, {}, {}
     for d in MMP_DURATIONS:
         cur[d] = _best(acts, d, since90)
+        half[d] = _best(acts, d, since180)
         peak[d] = _best(acts, d)
     env90 = {d: cur[d][0] for d in CP_DURATIONS}
     cp, wp, r2 = fit_cp(CP_DURATIONS, [env90[d] if env90[d] else np.nan for d in CP_DURATIONS])
@@ -93,8 +96,9 @@ def build_results(proj, r: dict) -> dict:
         "cp_90d": _f(cp, 0), "wprime_90d_kj": _f(wp / 1000 if wp == wp else np.nan, 1),
         "cp_fit_r2": _f(r2, 3),
         "wkg_now": _f(wkg(ftp_now), 2), "wkg_peak": _f(wkg(ftp_peak), 2),
-        "bests_90d": {str(d): {"w": _f(cur[d][0], 0), "date": cur[d][1]} for d in MMP_DURATIONS},
-        "bests_all": {str(d): {"w": _f(peak[d][0], 0), "date": peak[d][1]} for d in MMP_DURATIONS},
+        "bests_90d": {str(d): {"w": _f(cur[d][0], 0), "date": cur[d][1], "id": cur[d][2]} for d in MMP_DURATIONS},
+        "bests_180d": {str(d): {"w": _f(half[d][0], 0), "date": half[d][1], "id": half[d][2]} for d in MMP_DURATIONS},
+        "bests_all": {str(d): {"w": _f(peak[d][0], 0), "date": peak[d][1], "id": peak[d][2]} for d in MMP_DURATIONS},
         "profile_scores_now": {k: _f(v, 0) for k, v in sc_cur.items()},
         "profile_scores_peak": {k: _f(v, 0) for k, v in sc_peak.items()},
         "profile_category_peak": {k: category(v) for k, v in sc_peak.items()},

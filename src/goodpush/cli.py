@@ -168,7 +168,7 @@ def cmd_share(args):
     from .progress import Progress
     from .share import ShareLeak, SharePackage
     proj = _proj(args)
-    out = Path(args.out) if args.out else _downloads_dir(proj) / f"goodpush_share_{time.strftime('%Y-%m-%d')}.zip"
+    out = Path(args.out) if args.out else _downloads_dir(proj) / SharePackage.file_name()
     try:
         m = SharePackage(proj).write(out, Progress.terminal())
     except ShareLeak as e:

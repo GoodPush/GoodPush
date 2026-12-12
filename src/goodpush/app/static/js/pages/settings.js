@@ -38,7 +38,8 @@ const ICU_PULL_NOTE = "For a rider whose watch and apps send everything to inter
 const BACKUP_TIP ="Everything of this athlete in one file, to keep or to take to a new computer.\n" +
   "• Rides, health data, plan, model fits and settings\n" +
   "• Sign-ins too when you give a passphrase (sealed with it)\n" +
-  "• Restoring adds the athlete on that computer; pair your computers again afterwards";
+  "• Restoring adds the athlete on that computer; pair your computers again afterwards\n" +
+  "• Share: a cleaned copy to send someone looking into a problem";
 
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 const ROW = "flex flex-wrap items-center gap-2.5";                      // a line of things, wrapping
@@ -116,7 +117,7 @@ class SettingsPage extends Page {
 
   <h2 class="${GROUP}">App and data</h2>
   ${toml(["ride", "updates", "ingest", "paths"])}
-  ${LOCAL ? this.section("backup", `Backup ${hint(BACKUP_TIP)}`, "Everything in one file, for another computer", this.backupCard(st)) : ""}
+  ${LOCAL ? this.section("backup", `Backup and sharing ${hint(BACKUP_TIP)}`, "Everything in one file for another computer, or a cleaned copy to send", this.backupCard(st)) : ""}
   ${this.section("data", "Data and model", lastRun ? `last analysis ${esc(lastRun)}` : "Not analysed yet", `<div class="card">
     <div class="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2.5 max-md:grid-cols-1 max-md:gap-1">
       <div><button class="btn w-full" data-act="rebuild">Rebuild everything</button></div>
@@ -190,6 +191,12 @@ class SettingsPage extends Page {
       <label class="f">Name here (optional) <input class="input" type="text" id="rsname" spellcheck="false"></label>
       <label class="f flex-2">Folder (optional: a new or empty one) <input class="input" type="text" id="rsfolder" spellcheck="false"></label>
       <button class="btn btn-sm self-end" id="rsgo" type="button">Restore</button></div>
+    <h3 class="mt-4.5 mb-1">Send to someone</h3>
+    <p class="${NOTE} mt-0 mb-2">A cleaned copy of your analysed data in one .zip in
+      ${esc(st.downloads || "your Downloads folder")}, for someone looking into a problem with your numbers. Ride names,
+      notes, gear, your name, ride ids, where you live and your sign-ins are taken out, and no ride files go in. Dates and
+      your power and heart-rate data stay in: send it only to someone you trust with them.</p>
+    <div class="${ROW}"><button class="btn btn-sm" id="shgo" type="button">Share</button></div>
     <p class="${NOTE} mt-2 mb-0">Progress shows at the top; the log is on the <a href="#sync">Sync</a> page.</p>
   </div>`;
   }
@@ -199,6 +206,8 @@ class SettingsPage extends Page {
     if (a !== $("#bkpass2").value) { toast.show("The two passphrases differ"); return; }
     if (await api.action({action: "athlete_backup", passphrase: a}, "Backing up…")) $("#bkpass").value = $("#bkpass2").value = "";
   }
+
+  share() { api.action({action: "athlete_share"}, "Packing a copy to share…"); }
 
   async restore() {
     const file = $("#rsfile").value.trim();
@@ -614,6 +623,7 @@ class SettingsPage extends Page {
     });
     $("#bkgo")?.addEventListener("click", () => this.backup());
     $("#rsgo")?.addEventListener("click", () => this.restore());
+    $("#shgo")?.addEventListener("click", () => this.share());
     $("#saveauto").addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",
       values: {auto_sync_hours: Number($("#autoh").value || 0)}}, "Saved"));
     $("#icusaveauto")?.addEventListener("click", () => api.saveOnly({action: "settings", section: "garmin",

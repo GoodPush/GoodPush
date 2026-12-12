@@ -371,13 +371,37 @@ def test_the_status_bar_sync_page_and_setup_checklist_are_wired():
     main = (JS / "main.js").read_text(encoding="utf-8")
     assert "sync: syncPage" in main and 'id="statusbar"' in (STATIC / "index.html").read_text(encoding="utf-8")
     status = (JS / "status_bar.js").read_text(encoding="utf-8")
-    keys = re.findall(r'\{key: "(\w+)", title:', status)
-    assert keys == ["garmin", "history", "model", "rideapp"]
+    keys = re.findall(r'\{key: "(\w+)", stage: "\w+", title:', status)
+    assert keys == ["garmin", "history", "sync", "spikes", "curve", "athlete", "model", "races", "week", "rideapp", "learn"]
     settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
     from goodpush.config import SETTINGS                                       # settingsCard: one section each
     sections = set(re.findall(r'this\.section\("(\w+)"', settings)) | set(SETTINGS)
     links = set(re.findall(r"#settings/(\w+)", "".join(p.read_text(encoding="utf-8") for p in modules())))
     assert links and links <= sections, links - sections
+
+
+def test_setup_walks_from_connecting_through_checking_to_the_season():
+    """2026-12-10, from a tester: after the import, the checklist goes on to checking the data (sync, spikes, the
+    power curve, the rider's details, the full model) and planning the season (races, the week, a ride app, reading
+    a ride and a session). A task checked by eye opens its page with a bar at the bottom until "Looks right"."""
+    status = (JS / "status_bar.js").read_text(encoding="utf-8")
+    tasks = dict(re.findall(r'\{key: "(\w+)", stage: "(\w+)", title:', status))
+    stages = re.findall(r'\["(\w+)", "[^"]+"\]', status.split("const STAGES = ", 1)[1].split(";", 1)[0])
+    assert stages == ["connect", "check", "season"] and set(tasks.values()) == set(stages)
+    looked = set(re.findall(r'this\.look\("(\w+)", "#', status))
+    assert looked == {"sync", "spikes", "curve", "athlete", "races", "week", "learn"}
+    for key in looked:                                    # each has what to look at and its ok button, done by it
+        block = status.split(f'{{key: "{key}", stage:', 1)[1].split("\n      {key:", 1)[0]
+        assert "look:" in block and " ok: " in block and f"!!ok.{key}" in block, key
+    assert 'new Pref("setup_checked"' in status and 'new Pref("setup_checking"' in status
+    assert 'data-look="${key}"' in status and 'data-ok="${t.key}"' in status
+    assert 'id="setupcheck"' in (STATIC / "index.html").read_text(encoding="utf-8")
+    # the pages the tasks open exist: the rides set aside, the reading guide
+    rides = (JS / "pages" / "rides.js").read_text(encoding="utf-8")
+    assert 'routeArg() === "flagged"' in rides and "set_aside=1" in rides
+    assert '"#rides/flagged"' in status and '"#help/read"' in status
+    help_ = (JS / "pages" / "help.js").read_text(encoding="utf-8")
+    assert 'id="read"' in help_ and 'routeArg() === "read"' in help_
 
 
 def test_today_steps_through_days_without_module_state():
@@ -867,6 +891,23 @@ def test_the_power_curve_colours_ignore_the_theme():
     assert "theme" not in body and "prefers-color-scheme" not in body
     assert "(1 - a) * j / (POWER_S.length - 1)" in body                         # the last duration ends on 1: yellow
     assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
+
+
+def test_the_rider_page_draws_the_power_duration_curve():
+    """2026-12-10: the Rider page's classic power-duration curve on a log axis: all-time and 180-day bests (the state's
+    power, results.json) and the model's curve today (/api/curve "today"), drawn again when /api/curve arrives."""
+    rider = (JS / "pages" / "rider.js").read_text(encoding="utf-8")
+    assert "${this.pdcSection()}" in rider and 'EChart.draw("pdcChart", {xType: "log"' in rider
+    body = rider.split("  chartPDC() {", 1)[1].split("\n  }\n", 1)[0]
+    for k in ("p.bests_all", "p.bests_180d", 'model("fresh")', 'model("tired")', "this.curve.data?.today"):
+        assert k in body, k
+    assert "this.chartCurve(); this.chartPDC();" in rider                       # /api/curve back: both charts
+    server = (Path(__file__).parents[1] / "src/goodpush/app/server.py").read_text(encoding="utf-8")
+    assert '"bests_180d"' in server                                               # in the app's state
+    # 2026-12-11: a click opens the ride of the best nearest it, to mark a spike's power wrong
+    assert "onPick," in body and "this.pdcPick(xs, x, away)" in body
+    pick = rider.split("  pdcPick(xs, x, away) {", 1)[1].split("\n  }\n", 1)[0]
+    assert "p.bests_180d?.[s], p.bests_all?.[s]" in pick and 'location.hash = "#ride/"' in pick
 
 
 def test_at_your_hours_goes_to_the_hours_setting():

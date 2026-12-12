@@ -37,6 +37,8 @@ const BEST_S = [[15, "15 s"], [60, "1 min"], [300, "5 min"], [1200, "20 min"]];
 const PHYSIO_LINES = [["lt1", "LT1"], ["cp", "CP"], ["map", "MAP (5 min)"]].map(([k, n]) => [k, INTENSITY_COL[k], n]);
 const POWER_S = [[3600, "1 h"],[1200, "20 min"], [300, "5 min"], [60, "1 min"]];   // models.power_history.PowerHistory.DURATIONS, long to short
 const POWER_TIP = "• Predicted (line): the most the model says you could hold this long, fresh\n• Observed (points): your best that day; most rides aren't all-out, so they sit below\n• Filled: a test or heart rate shows it was all-out\n• Clearly above the line: the model is too low\n• Dashed: the forecast, if you ride the plan\n• Click a point for its ride\n";
+const PDC_TIP = "Your best power for each duration, and what the model says you can do.\n• All-time: your best ever\n• Last 180 days: your best of the half-year\n• Model, fresh: the most you could do rested, as of its last day\n• Model, today: less the fatigue you carry\n• Model far above even your all-time best: it may be too high there\n• Click a best for its ride: a spike? Power is wrong there sets it aside";
+const PDC_TICKS = [[5, "5 s"], [15, "15 s"], [60, "1 min"], [300, "5 min"], [1200, "20 min"], [3600, "1 h"], [7200, "2 h"]];
 const CONFIRMED = ["test", "maxed"];       // effort kinds (physio KINDS) known to be all-out
 const KIND_WORDS = {easy: "an easy ride", hard: "a hard workout or race", test: "a test", maxed: "all-out: heart rate reached your maximum"};
 // Styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
@@ -168,6 +170,61 @@ class RiderPage extends Page {
       vline: P.forecast.length ? ms(P.today) : null, planFrom: ms(P.today), series: lines.concat(dots), tipNote, onPick});
   }
 
+  // the classic power-duration curve, 5 s .. 2 h on a log axis: all-time and 180-day bests (results.json, spikes
+  // dropped) and the model's curve on its last day (/api/curve "today", models.power_history.CurveHistory.today):
+  // fresh, and with the day's fatigue where that differs
+  pdcSection() {
+    if (!S.power?.bests_all) return "";
+    this.curve.load();
+    return `<h2>Power-duration curve${hint(PDC_TIP)}</h2>
+  <div class="card"><div class="legend" id="pdcKey">${this.pdcKey(false, false)}</div>
+    <div id="pdcChart" class="chart"></div></div>`;
+  }
+
+  pdcKey(model, tired) {     // the legend: the model's lines once /api/curve has them
+    return `<span><i class="dash border-muted"></i>All-time</span><span><i class="bg-s1"></i>Last 180 days</span>`
+      + (model ? `<span><i class="bg-s2"></i>Model, fresh</span>` : "") + (tired ? `<span><i class="dash border-s2"></i>Model, today</span>` : "");
+  }
+
+  pdcLabel(s) { return s < 60 ? `${s} s` : s < 3600 ? `${fmt(s / 60, s % 60 ? 1 : 0)} min` : `${fmt(s / 3600, s % 3600 ? 1 : 0)} h`; }
+
+  chartPDC() {
+    const p = S.power || {}, T = this.curve.data?.today;
+    if (!$("#pdcChart") || !p.bests_all) return;
+    const xs = Object.keys(p.bests_all).map(Number).filter((s) => s >= 5).sort((a, b) => a - b);
+    const best = (o) => xs.map((s) => o?.[String(s)]?.w || null), when = (o, s) => o?.[String(s)]?.date;
+    const model = (k) => xs.map((s) => { const j = T?.s ? T.s.indexOf(s) : -1; return j < 0 ? null : T[k][j]; });
+    const W = (v) => fmt(v) + " W", all = best(p.bests_all), half = best(p.bests_180d), fresh = model("fresh");
+    const tired = !!T?.s && T.form < 0.995;
+    $("#pdcKey").innerHTML = this.pdcKey(!!T?.s, tired);
+    const series = [{kind: "line", x: xs, y: all, color: css("--muted"), dash: true, name: "All-time", fmt: W},
+      {kind: "line", x: xs, y: half, color: css("--s1"), name: "Last 180 days", fmt: W, width: 2}];
+    if (T?.s) series.push({kind: "line", x: xs, y: fresh, color: css("--s2"), name: "Model, fresh", fmt: W, width: 2});
+    if (tired) series.push({kind: "line", x: xs, y: model("tired"), color: css("--s2"), dash: true, name: "Model, today", fmt: W});
+    const tipNote = (x) => {      // when each best was ridden; the half-year's best as a share of the model, fresh
+      const i = xs.indexOf(x), s = xs[i], rows = [];
+      const d = (q) => q ? esc(niceDate(q, {day: "numeric", month: "short", year: "numeric"})) : "";
+      if (when(p.bests_all, s)) rows.push(`all-time ${d(when(p.bests_all, s))}`);
+      if (when(p.bests_180d, s)) rows.push(`180 days ${d(when(p.bests_180d, s))}`);
+      const share = half[i] && fresh[i] ? `<div class="text-sm">Last 180 days: ${fmt(100 * half[i] / fresh[i])} % of the model, fresh</div>` : "";
+      return share + (rows.length ? `<div class="text-sm text-muted">${rows.join(" · ")}</div>` : "")
+        + (p.bests_180d?.[String(s)]?.id || p.bests_all?.[String(s)]?.id ? '<div class="text-sm text-muted">click for the ride</div>' : "");
+    };
+    const onPick = (x, away) => this.pdcPick(xs, x, away);
+    EChart.draw("pdcChart", {xType: "log", yFmt: (v) => v + " W", xLabel: (s) => this.pdcLabel(s), xTicks: PDC_TICKS,
+      series, tipNote, onPick, label: "Power-duration curve: all-time and last 180 days' best power for each duration, and the model's curve"});
+  }
+
+  // a click on the curve: the ride of the best nearest to it (the duration nearest on the log axis; of the all-time
+  // and the 180-day best there, the one nearer the click), to check it and mark its power wrong if it's a spike
+  pdcPick(xs, x, away) {
+    const p = S.power || {}, s = String(xs.reduce((a, b) => Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a));
+    const picks = [p.bests_180d?.[s], p.bests_all?.[s]].filter((b) => b?.id && b.w);
+    if (!picks.length) return;
+    const b = picks.reduce((a, c) => away(c.w) < away(a.w) ? c : a);
+    location.hash = "#ride/" + encodeURIComponent(b.id);
+  }
+
   // 15 s, 1 min, 5 min, 20 min: the heart-rate-verified best (models.thresholds.measured) with a tick and its ride, else
   // the best of the last 90 days; then the ramp tests, folded
   effortsSection() {
@@ -192,7 +249,7 @@ class RiderPage extends Page {
   // the whole power curve over time (models.power_history.CurveHistory, /api/curve): weeks across, durations 5 s .. 2 h down,
   // colour = power relative to that duration's best in the shown span (rows comparable), watts on hover; the
   // "percent" view = observed as % of predicted on a fixed diverging scale (PERCENT)
-  curve = new Lazy("/api/curve", () => { if (router.route() === "rider") this.chartCurve(); });
+  curve = new Lazy("/api/curve", () => { if (router.route() === "rider") { this.chartCurve(); this.chartPDC(); } });
   curveView = "measured";
   curveSpan = 365 * 3;
 
@@ -261,6 +318,7 @@ class RiderPage extends Page {
   <p class="sub">${esc(p.phenotype || "")}${p.phenotype_reason ? " – " + esc(p.phenotype_reason) : ""}</p>
   <h2>Your numbers today</h2>
   <div id="riderNumbers">${this.numbersSection()}</div>
+  ${this.pdcSection()}
   ${this.powerSection()}
   ${this.effortsSection()}
   ${S.physio ? `<h2>Physiology (model)<a class="${HEAD_LINK}" href="#model">How sure is the model? →</a>${hint("A model of your body, fitted to all your rides, tests and readings: what you could do fresh and all-out each day.\n• MAP: about your best 5 minutes\n• CP: the most you can hold without tiring quickly\n• LT1: the top of easy riding\n• Band: the 5-95 % range · dashed: if you ride the plan\n" + ZOOM_HELP)}</h2>
@@ -344,7 +402,7 @@ class RiderPage extends Page {
   }
 
   wire() {
-    requestAnimationFrame(() => { this.chartPower(); this.chartCurve(); this.chartPhysio(); });
+    requestAnimationFrame(() => { this.chartPDC(); this.chartPower(); this.chartCurve(); this.chartPhysio(); });
     new Segmented("#powerS", () => {           // one or more durations on
       this.powerS.set([...document.querySelectorAll("#powerS button.btn-active")].map((x) => x.dataset.s).join(","));
       this.chartPower();

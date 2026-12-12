@@ -115,7 +115,8 @@ class Data:
                "plan_cfg": {**_plan_defaults(), **proj.cfg.get("plan", {})},
                "power": _pick(res.get("power", {}), ["ftp_now", "ftp_peak", "ftp_peak_date", "wkg_now",
                                                      "wkg_peak", "cp_90d", "wprime_90d_kj", "phenotype",
-                                                     "phenotype_reason", "bests_90d", "bests_all"]),
+                                                     "phenotype_reason", "bests_90d", "bests_180d",
+                                                     "bests_all"]),
                "load": res.get("load", {}), "athlete": res.get("athlete", {}),
                "thresholds": res.get("thresholds", {}),
                "season_meta": {"types": {k: {"label": v[0], "build_weeks": v[1], "about": v[2]}
@@ -609,10 +610,14 @@ def _jsonable(v):
     return "" if s == "nan" else s
 
 
-def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset: int = 0, limit: int = 50):
+def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset: int = 0, limit: int = 50,
+                    set_aside: bool = False):
+    """The Rides list, newest first; `set_aside`: only rides whose power is set aside (metrics.power_check)."""
     a = acts
     if sport and "sport" in a:
         a = a[a["sport"].astype(str).eq(sport)]
+    if set_aside:
+        a = a[a["power_ignored"].fillna("").astype(str).ne("")] if "power_ignored" in a else a.iloc[:0]
     if q:
         ql = q.lower()
         txt = (a["name"].astype(str) + " " + a.get("workout", "").astype(str) + " " +
@@ -625,7 +630,8 @@ def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset
                      "workout": _jsonable(x.get("workout")) or "", "min": _num(x.get("duration_s", np.nan) / 60, 0),
                      "km": _num(x.get("distance_m", np.nan) / 1000, 1), "tss": _num(x.get("tss"), 0),
                      "np": _num(x.get("np_used"), 0), "if": _num(x.get("if_"), 2), "hr": _num(x.get("avg_hr"), 0),
-                     "indoor": bool(x.get("indoor")) if x.get("indoor") == x.get("indoor") else False})
+                     "indoor": bool(x.get("indoor")) if x.get("indoor") == x.get("indoor") else False,
+                     "power_ignored": _jsonable(x.get("power_ignored")) or ""})
     return {"total": int(len(a)), "offset": offset, "rows": rows}
 
 
@@ -1893,6 +1899,21 @@ class AthleteSwitch:
             + (f", {len(m['sealed'])} sign-in files sealed)." if m["sealed"] else ", no sign-ins)."))
         log("Take it to the other computer and restore it there: Settings > Backup > Restore.")
 
+    def share(self):
+        """this athlete's processed data, sanitised (share.SharePackage), in one .zip in Downloads, as a job; a
+        leak left in it (ShareLeak) fails the job with nothing written"""
+        from ..cli import _downloads_dir
+        from ..share import SharePackage
+        proj = self.data.proj
+        out = _downloads_dir(proj) / SharePackage.file_name()
+        return self.ranges.jobs.start("Packing a copy to share", lambda log: self.sharing(SharePackage(proj), out, log))
+
+    @staticmethod
+    def sharing(package, out: Path, log) -> None:
+        m = package.write(out, log)
+        log(f"Saved {out} ({out.stat().st_size / 1e6:.1f} MB, {m['rides']} rides, {len(m['files'])} files).")
+        log("Taken out: " + "; ".join(m["taken_out"]) + ". Dates and your power and heart-rate data stay in.")
+
     def restore(self, path: str, passphrase: str, name: str, folder: str, replace):
         """a backup onto this computer (backup.Restore) as a job, then the app shows them. ValueError before
         anything is written: why not. {"ask": ...} when this computer has other sign-ins for them: replace them?"""
@@ -2424,7 +2445,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         return self._json({"total": 0, "rows": []})
                     return self._json(activities_list(
                         acts, q=(q.get("q") or [""])[0], sport=(q.get("sport") or ["ride"])[0],
-                        offset=int((q.get("offset") or [0])[0]), limit=min(int((q.get("limit") or [50])[0]), 200)))
+                        offset=int((q.get("offset") or [0])[0]), limit=min(int((q.get("limit") or [50])[0]), 200),
+                        set_aside=(q.get("set_aside") or [""])[0] == "1"))
                 if u.path.startswith("/api/activity/") and u.path.endswith("/window"):   # selection / zoom
                     _, acts = data._tables()
                     try:
@@ -2697,9 +2719,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     if a == "peer_share":
                         hub.set_share(bool(body.get("on")))
                         return self._json({"ok": True})
-                if body.get("action") in ("athlete_backup", "athlete_restore"):    # Settings > Backup
+                if body.get("action") in ("athlete_backup", "athlete_restore", "athlete_share"):   # Settings > Backup
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
-                        return self._json({"error": "Back up and restore on the computer running goodpush."}, 400)
+                        return self._json({"error": "Back up, restore and share on the computer running goodpush."},
+                                          400)
+                    if body["action"] == "athlete_share":
+                        started = switcher.share()
+                        return self._json({"started": bool(started), "busy": not started})
                     if body["action"] == "athlete_backup":
                         started = switcher.backup(str(body.get("passphrase") or ""))
                         return self._json({"started": bool(started), "busy": not started})

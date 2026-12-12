@@ -161,6 +161,21 @@ class CurveHistory:
         return np.stack([best[f"mmp_{d}"].to_numpy(float) if f"mmp_{d}" in best else np.full(len(days), np.nan)
                          for d in self.DURATIONS])
 
+    def today(self) -> dict:
+        """the model's curve on its last day at metrics.power.MMP_DURATIONS (the bests' durations): fresh (capacity)
+        and with that day's fatigue (x form); the Rider page's power-duration curve. {} without states."""
+        from ..metrics.power import MMP_DURATIONS
+        from ..physio import PowerCurve
+        s = self.states.dropna(subset=["cp"])
+        if s.empty:
+            return {}
+        last = s.iloc[-1]
+        t = np.asarray(MMP_DURATIONS, float)
+        fresh = np.asarray(PowerCurve.power(t, *(float(last[c]) for c in ("cp", "w_prime", "pmax", "fade"))))
+        form = float(last["form"]) if "form" in s and np.isfinite(last["form"]) else 1.0
+        return {"date": str(s.index[-1].date()), "s": list(MMP_DURATIONS), "fresh": np.round(fresh).tolist(),
+                "tired": np.round(fresh * form).tolist(), "form": round(form, 3)}
+
     @staticmethod
     def percent(measured: np.ndarray, model: np.ndarray) -> np.ndarray:
         """measured as % of the model (NaN where either is missing)."""
@@ -176,4 +191,5 @@ class CurveHistory:
         num = lambda a: [[None if not np.isfinite(v) else int(round(float(v))) for v in row] for row in a]  # noqa: E731
         model, measured = self.model(days), self.measured(days)
         return {"date": [str(d.date()) for d in days], "s": list(self.DURATIONS),
-                "model": num(model), "measured": num(measured), "percent": num(self.percent(measured, model))}
+                "model": num(model), "measured": num(measured), "percent": num(self.percent(measured, model)),
+                "today": self.today()}

@@ -113,3 +113,41 @@ def test_share_check_stops_a_leak(athlete, tmp_path):
     (folder / f"{IDS[0]}.txt").write_text("", encoding="utf-8")
     with pytest.raises(ShareLeak, match=r"1111111111\.txt.*late\.json"):
         pkg.check(folder)
+
+
+def test_the_app_shares_from_settings(athlete, tmp_path, monkeypatch):
+    """Settings > Backup and sharing > Share: a job writes the sanitised .zip to Downloads; a leak fails the job and
+    writes nothing; the page has the button and only offers it on the computer running the app."""
+    import time
+
+    import goodpush.cli
+    from goodpush.app.server import AthleteSwitch, DailyRanges, Data, Jobs, PeerHub
+    from goodpush.share import ShareLeak, SharePackage
+    monkeypatch.setattr(goodpush.cli, "_downloads_dir", lambda proj: tmp_path / "downloads")
+    data, jobs = Data(athlete), Jobs()
+    hub = PeerHub(data, jobs, 0)
+    switch = AthleteSwitch(data, hub, DailyRanges(jobs, hub.home_here, lambda: data.proj))
+    assert switch.share()
+    for _ in range(400):
+        if not jobs.status()["running"]:
+            break
+        time.sleep(0.05)
+    st = jobs.status()
+    assert st["ok"], st["log"]
+    zipped = tmp_path / "downloads" / SharePackage.file_name()
+    with zipfile.ZipFile(zipped) as z:
+        assert any(n.endswith("data/processed/activities.parquet") for n in z.namelist())
+    assert any("Saved" in line for line in st["log"])
+    monkeypatch.setattr(SharePackage, "check", lambda self, folder: (_ for _ in ()).throw(ShareLeak("not sanitised")))
+    zipped.unlink()
+    assert switch.share()
+    for _ in range(400):
+        if not jobs.status()["running"]:
+            break
+        time.sleep(0.05)
+    assert jobs.status()["ok"] is False and not zipped.exists()
+    root = Path(__file__).parents[1] / "src/goodpush/app"
+    js = (root / "static/js/pages/settings.js").read_text(encoding="utf-8")
+    assert 'action: "athlete_share"' in js and '$("#shgo")?.addEventListener("click", () => this.share())' in js
+    server = (root / "server.py").read_text(encoding="utf-8")
+    assert '("athlete_backup", "athlete_restore", "athlete_share")' in server     # local-only, like backup
