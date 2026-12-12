@@ -76,3 +76,28 @@ def test_physio_inputs_take_no_watts_from_a_ride_without_power():
     no_hr = acts.assign(duration_s=3600.0, avg_hr=np.nan)                              # no steady whole rides
     day, w, _, rep = PhysioInputs.steady(no_hr, np.arange(len(acts)), days, 165.0, reps)
     assert day.tolist() == [4] and rep.all()                                            # r3's rep left out
+
+
+def test_the_rides_list_can_show_only_the_rides_whose_power_is_set_aside():
+    """2026-12-10: Rides' "Only rides with power set aside" (#rides/flagged), where the setup checklist sends you to
+    look for spikes; each row says why."""
+    from goodpush.app.server import activities_list
+    acts = rides(4)
+    acts["power_ignored"] = ["", PowerCheck.MARKED, "", PowerCheck.HEART_RATE]
+    every = activities_list(acts)
+    assert every["total"] == 4
+    aside = activities_list(acts, set_aside=True)
+    assert aside["total"] == 2 and [r["id"] for r in aside["rows"]] == ["r3", "r1"]          # newest first
+    assert [r["power_ignored"] for r in aside["rows"]] == [PowerCheck.HEART_RATE, PowerCheck.MARKED]
+    assert activities_list(acts.drop(columns="power_ignored"), set_aside=True)["total"] == 0
+
+
+def test_each_best_on_the_power_curve_names_its_ride():
+    """2026-12-11: the Rider page's curve opens a best's ride on a click, so a best carries its ride's id; an isolated
+    spike far over the next best is still left out."""
+    from goodpush.report.results import _best
+    acts = rides(5)
+    acts["mmp_300"] = [250.0, 262.0, 255.0, 240.0, 400.0]          # r4: a spike far over the rest
+    w, day, rid = _best(acts, 300)
+    assert (w, rid) == (262.0, "r1") and day == acts.at[1, "date"].date().isoformat()
+    assert _best(acts.iloc[:0], 300) == (None, None, None)

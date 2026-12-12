@@ -611,10 +611,14 @@ def _jsonable(v):
     return "" if s == "nan" else s
 
 
-def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset: int = 0, limit: int = 50):
+def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset: int = 0, limit: int = 50,
+                    set_aside: bool = False):
+    """The Rides list, newest first; `set_aside`: only rides whose power is set aside (metrics.power_check)."""
     a = acts
     if sport and "sport" in a:
         a = a[a["sport"].astype(str).eq(sport)]
+    if set_aside:
+        a = a[a["power_ignored"].fillna("").astype(str).ne("")] if "power_ignored" in a else a.iloc[:0]
     if q:
         ql = q.lower()
         txt = (a["name"].astype(str) + " " + a.get("workout", "").astype(str) + " " +
@@ -627,7 +631,8 @@ def activities_list(acts: pd.DataFrame, q: str = "", sport: str = "ride", offset
                      "workout": _jsonable(x.get("workout")) or "", "min": _num(x.get("duration_s", np.nan) / 60, 0),
                      "km": _num(x.get("distance_m", np.nan) / 1000, 1), "tss": _num(x.get("tss"), 0),
                      "np": _num(x.get("np_used"), 0), "if": _num(x.get("if_"), 2), "hr": _num(x.get("avg_hr"), 0),
-                     "indoor": bool(x.get("indoor")) if x.get("indoor") == x.get("indoor") else False})
+                     "indoor": bool(x.get("indoor")) if x.get("indoor") == x.get("indoor") else False,
+                     "power_ignored": _jsonable(x.get("power_ignored")) or ""})
     return {"total": int(len(a)), "offset": offset, "rows": rows}
 
 
@@ -2475,7 +2480,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         return self._json({"total": 0, "rows": []})
                     return self._json(activities_list(
                         acts, q=(q.get("q") or [""])[0], sport=(q.get("sport") or ["ride"])[0],
-                        offset=int((q.get("offset") or [0])[0]), limit=min(int((q.get("limit") or [50])[0]), 200)))
+                        offset=int((q.get("offset") or [0])[0]), limit=min(int((q.get("limit") or [50])[0]), 200),
+                        set_aside=(q.get("set_aside") or [""])[0] == "1"))
                 if u.path.startswith("/api/activity/") and u.path.endswith("/window"):   # selection / zoom
                     _, acts = data._tables()
                     try:

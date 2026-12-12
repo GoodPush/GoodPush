@@ -37,7 +37,7 @@ const BEST_S = [[15, "15 s"], [60, "1 min"], [300, "5 min"], [1200, "20 min"]];
 const PHYSIO_LINES = [["lt1", "LT1"], ["cp", "CP"], ["map", "MAP (5 min)"]].map(([k, n]) => [k, INTENSITY_COL[k], n]);
 const POWER_S = [[3600, "1 h"],[1200, "20 min"], [300, "5 min"], [60, "1 min"]];   // models.power_history.PowerHistory.DURATIONS, long to short
 const POWER_TIP = "• Predicted (line): the most the model says you could hold this long, fresh\n• Observed (points): your best that day; most rides aren't all-out, so they sit below\n• Filled: a test or heart rate shows it was all-out\n• Clearly above the line: the model is too low\n• Dashed: the forecast, if you ride the plan\n• Click a point for its ride\n";
-const PDC_TIP = "Your best power for each duration, and what the model says you can do.\n• All-time: your best ever\n• Last 180 days: your best of the half-year\n• Model, fresh: the most you could do rested, as of its last day\n• Model, today: less the fatigue you carry\n• Model far above even your all-time best: it may be too high there";
+const PDC_TIP = "Your best power for each duration, and what the model says you can do.\n• All-time: your best ever\n• Last 180 days: your best of the half-year\n• Model, fresh: the most you could do rested, as of its last day\n• Model, today: less the fatigue you carry\n• Model far above even your all-time best: it may be too high there\n• Click a best for its ride: a spike? Power is wrong there sets it aside";
 const PDC_TICKS = [[5, "5 s"], [15, "15 s"], [60, "1 min"], [300, "5 min"], [1200, "20 min"], [3600, "1 h"], [7200, "2 h"]];
 const CONFIRMED = ["test", "maxed"];       // effort kinds (physio KINDS) known to be all-out
 const KIND_WORDS = {easy: "an easy ride", hard: "a hard workout or race", test: "a test", maxed: "all-out: heart rate reached your maximum"};
@@ -207,10 +207,22 @@ class RiderPage extends Page {
       if (when(p.bests_all, s)) rows.push(`all-time ${d(when(p.bests_all, s))}`);
       if (when(p.bests_180d, s)) rows.push(`180 days ${d(when(p.bests_180d, s))}`);
       const share = half[i] && fresh[i] ? `<div class="text-sm">Last 180 days: ${fmt(100 * half[i] / fresh[i])} % of the model, fresh</div>` : "";
-      return share + (rows.length ? `<div class="text-sm text-muted">${rows.join(" · ")}</div>` : "");
+      return share + (rows.length ? `<div class="text-sm text-muted">${rows.join(" · ")}</div>` : "")
+        + (p.bests_180d?.[String(s)]?.id || p.bests_all?.[String(s)]?.id ? '<div class="text-sm text-muted">click for the ride</div>' : "");
     };
+    const onPick = (x, away) => this.pdcPick(xs, x, away);
     EChart.draw("pdcChart", {xType: "log", yFmt: (v) => v + " W", xLabel: (s) => this.pdcLabel(s), xTicks: PDC_TICKS,
-      series, tipNote, label: "Power-duration curve: all-time and last 180 days' best power for each duration, and the model's curve"});
+      series, tipNote, onPick, label: "Power-duration curve: all-time and last 180 days' best power for each duration, and the model's curve"});
+  }
+
+  // a click on the curve: the ride of the best nearest to it (the duration nearest on the log axis; of the all-time
+  // and the 180-day best there, the one nearer the click), to check it and mark its power wrong if it's a spike
+  pdcPick(xs, x, away) {
+    const p = S.power || {}, s = String(xs.reduce((a, b) => Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a));
+    const picks = [p.bests_180d?.[s], p.bests_all?.[s]].filter((b) => b?.id && b.w);
+    if (!picks.length) return;
+    const b = picks.reduce((a, c) => away(c.w) < away(a.w) ? c : a);
+    location.hash = "#ride/" + encodeURIComponent(b.id);
   }
 
   // 15 s, 1 min, 5 min, 20 min: the heart-rate-verified best (models.thresholds.measured) with a tick and its ride, else
