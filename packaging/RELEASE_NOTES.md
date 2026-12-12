@@ -1,7 +1,67 @@
-## goodpush 0.9.0
+## goodpush 0.13.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.13.0
+
+- **A setup guide, step by step.** The Setup checklist in the top bar now walks you through three stages: connect
+  your data, check it, plan your season. Checking takes you to each page with a bar at the bottom saying what to
+  look at:
+  - Is everything coming in? Every light on the Sync page green.
+  - Spikes and bad readings: rides whose power was set aside, to keep or reject.
+  - Does your power curve look like you?
+  - Your weight and heart rates, then the full model run.
+  - Your races, your week (hours, rest days, key days, days away) and a ride app.
+
+  **Looks right** ticks a task and moves on to the next.
+- **Rides with power set aside**: Rides can show only those (the tick box beside the search).
+- **Help > Reading a ride and a session**: what to look at after a ride (load, intervals, heart-rate drift, new
+  bests) and in a planned session before you ride it (its steps, why it's there, why it changed, easier / harder).
+- **Click the power-duration curve** on Rider to open the ride a best came from, and check it or mark its power
+  wrong.
+
+### New in 0.12.0
+
+- **When you're in a slump, the plan backs off.** A decline over weeks (HRV or resting HR off your level for a
+  week, short sleep or late bedtimes, or fitness sliding: two of these together) makes the plan:
+  - a recovery week from that morning: easy riding only, each day kept light;
+  - no tests or all-out efforts until a week after the slump lifts;
+  - then two weeks easing back in: one session a week, tempo only (no VO2max yet), a step below your level.
+
+  It lifts on the trend, not on one good morning. Today says why, and notes short sleep with the bedtime of
+  your nights of 7 hours or more. Settings > Diagnostics shows whether a slump is on.
+- **The classic power-duration curve** on Rider: your all-time and last-180-day bests from 5 s to 2 h, with the
+  model's curve, fresh and with today's fatigue.
+- **Share a cleaned copy of your data** (Settings > Backup and sharing > Share), for someone looking into a problem
+  with your numbers: one .zip in Downloads, with ride names, notes, gear, your name, ride ids, where you live and
+  your sign-ins taken out.
+- **Races:**
+  - **Repeating races**: every 1, 2 or 4 weeks up to a last date, as one series. Deleting one can delete them all.
+  - **Copy as text** on Plan > Races: the list one race per line, which pastes back the same, series included.
+- **Your name from the top bar**: the pen next to it changes the name the app shows, without re-analysing.
+- **Start over** (Settings > Data): everything worked out from your data is deleted and rebuilt from your
+  downloads and ride files. Your settings and sign-ins stay; a box also clears the plan and races.
+- **Removing an athlete can delete their folder too**, after a second question.
+- **New workspaces size their weeks with the physiological model** (`load_model = "physio"`). Without a model fit
+  yet, the plan uses the training-load rules as before.
+- **Settings asks less**: no Sex field and no Life events card. Days away stay on the Calendar; illnesses are
+  recorded with Today's **Sick** button or in a ride note.
+
+### New in 0.11.0
+
+- **Rides, sleep and HRV on your own clock, which follows travel.** Each ride keeps the time zone it was ridden
+  in, so rides no longer move a day when your time zone setting is off or you travel. Away from home, Today and
+  the plan follow the zone of your last ride for up to 14 days. Ride files and Garmin health files are read again
+  once after updating.
+
+### New in 0.10.0
+
+- **Bring in from: Garmin, intervals.icu or both.** With both keys set, choose where rides, sleep and HRV come
+  from: for example keep intervals.icu only for sending the plan, or take everything from intervals.icu. The
+  choice is in the sync menu, the Sync page and Settings > API keys.
+- **Fixed on macOS:** downloads from intervals.icu, Strava, Google Health, Garmin's Personal API and the update check
+  failed with "certificate verify failed". The app now uses your computer's own certificates.
 
 ### New in 0.9.0
 
