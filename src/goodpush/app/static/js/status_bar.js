@@ -1,11 +1,11 @@
 // The top bar's two small status controls: the sync icon (state at a glance, a tooltip, a popover per data type,
-// Update now, a link to the Sync page) and the setup checklist pill (connect your data, check it, plan your season),
+// Update now, a link to the Sync page) and the setup checklist pill (connect your data, check it, plan your season, ride it),
 // each task snoozed, dismissed or checked in this browser, with a bar at the bottom while you check a task's page
 // (SyncStatus, SetupTasks, StatusBar).
 import {Dropdown, Pref} from "./controls.js";
 import {api, jobs, S} from "./api.js";
 import {$, esc, fmt, LOCAL} from "./util.js";
-import {niceDate, today} from "./widgets.js";
+import {niceDate, sessions, today} from "./widgets.js";
 import {exportDrop} from "./export_drop.js";
 
 // two arrows round the state's mark: the data on this computer brought up to date (not a cloud: nothing goes to one)
@@ -163,7 +163,8 @@ export const syncStatus = new SyncStatus();
 // the setup checklist in three stages: connect your data, check it, plan your season. A task is {key, stage, title,
 // text (what it gives), done, act (its buttons), required / optional}. A task you check by eye also has look (what to
 // look at, in the bar at the bottom while you do) and ok (its button's word), and is done once you press that.
-const STAGES = [["connect", "Connect your data"], ["check", "Check your data"], ["season", "Plan your season"]];
+const STAGES = [["connect", "Connect your data"], ["check", "Check your data"], ["season", "Plan your season"],
+  ["ride", "Ride your plan"]];
 // the bar at the bottom while you check a task's page: bottom left, clear of the job chip in the middle; on a phone
 // across the screen above its bottom bar
 const CHECK_BAR = "fixed bottom-4 left-4 z-40 flex w-110 flex-col gap-1.5 rounded-box border border-line bg-surface px-3.5 py-2.5 text-sm text-ink shadow-pop max-md:inset-x-2 max-md:bottom-20 max-md:w-auto";
@@ -222,11 +223,22 @@ class SetupTasks {
         look: "Hours, rest days, key and long-ride days right? Days away marked on the Calendar?",
         done: !!ok.week, ok: "Looks right",
         act: this.look("week", "#settings/plan", "Settings → Plan") + this.look("week", "#calendar", "Calendar")},
-      {key: "rideapp", stage: "season", title: "Send your plan to a ride app", text: "intervals.icu or Incyclist get each planned session with its steps.",
-        done: !!I.configured || !!inc.sync, act: '<a class="btn btn-sm" href="#settings/icu">Settings</a>', optional: true},
-      {key: "learn", stage: "season", title: "Read a ride and a session",
-        text: "What to look at after a ride, and in a planned session before you ride it.",
-        look: "A ride: its load, intervals and heart rate. A session: why it's there, and how to make it easier or harder.",
+      {key: "planlook", stage: "ride", title: "Look over your plan",
+        text: "The Calendar shows each day's session for the weeks ahead, the Plan page the season's phases leading to your races.",
+        look: "Hard sessions on your key days, the long ride on your long-ride day, an easier week every few weeks? Drag a session to another day, or click it for an easier or harder one.",
+        done: !!ok.planlook, ok: "Looks right",
+        act: this.look("planlook", "#calendar", "Calendar") + this.look("planlook", "#plan", "Plan page")},
+      {key: "rideapp", stage: "ride", title: "Send your plan to a ride app",
+        text: "intervals.icu passes each planned session, with its steps, to your Garmin, Wahoo, Zwift or MyWhoosh; Incyclist gets them straight from goodpush.",
+        done: !!I.configured || !!inc.sync, act: '<a class="btn btn-sm" href="#settings/icu">intervals.icu</a><a class="btn btn-sm" href="#settings/incyclist">Incyclist</a>', optional: true},
+      {key: "firstride", stage: "ride", title: "Ride your first session",
+        text: "Indoors on a smart trainer, which holds the session's watts for you, or outdoors with the session on your bike computer. Pick yours for the steps.",
+        look: "Follow the steps for your way of riding, then ride today's session. Back here afterwards.",
+        done: !!ok.firstride || sessions().some((s) => s.status === "done"), ok: "I rode it",
+        act: this.look("firstride", "#help/indoor", "Indoors") + this.look("firstride", "#help/outdoor", "Outdoors")},
+      {key: "learn", stage: "ride", title: "After your ride",
+        text: "With the next update your ride comes in and is matched to that day's session. What to look at in it, and in the next session before you ride it.",
+        look: "Today shows what you rode against the session. A ride: its load, intervals and heart rate. A session: why it's there, and how to make it easier or harder.",
         done: !!ok.learn, ok: "Got it", act: this.look("learn", "#help/read", "How to read them")},
     ];
   }

@@ -372,7 +372,8 @@ def test_the_status_bar_sync_page_and_setup_checklist_are_wired():
     assert "sync: syncPage" in main and 'id="statusbar"' in (STATIC / "index.html").read_text(encoding="utf-8")
     status = (JS / "status_bar.js").read_text(encoding="utf-8")
     keys = re.findall(r'\{key: "(\w+)", stage: "\w+", title:', status)
-    assert keys == ["garmin", "history", "sync", "spikes", "curve", "athlete", "model", "races", "week", "rideapp", "learn"]
+    assert keys == ["garmin", "history", "sync", "spikes", "curve", "athlete", "model", "races", "week", "planlook",
+                    "rideapp", "firstride", "learn"]
     settings = (JS / "pages" / "settings.js").read_text(encoding="utf-8")
     from goodpush.config import SETTINGS                                       # settingsCard: one section each
     sections = set(re.findall(r'this\.section\("(\w+)"', settings)) | set(SETTINGS)
@@ -387,9 +388,9 @@ def test_setup_walks_from_connecting_through_checking_to_the_season():
     status = (JS / "status_bar.js").read_text(encoding="utf-8")
     tasks = dict(re.findall(r'\{key: "(\w+)", stage: "(\w+)", title:', status))
     stages = re.findall(r'\["(\w+)", "[^"]+"\]', status.split("const STAGES = ", 1)[1].split(";", 1)[0])
-    assert stages == ["connect", "check", "season"] and set(tasks.values()) == set(stages)
+    assert stages == ["connect", "check", "season", "ride"] and set(tasks.values()) == set(stages)
     looked = set(re.findall(r'this\.look\("(\w+)", "#', status))
-    assert looked == {"sync", "spikes", "curve", "athlete", "races", "week", "learn"}
+    assert looked == {"sync", "spikes", "curve", "athlete", "races", "week", "planlook", "firstride", "learn"}
     for key in looked:                                    # each has what to look at and its ok button, done by it
         block = status.split(f'{{key: "{key}", stage:', 1)[1].split("\n      {key:", 1)[0]
         assert "look:" in block and " ok: " in block and f"!!ok.{key}" in block, key
@@ -401,7 +402,30 @@ def test_setup_walks_from_connecting_through_checking_to_the_season():
     assert 'routeArg() === "flagged"' in rides and "set_aside=1" in rides
     assert '"#rides/flagged"' in status and '"#help/read"' in status
     help_ = (JS / "pages" / "help.js").read_text(encoding="utf-8")
-    assert 'id="read"' in help_ and 'routeArg() === "read"' in help_
+    assert 'id="read"' in help_ and 'const ANCHORS = ["indoor", "outdoor", "read"]' in help_
+
+
+def test_setup_ends_with_riding_the_plan_indoors_or_outdoors():
+    """2026-12-12: after planning the season, the checklist goes on to riding it: look over the plan, a ride app, the
+    first session (indoors or outdoors, each with its steps on Help), then reading the ride. The first session counts
+    as ridden once a planned session is done."""
+    status = (JS / "status_bar.js").read_text(encoding="utf-8")
+    tasks = dict(re.findall(r'\{key: "(\w+)", stage: "(\w+)", title:', status))
+    assert [k for k, st in tasks.items() if st == "ride"] == ["planlook", "rideapp", "firstride", "learn"]
+    first = status.split('{key: "firstride", stage:', 1)[1].split("\n      {key:", 1)[0]
+    assert '"#help/indoor", "Indoors"' in first and '"#help/outdoor", "Outdoors"' in first
+    assert 'sessions().some((s) => s.status === "done")' in first
+    help_ = (JS / "pages" / "help.js").read_text(encoding="utf-8")
+    assert 'id="indoor"' in help_ and 'id="outdoor"' in help_
+    assert help_.index("${this.indoor()}") < help_.index("${this.outdoor()}") < help_.index("${this.reading()}")
+    indoor = help_.split("  indoor() {", 1)[1].split("\n  }\n", 1)[0]
+    for k in ("▶ Ride it now", "Zwift / Incyclist file", "#settings/incyclist", "#settings/icu", "Send to Strava"):
+        assert k in indoor, k
+    outdoor = help_.split("  outdoor() {", 1)[1].split("\n  }\n", 1)[0]
+    for k in ("Workout (.fit)", "Garmin/NewFiles", "#settings/icu"):
+        assert k in outdoor, k
+    widgets = (JS / "widgets.js").read_text(encoding="utf-8")       # the buttons Help names are the app's
+    assert "▶ Ride it now" in widgets and ">Zwift / Incyclist file<" in widgets and ">Workout (.fit)<" in widgets
 
 
 def test_today_steps_through_days_without_module_state():

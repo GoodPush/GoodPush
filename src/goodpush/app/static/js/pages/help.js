@@ -1,5 +1,5 @@
-// Help & feedback (HelpPage): the beta notice, GitHub's issue forms (version and kind of computer filled in), reading a
-// ride and a session (#help/read), the guide.
+// Help & feedback (HelpPage): the beta notice, GitHub's issue forms (version and kind of computer filled in), riding a
+// session indoors (#help/indoor) and outdoors (#help/outdoor), reading a ride and a session (#help/read), the guide.
 import {Page} from "./page.js";
 import {S} from "../api.js";
 import {esc} from "../util.js";
@@ -11,6 +11,8 @@ export const GUIDE = "https://goodpush.github.io/GoodPush/";     // privacy: ok 
 // (one above the other on a phone)
 const ACTION_ROW = "grid grid-cols-[240px_1fr] items-center gap-3.5 border-b border-line py-2 max-md:grid-cols-1 max-md:gap-1.5";
 const LIST = "m-0 flex flex-col gap-1.5 pl-4.5";
+const STEPS = "m-0 flex flex-col gap-1.5 pl-5 list-decimal";
+const ANCHORS = ["indoor", "outdoor", "read"];        // #help/<anchor>: the page opens at that section
 
 class HelpPage extends Page {
   // a GitHub issue form (.github/ISSUE_TEMPLATE/<form>.yml) with what the app knows filled in: its version and the
@@ -34,9 +36,62 @@ class HelpPage extends Page {
       <span class="text-sm">${text}</span></div>`;
   }
 
+  // riding a planned session on a smart trainer (#help/indoor, from the setup checklist)
+  indoor() {
+    return `<h2 id="indoor" class="scroll-mt-16">Riding a session indoors</h2>
+  <div class="grid gap-3 md:grid-cols-2 *:mt-0!">
+    <div class="card text-sm"><h3 class="mt-0">With goodpush's ride window</h3>
+      <p class="mt-0">A smart trainer holds each step's watts for you (ERG), over ANT+ (a USB stick) or Bluetooth.</p>
+      <ol class="${STEPS}">
+        <li>Trainer on, and your heart-rate strap; this computer near the bike.</li>
+        <li>On <a href="#today">Today</a>, press <b>▶ Ride it now</b> under the session. A small bar opens and stays on top of
+          everything, so you can watch something while you ride.</li>
+        <li>The first time it asks which trainer and sensors to use; it remembers them.</li>
+        <li>Start pedalling: the session starts and the trainer sets the watts. Each step shows its cue as it starts, then what comes next.</li>
+        <li><b>−</b> / <b>+</b> on the bar (or the up / down keys) make it 1 % easier or harder. Right-click for pause, skip a
+          step, the trainer's mode (ERG, resistance, slope) and finish.</li>
+        <li>Finish: <b>Save</b> adds the ride to your rides, linked to the session, and the plan updates. The ride's page has <b>Send to Strava</b>.</li>
+      </ol>
+      <p class="mb-0 text-muted">Free rides, the bar's look and your bike's weight: Settings → Riding.</p></div>
+    <div class="card text-sm"><h3 class="mt-0">With another app</h3>
+      <ul class="${LIST}">
+        <li><b>Zwift, Incyclist, TrainingPeaks, MyWhoosh</b>: the session's <b>Zwift / Incyclist file</b> (on Today, or the
+          day on the Calendar) imports as a workout.</li>
+        <li><b>Incyclist</b> can get every planned session by itself: <a href="#settings/incyclist">Settings → Incyclist</a>.</li>
+        <li><b>Zwift or MyWhoosh through intervals.icu</b>: goodpush sends the plan to intervals.icu, which passes it on
+          (<a href="#settings/icu">Settings → intervals.icu</a>).</li>
+        <li>The ride comes back with the next update from Garmin or intervals.icu, or drop its file into the app.</li>
+      </ul></div>
+  </div>`;
+  }
+
+  // riding a planned session on the road with a bike computer (#help/outdoor, from the setup checklist)
+  outdoor() {
+    return `<h2 id="outdoor" class="scroll-mt-16">Riding a session outdoors</h2>
+  <div class="grid gap-3 md:grid-cols-2 *:mt-0!">
+    <div class="card text-sm"><h3 class="mt-0">Get it onto your bike computer</h3>
+      <ul class="${LIST}">
+        <li><b>Through intervals.icu</b> (easiest, every session by itself): goodpush sends the next two weeks to your
+          intervals.icu calendar; connect your Garmin or Wahoo there and switch on sending planned workouts
+          (<a href="#settings/icu">Settings → intervals.icu</a>). The day's session then shows on the device.</li>
+        <li><b>By hand</b>: the session's <b>Workout (.fit)</b> button (on Today, or the day on the Calendar). On a Garmin, copy
+          it over USB into the <code>Garmin/NewFiles</code> folder; it shows under Training → Workouts.</li>
+        <li>No bike computer for workouts? The steps on Today are short enough to note down: each step's watts and time.</li>
+      </ul></div>
+    <div class="card text-sm"><h3 class="mt-0">On the road</h3>
+      <ul class="${LIST}">
+        <li>Ride to the watts on your power meter; without one, to the heart rate and how hard it feels for that step.</li>
+        <li>Put the hard steps where the road lets you hold them: a flat stretch or a steady climb, away from junctions.</li>
+        <li>Traffic, lights or a hill in the way: hold the effort, not the exact watts. A step cut short is fine.</li>
+        <li>Easy rides stay easy: on a climb, change down rather than going over the step's watts.</li>
+        <li>Afterwards the ride comes in with the next update from Garmin or intervals.icu and is matched to that day's session.</li>
+      </ul></div>
+  </div>`;
+  }
+
   // how to read a ride you've done and a session you're about to ride (#help/read, from the setup checklist)
   reading() {
-    return `<h2 id="read">Reading a ride and a session</h2>
+    return `<h2 id="read" class="scroll-mt-16">Reading a ride and a session</h2>
   <div class="grid gap-3 md:grid-cols-2 *:mt-0!">
     <div class="card text-sm"><h3 class="mt-0">After a ride</h3>
       <p class="mt-0">Open it from <a href="#rides">Rides</a>, or from its day on Today or the Calendar.</p>
@@ -63,7 +118,8 @@ class HelpPage extends Page {
 
   wire() {
     // after the router's scroll to the top of a new page
-    if (router.routeArg() === "read") requestAnimationFrame(() => document.getElementById("read")?.scrollIntoView({block: "start"}));
+    const at = router.routeArg();
+    if (ANCHORS.includes(at)) requestAnimationFrame(() => document.getElementById(at)?.scrollIntoView({block: "start"}));
   }
 
   html() {
@@ -82,6 +138,8 @@ class HelpPage extends Page {
     <p class="mt-1 mb-0 text-sm text-muted">These open GitHub in your browser (a free account is needed). Only your GoodPush version and kind of computer are filled in, and nothing is posted until you press Submit there. Issues are public: never attach ride files or exports, and check screenshots for your name, maps and health numbers.</p>
     <p class="mt-1 mb-0 text-sm text-muted">Reporting a problem? <a href="#settings/diagnostics">Settings → Diagnostics</a> has <b>Copy for a bug report</b> (versions and counts, no folders or names) to paste into it, and the logs.</p>
   </div>
+  ${this.indoor()}
+  ${this.outdoor()}
   ${this.reading()}
   <h2>Learn more</h2>
   <div class="card text-sm">
