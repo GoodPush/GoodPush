@@ -8,7 +8,7 @@
         <link rel="prefetch" href="../../../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../../../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>goodpush.physio.model - GoodPush 0.8.0</title>
+        <title>goodpush.physio.model - GoodPush 0.14.0</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -167,7 +167,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../index.html"><div class="brand">GoodPush 0.8.0</div></a>
+      <a href="../../../index.html"><div class="brand">GoodPush 0.14.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -318,7 +318,8 @@
 <span class="sd">  test-race - by mean and shape, not scale and shape: those two slid along a ridge, correlation -0.94). Deficits are measured from capacity so an easy</span>
 <span class="sd">  day after a hard one reads as a choice, not as fatigue. Either way a small fixed share (BAD_READING_SHARE) may</span>
 <span class="sd">  be bad readings, spread evenly in log power: one broken power meter's best no longer drags the curve to it;</span>
-<span class="sd">* threshold readings (your FTP entries, alpha1, ramp tests) with a fitted bias and error per source;</span>
+<span class="sd">* threshold readings (your FTP entries, alpha1, ramp tests) and sprint readings (the best 5 s of a few weeks with a</span>
+<span class="sd">  real sprint: what holds the curve's short end, ENVELOPE_S) with a fitted bias and error per source;</span>
 <span class="sd">* steady stretches (rides, &gt;= 5-min reps): power at their heart rate. log power = log CP + g(HR / LTHR) + an offset</span>
 <span class="sd">  for reps + c F + error: g is the rider's own heart-rate-to-power curve (HR_KNOTS, linear between), c how fatigue</span>
 <span class="sd">  holds heart rate down (tired: more watts at the same HR), the error partly shared within a week (heat, hydration,</span>
@@ -348,7 +349,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.curve</span><span class="w"> </span><span class="kn">import</span> <span class="n">PowerCurve</span>
 
 <span class="n">STATES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"map"</span><span class="p">,</span> <span class="s2">"f_e"</span><span class="p">,</span> <span class="s2">"f_t"</span><span class="p">,</span> <span class="s2">"pmax"</span><span class="p">,</span> <span class="s2">"durability"</span><span class="p">)</span>
-<span class="n">VERSION</span> <span class="o">=</span> <span class="mi">18</span>        <span class="c1"># bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared</span>
+<span class="n">VERSION</span> <span class="o">=</span> <span class="mi">19</span>        <span class="c1"># bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared</span>
 <span class="c1">#                      noise, one deficit shape, f_E's z1 / z2 effect shared; 4: noise per state again; 5: the</span>
 <span class="c1">#                      heart-rate curve instead of HR readings scaled to threshold; 6: a reservoir rate per trained</span>
 <span class="c1">#                      state; 7: LT1 trained by endurance hours alone, the deficit by its mean, HR fatigue centred;</span>
@@ -361,7 +362,8 @@
 <span class="c1">#                      unexplained change spread over its days; 14: LT1 share's detraining time constant prior narrower;</span>
 <span class="c1">#                      15: z3 = severe by heart rate where there is heart rate; 16: the LT1-MAP band split by power and</span>
 <span class="c1">#                      heart-rate evidence together, metrics.severe_hr; 17: a ride best may be a bad reading,</span>
-<span class="c1">#                      BAD_READING_SHARE; 18: the detrained floors drift slowly, DRIFT_SD): a stored fit is refitted</span>
+<span class="c1">#                      BAD_READING_SHARE; 18: the detrained floors drift slowly, DRIFT_SD; 19: envelope readings, the</span>
+<span class="c1">#                      curve's ENVELOPE_S powers read by a few weeks' bests there): a stored fit is refitted</span>
 <span class="c1"># without a level of the rider's own (PhysioData.level_w): the start of MAP and Pmax (W) a trained rider's; and the</span>
 <span class="c1"># detrained floors as shares of the start, whoever the rider</span>
 <span class="n">GENERIC_LEVEL_W</span> <span class="o">=</span> <span class="p">(</span><span class="mf">290.0</span><span class="p">,</span> <span class="mf">900.0</span><span class="p">)</span>
@@ -396,7 +398,14 @@
 <span class="n">RATE_OF</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
 <span class="c1"># the parameters of the daily dynamics (PhysioModel.step); fixed shapes, unlike eta (one row per week)</span>
 <span class="n">DYNAMICS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"floor"</span><span class="p">,</span> <span class="s2">"log_tau"</span><span class="p">,</span> <span class="s2">"log_effect"</span><span class="p">,</span> <span class="s2">"log_rate"</span><span class="p">,</span> <span class="s2">"log_gamma"</span><span class="p">,</span> <span class="s2">"log_tau_f"</span><span class="p">)</span>
-<span class="n">QUANTITIES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"lt1"</span><span class="p">,</span> <span class="s2">"cp"</span><span class="p">,</span> <span class="s2">"map"</span><span class="p">,</span> <span class="s2">"ftp"</span><span class="p">)</span>      <span class="c1"># what a threshold reading measures; ftp = 1-h power</span>
+<span class="c1"># envelope readings measure the curve's power at these durations (s): a few weeks' best there, where it came near the</span>
+<span class="c1"># rider's best of the year (models.physio PhysioInputs.envelope) - the points WKO-style / critical-power fits use. Without</span>
+<span class="c1"># them the curve's level rested on the deficit line shared by every duration: a best below the curve reads as "not</span>
+<span class="c1"># all-out" at almost no cost, and the line lifted the short end over every sprint (5-s power +27 %, Pmax +30 % on</span>
+<span class="c1"># synthetic riders, even with 116 genuine all-out sprints, 2026-11-22) and let the middle sag (W' low)</span>
+<span class="n">ENVELOPE_S</span> <span class="o">=</span> <span class="p">(</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">,</span> <span class="mf">300.0</span><span class="p">,</span> <span class="mf">1200.0</span><span class="p">)</span>
+<span class="n">QUANTITIES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"lt1"</span><span class="p">,</span> <span class="s2">"cp"</span><span class="p">,</span> <span class="s2">"map"</span><span class="p">,</span> <span class="s2">"ftp"</span><span class="p">,</span> <span class="s2">"pmax"</span><span class="p">)</span> <span class="o">+</span> <span class="nb">tuple</span><span class="p">(</span><span class="sa">f</span><span class="s2">"p</span><span class="si">{</span><span class="n">s</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">ENVELOPE_S</span><span class="p">)</span>   <span class="c1"># what a reading measures;</span>
+<span class="c1">#                                                                         ftp = 1-h power, p&lt;s&gt; = power for s seconds</span>
 <span class="n">KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"easy"</span><span class="p">,</span> <span class="s2">"hard"</span><span class="p">,</span> <span class="s2">"test"</span><span class="p">,</span> <span class="s2">"maxed"</span><span class="p">)</span>     <span class="c1"># effort kinds for the effort likelihood; maxed = heart rate shows it</span>
                                               <span class="c1"># went all-out (metrics.effort_hr.EffortHeartRate)</span>
 <span class="n">MAP_S</span> <span class="o">=</span> <span class="mf">300.0</span>                                 <span class="c1"># MAP := power for this long</span>
@@ -829,7 +838,9 @@
             <span class="n">Block</span><span class="p">(</span><span class="s2">"log_s_f"</span><span class="p">,</span> <span class="n">a</span><span class="p">([</span><span class="n">lg</span><span class="p">(</span><span class="mf">0.01</span><span class="p">)]),</span> <span class="n">a</span><span class="p">([</span><span class="mf">1.0</span><span class="p">])),</span>
             <span class="n">Block</span><span class="p">(</span><span class="s2">"log_shape_m2"</span><span class="p">,</span> <span class="n">a</span><span class="p">([</span><span class="n">lg</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)]),</span> <span class="n">a</span><span class="p">([</span><span class="mf">0.7</span><span class="p">])),</span>                   <span class="c1"># shape - MIN_SHAPE, all durations</span>
             <span class="c1"># log mean deficit = level + slope x standardised log duration (PhysioModel.standard_log); scale = mean /</span>
-            <span class="c1"># shape. By mean and shape: the data fix the mean, and scale and shape slid along a ridge (2026-11-09)</span>
+            <span class="c1"># shape. By mean and shape: the data fix the mean, and scale and shape slid along a ridge (2026-11-09).</span>
+            <span class="c1"># Straight on purpose: a bent line (hinges at 30 s / 5 / 30 min, 2026-12-12; polynomials, 2026-11-22) trades</span>
+            <span class="c1"># one for one against the curve's height there - Pmax +52 %, W' -50 % on synthetic riders</span>
             <span class="n">Block</span><span class="p">(</span><span class="s2">"log_deficit"</span><span class="p">,</span> <span class="n">a</span><span class="p">([</span><span class="n">lg</span><span class="p">(</span><span class="mf">0.4</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">]),</span> <span class="n">a</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">])),</span>
             <span class="n">Block</span><span class="p">(</span><span class="s2">"log_scale_kind"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)),</span>          <span class="c1"># hard / test / maxed vs easy rides</span>
             <span class="c1"># chance an effort is all-out: easy 1 %, hard 5 %, test 40 %, maxed (heart rate at your max) 90 %</span>
@@ -1060,10 +1071,11 @@
 <a class="viewcode-back" href="../../../api.html#goodpush.physio.model.PhysioModel.quantities">[docs]</a>
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">quantities</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""(4, ...) LT1, CP, MAP, 1-h power (capacity, no fatigue) in QUANTITIES order."""</span>
+<span class="w">        </span><span class="sd">"""(9, ...) LT1, CP, MAP, 1-h power, Pmax, the ENVELOPE_S powers (capacity, no fatigue) in QUANTITIES order."""</span>
         <span class="n">c</span> <span class="o">=</span> <span class="n">PhysioModel</span><span class="o">.</span><span class="n">capacity</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="p">[</span><span class="n">PowerCurve</span><span class="o">.</span><span class="n">power</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">c</span><span class="p">[</span><span class="s2">"cp"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"w_prime"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"pmax"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"fade"</span><span class="p">])</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">ENVELOPE_S</span><span class="p">]</span>
         <span class="n">ftp</span> <span class="o">=</span> <span class="n">PowerCurve</span><span class="o">.</span><span class="n">power</span><span class="p">(</span><span class="mf">3600.0</span><span class="p">,</span> <span class="n">c</span><span class="p">[</span><span class="s2">"cp"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"w_prime"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"pmax"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"fade"</span><span class="p">])</span>
-        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">c</span><span class="p">[</span><span class="s2">"lt1"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"cp"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"map"</span><span class="p">],</span> <span class="n">ftp</span><span class="p">])</span></div>
+        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">c</span><span class="p">[</span><span class="s2">"lt1"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"cp"</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="s2">"map"</span><span class="p">],</span> <span class="n">ftp</span><span class="p">,</span> <span class="n">c</span><span class="p">[</span><span class="s2">"pmax"</span><span class="p">]]</span> <span class="o">+</span> <span class="n">p</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="PhysioModel.reading_terms">
@@ -1224,7 +1236,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=a85d417d"></script>
+</div><script src="../../../_static/documentation_options.js?v=2dee5df9"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

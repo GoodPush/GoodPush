@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Likelihood - GoodPush 0.9.0</title>
+        <title>Likelihood - GoodPush 0.14.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.9.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.14.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -352,6 +352,24 @@ either an all-out point on the curve or a lower bound under it. Durations that a
 very long efforts) are mostly lower bounds, so the parts of the curve they set (Pmax, durability) are weakly
 identified.</p>
 </section>
+<section id="sprint-readings-and-all-time-caps">
+<h2>Sprint readings and all-time caps<a class="headerlink" href="#sprint-readings-and-all-time-caps" title="Link to this heading">¶</a></h2>
+<p>Lower bounds alone let the short end float: a best below the curve costs almost nothing as “not all-out”, and the
+deficit line, shared by every duration, lifted the curve over every sprint (on synthetic riders 5-s power +27 %,
+Pmax +30 %, even with genuine all-out sprints in the data). Two kinds of reading hold it (model v19):</p>
+<ul class="simple">
+<li><p>a <strong>sprint reading</strong> per 8-week block: that block’s best 5 s, where it came near the best of the year before
+(test rides left out, their efforts already count as all-out), read as the curve’s 5-s power, two-sided, with a
+bias held near zero. A block without a real sprint gives none: it says nothing about the sprint end;</p></li>
+<li><p><strong>all-time caps</strong>, soft upper bounds once per block: the curve’s 5-s, 1-, 5- and 20-min power at most 10 % over
+your best ever there (even an 8-year best sits up to ~11 % under the peak capacity: one is seldom fresh for it),
+and <strong>Pmax at most your best 1 s ever</strong>, with no margin, since Pmax tends to creep up.</p></li>
+</ul>
+<p>On two synthetic riders this took Pmax from 10-28 % too high to within 1 % and CP from 7-8 % to 2-3 % too high. The
+same idea at longer durations (each block’s best 1, 5, 20 min held near the curve) pulled the whole curve 3-10 %
+low, because riders seldom go all-out there; and a bent deficit line traded one for one against the curve’s height,
+so both were left out.</p>
+</section>
 <section id="threshold-readings">
 <h2>Threshold readings<a class="headerlink" href="#threshold-readings" title="Link to this heading">¶</a></h2>
 <p>A reading <span class="math notranslate nohighlight">\(r\)</span> (W) on day <span class="math notranslate nohighlight">\(t\)</span> from source <span class="math notranslate nohighlight">\(j\)</span> (<a class="reference internal" href="inputs.html"><span class="doc">Inputs</span></a>), which measures the quantity
@@ -476,6 +494,7 @@ counts them as at most three pieces of evidence, a rough correction rather than 
             <ul>
 <li><a class="reference internal" href="#">Likelihood</a><ul>
 <li><a class="reference internal" href="#ride-best-powers-a-censored-mixture">Ride best powers: a censored mixture</a></li>
+<li><a class="reference internal" href="#sprint-readings-and-all-time-caps">Sprint readings and all-time caps</a></li>
 <li><a class="reference internal" href="#threshold-readings">Threshold readings</a><ul>
 <li><a class="reference internal" href="#upper-bounds">Upper bounds</a></li>
 </ul>
@@ -493,7 +512,7 @@ counts them as at most three pieces of evidence, a rough correction rather than 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=ba9b7d67"></script>
+</div><script src="../_static/documentation_options.js?v=2dee5df9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

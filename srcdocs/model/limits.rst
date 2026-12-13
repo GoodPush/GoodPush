@@ -54,7 +54,8 @@ Yes, through one parametric family (OmPD) with four parameters (CP, W', Pmax, fa
 * **fatigue** scales every duration by the same factor; in reality fatigue costs repeated high-intensity power and
   long-duration power differently :cite:p:`skiba2012,clark2019a,maunder2021`;
 * the sprint end (Pmax) and long end (durability) are seldom ridden all-out, so they are mostly lower bounds: they
-  only **drift** (process noise) rather than respond to training. With training effects on them, the sampler's
+  only **drift** (process noise) rather than respond to training. Pmax is held by sprint readings and capped at your
+  best 1 s ever (see the likelihood); without a recent sprint it sits at that cap, an upper estimate. With training effects on them, the sampler's
   chains didn't mix.
 
 The likelihood

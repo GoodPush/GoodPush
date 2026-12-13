@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Design choices and limits - GoodPush 0.9.0</title>
+        <title>Design choices and limits - GoodPush 0.14.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.9.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.14.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -332,7 +332,8 @@ imply, the model can’t show it;</p></li>
 <li><p><strong>fatigue</strong> scales every duration by the same factor; in reality fatigue costs repeated high-intensity power and
 long-duration power differently <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../references.html#id37" title="Ida E. Clark, Anni Vanhatalo, Christopher Thompson, and others. Dynamics of the power-duration relationship during prolonged endurance exercise and influence of carbohydrate ingestion. Journal of Applied Physiology, 127(3):726–736, 2019. doi:10.1152/japplphysiol.00207.2019.">Clark <em>et al.</em>, 2019</a>, <a class="reference internal" href="../references.html#id16" title="Ed Maunder, Stephen Seiler, Mathew J. Mildenhall, Andrew E. Kilding, and Daniel J. Plews. The importance of `durability' in the physiological profiling of endurance athletes. Sports Medicine, 51(8):1619–1628, 2021. doi:10.1007/s40279-021-01459-0.">Maunder <em>et al.</em>, 2021</a>, <a class="reference internal" href="../references.html#id34" title="Philip F. Skiba, Weerapong Chidnok, Anni Vanhatalo, and Andrew M. Jones. Modeling the expenditure and reconstitution of work capacity above critical power. Medicine and Science in Sports and Exercise, 44(8):1526–1532, 2012. doi:10.1249/MSS.0b013e3182517a80.">Skiba <em>et al.</em>, 2012</a>]</span>;</p></li>
 <li><p>the sprint end (Pmax) and long end (durability) are seldom ridden all-out, so they are mostly lower bounds: they
-only <strong>drift</strong> (process noise) rather than respond to training. With training effects on them, the sampler’s
+only <strong>drift</strong> (process noise) rather than respond to training. Pmax is held by sprint readings and capped at your
+best 1 s ever (see the likelihood); without a recent sprint it sits at that cap, an upper estimate. With training effects on them, the sampler’s
 chains didn’t mix.</p></li>
 </ul>
 </section>
@@ -476,7 +477,7 @@ anything into a parameter, and treat results as hypotheses about one person.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=ba9b7d67"></script>
+</div><script src="../_static/documentation_options.js?v=2dee5df9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

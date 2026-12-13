@@ -77,6 +77,25 @@ either an all-out point on the curve or a lower bound under it. Durations that a
 very long efforts) are mostly lower bounds, so the parts of the curve they set (Pmax, durability) are weakly
 identified.
 
+Sprint readings and all-time caps
+---------------------------------
+
+Lower bounds alone let the short end float: a best below the curve costs almost nothing as "not all-out", and the
+deficit line, shared by every duration, lifted the curve over every sprint (on synthetic riders 5-s power +27 %,
+Pmax +30 %, even with genuine all-out sprints in the data). Two kinds of reading hold it (model v19):
+
+* a **sprint reading** per 8-week block: that block's best 5 s, where it came near the best of the year before
+  (test rides left out, their efforts already count as all-out), read as the curve's 5-s power, two-sided, with a
+  bias held near zero. A block without a real sprint gives none: it says nothing about the sprint end;
+* **all-time caps**, soft upper bounds once per block: the curve's 5-s, 1-, 5- and 20-min power at most 10 % over
+  your best ever there (even an 8-year best sits up to ~11 % under the peak capacity: one is seldom fresh for it),
+  and **Pmax at most your best 1 s ever**, with no margin, since Pmax tends to creep up.
+
+On two synthetic riders this took Pmax from 10-28 % too high to within 1 % and CP from 7-8 % to 2-3 % too high. The
+same idea at longer durations (each block's best 1, 5, 20 min held near the curve) pulled the whole curve 3-10 %
+low, because riders seldom go all-out there; and a bent deficit line traded one for one against the curve's height,
+so both were left out.
+
 Threshold readings
 ------------------
 
