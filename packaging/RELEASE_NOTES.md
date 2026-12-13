@@ -1,7 +1,25 @@
-## goodpush 0.13.0
+## goodpush 0.14.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.14.0
+
+- **Pmax stays within what you've ridden.** The physiological model (now v19) could put your sprint power far above
+  anything you'd ever done, and that lifted CP and MAP with it. Now:
+  - your best 5 s of each 8 weeks, when it's near your best of the year, holds the short end of your power curve;
+  - Pmax is capped at your best 1 s ever, and your 5 s, 1, 5 and 20 min power at 10 % over your best ever (you're
+    rarely fresh for a best).
+
+  On test riders with a known physiology, Pmax went from 10-28 % too high to within 1 %, and CP from 7-8 % too
+  high to 2-3 %. Without a recent sprint, Pmax shows as "an upper estimate" on the Model page.
+- **Setup guide: Ride your plan.** A fourth stage: look over your plan, send it to a ride app, ride your first
+  session and read it afterwards.
+- **Help > Riding a session indoors / outdoors**: step by step, with the ride window on a smart trainer, another
+  app, or your bike computer on the road.
+
+After updating, your model refits once (the new version); run its full fit again for fresh ranges.
+
 
 ### New in 0.13.0
 
