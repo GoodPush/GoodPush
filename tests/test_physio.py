@@ -136,7 +136,7 @@ def test_inputs_from_tables():
     short = d.effort_s <= PhysioInputs.TEST_MAX_S                       # a test is one up to 20 min (no history:
     assert (d.effort_kind[short] == 2).all() and (d.effort_kind[~short] == 1).all()   # every duration near "best")
     names = pd.Series(np.array([s.name for s in d.sources])[d.reading_source]).value_counts().to_dict()
-    assert names == {"my_ftp": 1, "alpha1_lt1": 1}       # Garmin's estimates aren't readings; steady rides go in as
+    assert names == {"my_ftp": 1, "alpha1_lt1": 1} | {f"all_time_{s}s": 1 for s in (5, 60, 300, 1200)}   # (a test: no best_5s)   # Garmin's estimates aren't readings; steady rides go in as
     assert d.hr_day.tolist() == [1] and d.hr_w.tolist() == [200.0] and d.hr_x.tolist() == [140 / 180]   # power at HR
     assert not d.hr_rep.any() and d.hr_rest == pytest.approx(50 / 180)
     # steady reps (>= 5 min, even power) at their settled HR: each one, as it was (no scaling to threshold HR)
@@ -1181,6 +1181,81 @@ def test_run_refits_when_the_readings_are_weighed_differently(tmp_path):
     assert not {"garmin_ftp", "garmin_vo2max"} & set(by)                           # independent of Garmin
 
 
+def test_curve_readings_hold_the_short_end_in_jax_and_numba_alike():
+    """v19: a reading of the curve's power at an ENVELOPE_S duration (a function of CP, W', Pmax), two-sided or a
+    bound: the numba posterior matches JAX with such readings, and they move Pmax - sprints over the free fit's short
+    end raise it."""
+    from goodpush.physio.model import ENVELOPE_S, QUANTITIES
+    sprint = Source("best_5s", "p5", 0.01, 0.05)
+    d = synthetic(n_days=84)
+    keep = d.effort_s > 60                   # no short efforts: Pmax rests on its prior (the 60-s all-outs pin it)
+    d = replace(d, effort_day=d.effort_day[keep], effort_s=d.effort_s[keep], effort_w=d.effort_w[keep],
+                effort_kind=d.effort_kind[keep])
+    x = np.asarray(PhysioModel(d).spec.mean[:5])
+    c = PhysioModel.capacity(x)
+    assert np.isclose(float(PhysioModel.quantities(x)[QUANTITIES.index("p5")]),
+                      float(PowerCurve.power(ENVELOPE_S[0], c["cp"], c["w_prime"], c["pmax"], c["fade"])))
+    free = PhysioModel(d)
+    rng = np.random.default_rng(6)
+    high = 1.15 * float(PowerCurve.power(ENVELOPE_S[0], 250.0, 18000.0, 950.0, 0.08))     # 15 % over the rides' curve
+    held = PhysioModel(replace(d, sources=SOURCES + (sprint,), reading_day=np.r_[d.reading_day, 15, 45, 75],
+                               reading_w=np.r_[d.reading_w, high, high, high], reading_source=np.r_[d.reading_source, 2, 2, 2]))
+    cap = Source("all_time_300s", "p300", 0.01, 0.03, bound=True)
+    capped = PhysioModel(replace(held.data, sources=held.data.sources + (cap,), reading_day=np.r_[held.data.reading_day, 20, 60],
+                                 reading_w=np.r_[held.data.reading_w, 330.0, 250.0],
+                                 reading_source=np.r_[held.data.reading_source, 3, 3]))
+    fc = PhysioFit(capped)
+    wc = fc.to_w(fc.map(maxiter=200).z)
+    for w in (wc, wc + 0.3 * rng.standard_normal(wc.size)):            # inside and past the bound
+        vj, gj = fc.value_and_grad(jnp.asarray(w), capped.spec.layout, capped.arrays)
+        vn, gn = fc.fast.value_and_grad(w)
+        assert np.isclose(vn, float(vj), rtol=1e-10, atol=1e-8)
+        assert np.allclose(gn, np.asarray(gj), rtol=1e-7, atol=1e-7 * np.abs(gj).max())
+    f = PhysioFit(held)
+    w0 = f.to_w(f.map(maxiter=300).z)
+    for w in (w0, w0 + 0.3 * rng.standard_normal(w0.size), np.zeros(w0.size)):
+        vj, gj = f.value_and_grad(jnp.asarray(w), held.spec.layout, held.arrays)
+        vn, gn = f.fast.value_and_grad(w)
+        assert np.isclose(vn, float(vj), rtol=1e-10, atol=1e-8)
+        assert np.allclose(gn, np.asarray(gj), rtol=1e-7, atol=1e-7 * np.abs(gj).max())
+    pmax = {k: float(np.asarray(m.trajectory(PhysioFit(m).map(maxiter=300).z)["pmax"])[-1]) for k, m in
+            (("free", free), ("held", held))}
+    assert pmax["held"] > 1.05 * pmax["free"]
+    # a cap on Pmax itself (the best 1 s ever x a margin): numba matches JAX, and the fit stays near it
+    top = Source("all_time_pmax", "pmax", 0.01, 0.02, bound=True)
+    limit = 0.8 * pmax["free"]
+    topped = PhysioModel(replace(d, sources=SOURCES + (top,), reading_day=np.r_[d.reading_day, 0, 28, 56, 83],
+                                 reading_w=np.r_[d.reading_w, [limit] * 4], reading_source=np.r_[d.reading_source, [2] * 4]))
+    ft = PhysioFit(topped)
+    zt = ft.map(maxiter=300).z
+    wt = ft.to_w(zt)
+    for w in (wt, wt + 0.3 * rng.standard_normal(wt.size)):
+        vj, gj = ft.value_and_grad(jnp.asarray(w), topped.spec.layout, topped.arrays)
+        vn, gn = ft.fast.value_and_grad(w)
+        assert np.isclose(vn, float(vj), rtol=1e-10, atol=1e-8)
+        assert np.allclose(gn, np.asarray(gj), rtol=1e-7, atol=1e-7 * np.abs(gj).max())
+    assert np.asarray(topped.trajectory(zt)["pmax"]).max() < 1.03 * limit
+
+
+def test_envelope_readings_are_each_blocks_best_real_effort():
+    """PhysioInputs.envelope: one reading per ENVELOPE_BLOCK_DAYS - the block's best, on its day - where it reached
+    ENVELOPE_SHARE of the year before's best; a block of base riding (no real sprint) gives none; rides with poor power
+    coverage and test rides don't count. all_time: ALL_TIME_MARGIN x the best ever (tests too), every block."""
+    from goodpush.models.physio import PhysioInputs
+    B = PhysioInputs.ENVELOPE_BLOCK_DAYS
+    idx = np.array([0, 3, B + 1, B + 9, 2 * B + 5, 2 * B + 6, 3 * B])
+    rides = pd.DataFrame({"mmp_5": [900.0, 1000, 600, 700, 950, 940, 1400],
+                          "power_coverage": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5]})
+    day, w = PhysioInputs.envelope(rides, idx, 5.0)
+    assert day.tolist() == [3, 2 * B + 5] and w.tolist() == [1000.0, 950.0]
+    assert [len(a) for a in PhysioInputs.envelope(rides.drop(columns="mmp_5"), idx, 5.0)] == [0, 0]
+    tested = rides.assign(workout=["", "test", "", "", "", "", ""])
+    assert PhysioInputs.envelope(tested, idx, 5.0)[1].tolist() == [900.0, 950.0]
+    day, w = PhysioInputs.all_time(tested, idx, 5.0)
+    assert day.tolist() == [0, B, 2 * B] and np.allclose(w, PhysioInputs.ALL_TIME_MARGIN * 1000.0)
+    assert np.allclose(PhysioInputs.all_time(tested, idx, 5.0, PhysioInputs.PMAX_MARGIN)[1], PhysioInputs.PMAX_MARGIN * 1000.0)
+
+
 def test_a_ramp_threshold_is_an_upper_bound():
     """2026-11-03: a ramp test reads its thresholds high, so its reading caps the state - only a state above it
     costs (soft: log Phi). The numba posterior matches JAX with such readings, inside and past the bound."""
@@ -1395,6 +1470,12 @@ def test_model_page_diagnostics(tmp_path):
     narrow[:, i] = m.spec.mean[i] + 0.2 * m.spec.sd[i] * rng.standard_normal(200)   # at the prior mean, but learned
     assert [a["name"] for a in PhysioDiagnostics(m, z, None, narrow).assumed()] == ["pmax"]
     assert PhysioDiagnostics(m, z, None).assumed() == []      # no draws: nothing said
+    # v19: a sprint reading in the last year and Pmax comes from the rider's sprints, not the assumptions
+    d2 = m.data
+    sprung = PhysioModel(replace(d2, sources=d2.sources + (Source("best_5s", "p5", 0.01, 0.05),),
+                                 reading_day=np.r_[d2.reading_day, len(d2.days) - 5], reading_w=np.r_[d2.reading_w, 900.0],
+                                 reading_source=np.r_[d2.reading_source, len(d2.sources)]))
+    assert [a["name"] for a in PhysioDiagnostics(sprung, z, None, pulled).assumed()] == []
     run.save(m, m.data, z, draws, str(m.data.days[-1]))   # a daily update keeps the run's
     assert json.loads((tmp_path / PhysioDiagnostics.FILE).read_text())["sampling"] == g
     run.save(m, m.data, z, np.zeros((0, m.spec.size)), str(m.data.days[-1]))   # no draws: no run

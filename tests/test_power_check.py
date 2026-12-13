@@ -63,13 +63,14 @@ def test_the_ride_page_choice_edits_both_lists():
 
 def test_physio_inputs_take_no_watts_from_a_ride_without_power():
     """a marked ride's alpha1 / ramp watts and steady reps don't reach the physio model."""
-    from goodpush.models.physio import PhysioInputs
+    from goodpush.models.physio import SOURCES, PhysioInputs
     acts = PowerCheck(["r3"]).apply(rides(), 165.0)
     acts["hrvt1_w"] = 150.0
     days = pd.DatetimeIndex(acts["date"])
     daily = pd.DataFrame(index=days)
-    d, w, _ = PhysioInputs.readings(acts, np.arange(len(acts)), daily, None)
-    assert len(d) == len(acts) - 1 and 3 not in d
+    d, w, src = PhysioInputs.readings(acts, np.arange(len(acts)), daily, None)
+    alpha1 = [s.name for s in SOURCES].index("alpha1_lt1")
+    assert (src == alpha1).sum() == len(acts) - 1 and 3 not in d         # nor sprint / all-time readings from it
     assert PhysioInputs.set_aside(acts).tolist() == ["r3"]
     reps = pd.DataFrame({"id": ["r3", "r4"], "date": acts["date"].iloc[3:5].to_numpy(), "seconds": 600, "cv": 0.03,
                          "watts": 230.0, "hr_late": 160.0})

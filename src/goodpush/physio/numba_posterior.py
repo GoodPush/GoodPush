@@ -23,7 +23,7 @@ import jax.numpy as jnp
 import numpy as np
 from numba import config, njit, prange
 
-from .model import (ALL_OUT_SD, BAD_READING_SHARE, BAD_READING_WIDTH, DOSE_UNIT_H, DRIFT_SD, EDGE_WIDTH, EVIDENCE, GAIN_EFFECT, GAIN_INDEX, HR_KNOTS, HR_LOG_2PI, MAP_S, RATE_OF, MIN_READING_SD, MIN_SHAPE, NOISE_SD,
+from .model import (ALL_OUT_SD, BAD_READING_SHARE, BAD_READING_WIDTH, DOSE_UNIT_H, DRIFT_SD, EDGE_WIDTH, EVIDENCE, GAIN_EFFECT, GAIN_INDEX, HR_KNOTS, HR_LOG_2PI, MAP_S, QUANTITIES, RATE_OF, ENVELOPE_S, MIN_READING_SD, MIN_SHAPE, NOISE_SD,
                     NOISE_WEEKS, STATE_HI, STATE_LO, TRAINED, PhysioModel)
 
 # the parameter blocks the kernels read, in this order (offsets passed as one int array)
@@ -187,7 +187,7 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
                            bin_scale, bin_start, bin_index, bin_hours, bin_evidence, hours, long_h, work, noise_size,
                            period, drift_step, drift_sd,
                            effort_day, effort_s, log_effort_w, effort_kind, effort_x, effort_weight,
-                           reading_day, log_reading_w, reading_source, reading_quantity, reading_bound,
+                           reading_day, log_reading_w, reading_source, reading_quantity, reading_bound, reading_s,
                            hr_day, hr_logw, hr_x, hr_rep, hr_group, n_groups, knots, hr_fatigue_ref):
     """negative log posterior at standardised parameters w, and its gradient (PhysioFit.potential).
     bin_scale = exp(log power / EDGE_WIDTH) per power bin: a bin's soft-edge sigmoid is then
@@ -366,7 +366,11 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
     for m in range(reading_day.size):
         d, src, q = reading_day[m], reading_source[m], reading_quantity[m]
         c = cap[d]
-        val = c[LT1] if q == 0 else (c[CP] if q == 1 else (c[MAP] if q == 2 else c[P1H]))
+        dv_cp, dv_wp, dv_pmax, dv_fade = 0.0, 0.0, 0.0, 0.0
+        if reading_s[m] > 0.0:               # a reading of the curve's power for reading_s seconds (ENVELOPE_S)
+            val, dv_cp, dv_wp, dv_pmax, dv_fade = curve_power(reading_s[m], c[CP], c[WP], c[PMAX], c[FADE])
+        else:
+            val = c[LT1] if q == 0 else (c[CP] if q == 1 else (c[MAP] if q == 2 else (c[P1H] if q == 3 else c[PMAX])))
         e_sd = math.exp(z[o_lsd + src])
         s_r = MIN_READING_SD + e_sd
         res = log_reading_w[m] - math.log(val) - z[o_bias + src]
@@ -381,8 +385,15 @@ def potential_and_gradient(w, mean, sd, off, gain_row, gain_col, gain_effect, ra
             g_pred = res / (s_r * s_r)
             gz[o_bias + src] += g_pred
             gz[o_lsd + src] += (-1.0 / s_r + res * res / (s_r * s_r * s_r)) * e_sd
-        col = G_LT1 if q == 0 else (G_CP if q == 1 else (G_MAP if q == 2 else G_P1H))
-        gcap[d, col] += g_pred / val
+        if reading_s[m] > 0.0:
+            gv = g_pred / val
+            gcap[d, G_CP] += gv * dv_cp
+            gcap[d, G_WP] += gv * dv_wp
+            gcap[d, G_PMAX] += gv * dv_pmax
+            gcap[d, G_FADE] += gv * dv_fade
+        else:
+            col = G_LT1 if q == 0 else (G_CP if q == 1 else (G_MAP if q == 2 else (G_P1H if q == 3 else G_PMAX)))
+            gcap[d, col] += g_pred / val
     # steady stretches: residuals, their week sums, the closed-form weekly-correlated likelihood (PhysioModel.hr_terms)
     nh = hr_day.size
     if nh > 0:
@@ -563,6 +574,7 @@ class NumbaPosterior:
             np.asarray(d.reading_source, np.int64),
             np.asarray(model.arrays["reading_quantity"])[:len(d.reading_w)].astype(np.int64),
             np.asarray(model.arrays["reading_bound"])[:len(d.reading_w)].astype(np.int64),
+            self.reading_seconds(np.asarray(model.arrays["reading_quantity"])[:len(d.reading_w)]),
             np.asarray(d.hr_day, np.int64), np.log(np.asarray(d.hr_w, float)), np.asarray(d.hr_x, float),
             np.asarray(d.hr_rep, float), hr_group, int(hr_group.max()) + 1 if hr_group.size else 1,
             np.asarray(HR_KNOTS, float), float(d.hr_fatigue_ref))
@@ -572,6 +584,15 @@ class NumbaPosterior:
         # `potential` for JAX code (NumPyro's NUTS): the value from numba, and its gradient from the same call
         self.potential = jax.custom_vjp(self.jax_value)
         self.potential.defvjp(self.jax_value_and_grad, self.jax_vjp)
+
+    @staticmethod
+    def reading_seconds(quantity: np.ndarray) -> np.ndarray:
+        """each reading's curve duration (s; ENVELOPE_S), 0 for a threshold reading. Passed as data, not read from
+        a global in the kernel: numba's cache keeps a global from another module as it was compiled (2026-12-12: an
+        edited ENVELOPE_S read the old durations until the cache was cleared)."""
+        q = np.asarray(quantity, np.int64)
+        first = len(QUANTITIES) - len(ENVELOPE_S)
+        return np.where(q >= first, np.r_[ENVELOPE_S, 0.0][np.clip(q - first, 0, len(ENVELOPE_S))], 0.0)
 
     def value_and_grad(self, w: np.ndarray) -> tuple[float, np.ndarray]:
         return potential_and_gradient(np.asarray(w, float), *self.args)

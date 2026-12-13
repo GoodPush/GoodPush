@@ -50,7 +50,10 @@ class RidePage extends Page {
   GAIN_SHOWN = [["cp", "CP"], ["lt1", "LT1"], ["map", "MAP"], ["ftp", "FTP"]];
   READING_NAMES = {alpha1_lt1: "LT1 from heart-rate variability (alpha1)", my_ftp: "Your FTP entry",
     ramp_lt1: "Ramp: LT1 at most", ramp_lt2: "Ramp: CP at most", ramp_hr_lt1: "Ramp: power at your LT1 heart rate",
-    ramp_hr_lt2: "Ramp: power at your LT2 heart rate"};
+    ramp_hr_lt2: "Ramp: power at your LT2 heart rate", best_5s: "Your best 5-s sprint of 8 weeks",
+    all_time_5s: "At most your best 5 s ever + 10 %", all_time_60s: "At most your best 1 min ever + 10 %",
+    all_time_300s: "At most your best 5 min ever + 10 %",
+    all_time_1200s: "At most your best 20 min ever + 10 %", all_time_pmax: "Pmax at most your best 1 s ever"};
   smoothLabel(s) {             // the smoothing slider's value: Raw, 25 s, 1:30 min
     return s ? s < 60 ? `${s} s` : `${mmss(s)} min` : "Raw";
   }

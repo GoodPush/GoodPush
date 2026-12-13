@@ -138,6 +138,7 @@ class RideMaker:
     COAST_EVERY_S, COAST_S = 150.0, (5, 40)
     SURGE_EVERY_S, SURGE_S = 900.0, (8, 20)
     ALL_OUT_S = (5, 60, 300, 1200)
+    SPRINT_MAX_S = 30            # an all-out effort this short goes from the gun (`effort`); longer ones are paced
     EASY_AFTER = 0.45            # share of FTP spun after a failed ramp / an all-out effort
 
     def __init__(self, profile, rng: np.random.Generator):
@@ -187,7 +188,7 @@ class RideMaker:
         if outdoor or surges:
             p = self.surged(p, all_out)
         if effort_s:            # last: terrain or a surge on top put it up to 19 % over the curve (2026-11-22)
-            self.effort(p, effort_s, ftp, float(all_out(float(effort_s))))
+            self.effort(p, effort_s, ftp, all_out)
         return {"power": np.round(np.maximum(p, 0.0)), "step": idx, "names": names,
                 "heart": self.heart.hr(p, cap, offset)}
 
@@ -222,12 +223,21 @@ class RideMaker:
                 fail = min(fail, int(over[0]) + d)
         p[start + fail:end] = self.EASY_AFTER * ftp
 
-    def effort(self, p: np.ndarray, seconds: int, ftp: float, watts: float) -> None:
-        """an all-out effort `seconds` long a third into the ride, then easy for a few minutes."""
+    def effort(self, p: np.ndarray, seconds: int, ftp: float, all_out) -> None:
+        """an all-out effort `seconds` long a third into the ride (one draw of the day's scatter), then easy for a few
+        minutes. A sprint (up to SPRINT_MAX_S) goes from the gun: second i at i P(i) - (i - 1) P(i - 1), P = all_out, so
+        its mean over every first k seconds is the curve's k-s power - it peaks near Pmax and fades (2026-12-12: held
+        flat at the 5-s power, its best 1 s sat ~16 % under the true Pmax). Longer efforts are paced evenly."""
         a = len(p) // 3
         if a + seconds + 180 > len(p):
             return
-        p[a:a + seconds] = watts * np.exp(self.ALL_OUT_SD * self.rng.standard_normal())
+        luck = np.exp(self.ALL_OUT_SD * self.rng.standard_normal())
+        if seconds <= self.SPRINT_MAX_S:
+            t = np.arange(1, seconds + 1, dtype=float)
+            work = t * np.asarray(all_out(t), float)
+            p[a:a + seconds] = luck * np.diff(np.r_[0.0, work])
+        else:
+            p[a:a + seconds] = luck * float(all_out(float(seconds)))
         p[a + seconds:a + seconds + 180] = self.EASY_AFTER * ftp
 
     def outside(self, p: np.ndarray) -> np.ndarray:

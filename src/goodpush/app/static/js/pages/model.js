@@ -16,11 +16,15 @@ const KIND_COL = {easy: ["Easy ride", "--line", "circle"], hard: ["Hard ride", "
   maxed: ["Heart rate maxed", "--s2", "triangle"]};
 const SHAPE_GLYPH = {circle: "●", diamond: "◆", triangle: "▲", rect: "■"};   // the legend's marks, as the chart draws them
 const CHAIN_COL = ["--s1", "--s2", "--s3", "--s4", "--s7"];
-const READ_LINE = {lt1: ["LT1", INTENSITY_COL.lt1], cp: ["CP", INTENSITY_COL.cp], map: ["MAP", INTENSITY_COL.map], ftp: ["FTP", INTENSITY_COL.ftp]};   // the zone colour map
+const READ_LINE = {lt1: ["LT1", INTENSITY_COL.lt1], cp: ["CP", INTENSITY_COL.cp], map: ["MAP", INTENSITY_COL.map], ftp: ["FTP", INTENSITY_COL.ftp],
+  pmax: ["Pmax", INTENSITY_COL.pmax], p5: ["5 s", INTENSITY_COL.pmax], p60: ["1 min", INTENSITY_COL.w_prime], p300: ["5 min", INTENSITY_COL.map], p1200: ["20 min", INTENSITY_COL.cp]};   // the zone colour map
 const DOT_COL = ["--s1", "--s2", "--s3", "--s4", "--s7", "--ink2", "--muted"];
 // threshold readings' sources (models.physio SOURCES) by the names people know
 const READ_NAME = {my_ftp: "FTP you entered", alpha1_lt1: "alpha1 on rides (LT1)", ramp_lt1: "Ramp test, alpha1 (LT1)",
-  ramp_lt2: "Ramp test, alpha1 (LT2)", ramp_hr_lt1: "Ramp test, heart rate (LT1)", ramp_hr_lt2: "Ramp test, heart rate (LT2)"};
+  ramp_lt2: "Ramp test, alpha1 (LT2)", ramp_hr_lt1: "Ramp test, heart rate (LT1)", ramp_hr_lt2: "Ramp test, heart rate (LT2)",
+  best_5s: "Best sprint of 8 weeks (5 s)", all_time_5s: "Cap: best 5 s ever + 10 %", all_time_60s: "Cap: best 1 min ever + 10 %",
+  all_time_300s: "Cap: best 5 min ever + 10 %", all_time_1200s: "Cap: best 20 min ever + 10 %",
+  all_time_pmax: "Cap: best 1 s ever"};
 const readName = (n) => READ_NAME[n] || n.replace(/_/g, " ");
 const RUN_POLL_MS = 5000;
 const TREND_DAYS = 42;        // today's numbers: their change over 6 weeks

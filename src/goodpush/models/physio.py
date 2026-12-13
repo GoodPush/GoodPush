@@ -9,6 +9,7 @@ import pandas as pd
 from ..metrics.load import hist_matrix
 from ..metrics.power import POWER_BIN_W, POWER_BINS
 from ..physio import KINDS, QUANTITIES, PhysioData, Source
+from ..physio.model import ENVELOPE_S
 from .ftp_model import HR_REP_CV, HR_REP_S
 
 # FTP-type readings measure CP (threshold, ~LT2), not a 1-h all-out effort
@@ -25,7 +26,19 @@ SOURCES = (Source("my_ftp", "cp", 0.03, 0.03),            # [ftp.history]
            Source("ramp_lt1", "lt1", 0.01, 0.035, bound=True),
            Source("ramp_lt2", "cp", 0.01, 0.035, bound=True),
            Source("ramp_hr_lt1", "lt1", 0.01, 0.05, bound=True),     # ramp power at your LT1 / LT2 heart rate (no
-           Source("ramp_hr_lt2", "cp", 0.01, 0.05, bound=True))      # alpha1): heart rate lags the ramp too
+           Source("ramp_hr_lt2", "cp", 0.01, 0.05, bound=True),      # alpha1): heart rate lags the ramp too
+           # a few weeks' best 5 s where it came near the year's best (PhysioInputs.envelope): the curve's 5-s power.
+           # Sprints scatter day to day (the spread is fitted), but the bias is held near 0: free to wander (bias sd
+           # 0.03) it took up half the correction, -12 % against a true -2.6 % (synthetic rider, 2026-12-12; at 0.01:
+           # -2.3 %). Not at longer durations: riders seldom go all-out there, so a few weeks' best sits well under the
+           # curve (5 / 20 min ~0.90 outdoors) and held near it pulled the whole curve down 3-10 % (2026-12-12)
+           Source("best_5s", "p5", 0.01, 0.05),
+           # your best ever at each envelope duration (x ALL_TIME_MARGIN): the curve may not sit far over it - soft
+           *(Source(f"all_time_{s:.0f}s", f"p{s:.0f}", 0.01, 0.03, bound=True) for s in ENVELOPE_S),
+           # Pmax at most your best 1 s ever (PMAX_MARGIN; the nearest a ride comes to Pmax itself). Not
+           # loose like the others: nothing else holds Pmax, and a Pmax far over anything ridden is impossible
+           # (another rider's fit: 1900 W against a best of 1500 W, 2026-12-12)
+           Source("all_time_pmax", "pmax", 0.01, 0.02, bound=True))
 
 class PhysioInputs:
     EFFORT_S = (5, 15, 30, 60, 180, 300, 600, 1200, 2400, 3600, 5400, 7200)
@@ -312,9 +325,9 @@ class PhysioInputs:
         then = then.reindex(np.arange(n_days)).ffill().bfill().to_numpy(float)
         return lthr * then / then[-1]
 
-    @staticmethod
-    def readings(rides: pd.DataFrame, idx: np.ndarray, daily: pd.DataFrame, ftp_history: dict | None):
-        """threshold readings (day index, watts, source index) from every source that has some."""
+    @classmethod
+    def readings(cls, rides: pd.DataFrame, idx: np.ndarray, daily: pd.DataFrame, ftp_history: dict | None):
+        """threshold and sprint readings (day index, watts, source index) from every source that has some."""
         days = pd.DatetimeIndex(daily.index)
         parts = {"my_ftp": pd.Series({pd.Timestamp(k): float(v) for k, v in (ftp_history or {}).items()}, dtype=float)}
         # watts at a threshold only from a ride with power (a ride marked wrong has none: metrics.power_check)
@@ -323,6 +336,13 @@ class PhysioInputs:
                           ("ramp_hr_lt1", "ramp_hr_lt1_w"), ("ramp_hr_lt2", "ramp_hr_lt2_w")):
             if col in rides:
                 parts[name] = pd.Series(np.where(has, rides[col].to_numpy(float), np.nan), index=days[idx])
+        e_day, e_w = cls.envelope(rides[has], idx[has], ENVELOPE_S[0])
+        parts["best_5s"] = pd.Series(e_w, index=days[e_day])
+        for t in ENVELOPE_S:
+            a_day, a_w = cls.all_time(rides[has], idx[has], t)
+            parts[f"all_time_{t:.0f}s"] = pd.Series(a_w, index=days[a_day])
+        a_day, a_w = cls.all_time(rides[has], idx[has], 1.0, cls.PMAX_MARGIN)
+        parts["all_time_pmax"] = pd.Series(a_w, index=days[a_day])
         names = [s.name for s in SOURCES]
         s = pd.concat({k: v for k, v in parts.items() if len(v)}, names=["source", "day"])
         s = s[np.isfinite(s.to_numpy(float)) & (s.to_numpy(float) > 0)]
@@ -330,6 +350,59 @@ class PhysioInputs:
         keep = d >= 0
         return (d[keep], s.to_numpy(float)[keep],
                 pd.Index(names).get_indexer(s.index.get_level_values("source"))[keep])
+
+    ENVELOPE_BLOCK_DAYS = 56        # envelope(): at most one reading per duration per 8 weeks
+    ENVELOPE_SHARE = 0.9            # ... where the block's best reached this share of the year before's best
+    ENVELOPE_PRIOR_DAYS = 365
+
+    ALL_TIME_MARGIN = 1.10          # all_time(): capacity at most this x your best ever, give or take (fatigue: even an
+    #                                 8-year best sat 0-11 % under the peak capacity on synthetic riders, 2026-12-12)
+    PMAX_MARGIN = 1.0               # ... and Pmax at most your best 1 s ever: no margin - Pmax tends to creep up, and
+    #                                 any room let it (2026-12-12). A power meter's spike only loosens the cap
+
+    @staticmethod
+    def best_powers(rides: pd.DataFrame, idx: np.ndarray, seconds: float, tests: bool) -> tuple[np.ndarray, np.ndarray]:
+        """the rides' best power for `seconds` (day index, W): rides with power over 90 % of their time, test rides
+        only with `tests`."""
+        col = f"mmp_{seconds:.0f}"
+        if col not in rides or not len(idx):
+            return np.zeros(0, int), np.zeros(0)
+        test = rides["workout"].eq("test").to_numpy(bool) if "workout" in rides else np.zeros(len(rides), bool)
+        use = (rides["power_coverage"].to_numpy(float) > 0.9) & (tests | ~test)
+        w = np.where(use, rides[col].to_numpy(float), np.nan)
+        ok = np.isfinite(w) & (w > 0)
+        return np.asarray(idx)[ok].astype(int), w[ok]
+
+    @classmethod
+    def all_time(cls, rides: pd.DataFrame, idx: np.ndarray, seconds: float,
+                 margin: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """upper bounds at one duration (day index, W): `margin` (default ALL_TIME_MARGIN) x the best power for
+        `seconds` over the whole history, once per ENVELOPE_BLOCK_DAYS from the first ride on - the curve may sit a
+        little over your best ever (you were seldom fresh for it), not far over it."""
+        d, w = cls.best_powers(rides, idx, seconds, tests=True)
+        if not len(d):
+            return np.zeros(0, int), np.zeros(0)
+        b_day = np.arange(d.min(), d.max() + 1, cls.ENVELOPE_BLOCK_DAYS)
+        return b_day, np.full(b_day.size, (margin or cls.ALL_TIME_MARGIN) * w.max())
+
+    @classmethod
+    def envelope(cls, rides: pd.DataFrame, idx: np.ndarray, seconds: float) -> tuple[np.ndarray, np.ndarray]:
+        """envelope readings at one duration (day index, W): each ENVELOPE_BLOCK_DAYS block's best power for
+        `seconds` where it was a real effort - at least ENVELOPE_SHARE of the best of the ENVELOPE_PRIOR_DAYS before it
+        (the first one always). A block without one (a winter of base riding) says nothing, not that the curve fell.
+        Test rides are left out: their efforts already count as all-out (PhysioInputs.efforts)."""
+        d, w = cls.best_powers(rides, idx, seconds, tests=False)
+        if not len(d):
+            return np.zeros(0, int), np.zeros(0)
+        day_best = np.full(int(d.max()) + 1, np.nan)
+        np.fmax.at(day_best, d, w)
+        prior = pd.Series(day_best).rolling(cls.ENVELOPE_PRIOR_DAYS, min_periods=1).max().shift(1).to_numpy(float)
+        block = (d - d.min()) // cls.ENVELOPE_BLOCK_DAYS
+        order = np.lexsort((-w, block))                                  # each block's best first
+        first = order[np.r_[True, np.diff(block[order]) != 0]]
+        b_day, b_w = d[first], w[first]
+        keep = ~(b_w < cls.ENVELOPE_SHARE * prior[b_day])                  # no prior (NaN): kept
+        return b_day[keep].astype(int), b_w[keep]
 
 
 class PhysioRun:
@@ -1011,11 +1084,12 @@ class PhysioDiagnostics:
                          "What efforts above MAP do for your MAP", "assumed: from studies",
                          "Your rides hold too little work above MAP to show its effect: the model uses what studies of "
                          "trained cyclists found.")}
-    # always assumed: the model's Pmax and why (sprints are almost never all-out; Pmax moved a lot between two equally
-    # plausible shapes of the 'below capacity' distribution, 2026-11-10: notes)
-    PMAX = ("pmax", "Pmax (sprint)", "a rough lower bound",
-            "Your sprints are almost never all-out, so the model only knows Pmax is at least what you've sprinted; "
-            "how far above it sits depends on assumptions. Take it as a rough lower bound.")
+    # assumed without a sprint reading in the last year (v19): the model's Pmax and why. It is still capped at
+    # PMAX_MARGIN x the best 1 s ever, but may sit anywhere under that (synthetic riders: +9 % with the cap, 2026-12-12)
+    PMAX = ("pmax", "Pmax (sprint)", "an upper estimate",
+            "No sprint near your best in the last year, so the model can't tell how hard you sprint now: it holds Pmax "
+            "no higher than your best sprint ever, and it may be lower. An all-out 5-10 s sprint now and then "
+            "pins it.")
 
     def __init__(self, model, z, T: dict | None, draws=None):
         """draws (n, D): the posterior draws, if any (`assumed`)."""
@@ -1024,7 +1098,8 @@ class PhysioDiagnostics:
 
     def assumed(self) -> list[dict]:
         """what the model takes from its assumptions rather than your data, said by those numbers in the app: each
-        MAYBE_ASSUMED parameter whose draws stay at its prior, and Pmax always. [] without draws."""
+        MAYBE_ASSUMED parameter whose draws stay at its prior, and Pmax without a sprint reading in the last
+        ENVELOPE_PRIOR_DAYS. [] without draws."""
         if not len(self.draws):
             return []
         names, spec, out = self.model.spec.names(), self.model.spec, []
@@ -1033,8 +1108,13 @@ class PhysioDiagnostics:
             mean, sd = float(self.draws[:, i].mean()), float(self.draws[:, i].std())
             if abs(mean - spec.mean[i]) <= self.PRIOR_MEAN_SDS * spec.sd[i] and sd > self.PRIOR_SD_SHARE * spec.sd[i]:
                 out.append({"name": name, "what": what, "short": short, "why": why})
-        name, what, short, why = self.PMAX
-        return out + [{"name": name, "what": what, "short": short, "why": why}]
+        d = self.model.data
+        sprint = [i for i, s in enumerate(d.sources) if s.quantity == "p5"]
+        recent = np.isin(d.reading_source, sprint) & (d.reading_day >= len(d.days) - PhysioInputs.ENVELOPE_PRIOR_DAYS)
+        if not recent.any():
+            name, what, short, why = self.PMAX
+            out.append({"name": name, "what": what, "short": short, "why": why})
+        return out
 
     @staticmethod
     def sampling(model, draws, info: dict) -> dict:

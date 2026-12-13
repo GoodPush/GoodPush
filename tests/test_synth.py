@@ -157,6 +157,26 @@ def test_an_all_out_effort_outdoors_stays_at_the_curve():
     assert worst <= np.exp(3 * m.ALL_OUT_SD)
 
 
+def test_a_sprint_goes_from_the_gun():
+    """RideMaker.effort: a sprint's mean over every first k seconds is the curve's k-s power (one draw of the day's
+    scatter) - it starts near Pmax and fades, so its best 1 s reads Pmax, not the 5-s power (2026-12-12); a longer
+    all-out effort is paced evenly."""
+    from goodpush.physio import PowerCurve
+    cap = Capacity(cp=215, w_prime=15000, pmax=820, fade=0.08, map=270, lt1=155, ftp=208, fatigue=0, form=1)
+    all_out = lambda t: PowerCurve.power(np.asarray(t, float), cap.cp, cap.w_prime, cap.pmax, cap.fade)  # noqa: E731  hygiene: ok
+    m = RideMaker(RiderProfile(), np.random.default_rng(2))
+    p = np.full(1200, 150.0)
+    m.effort(p, 10, cap.ftp, all_out)
+    s = p[400:410]
+    mean_k = np.cumsum(s) / np.arange(1, 11)
+    ratio = mean_k / np.asarray(all_out(np.arange(1, 11)))
+    assert np.allclose(ratio, ratio[0]) and abs(np.log(ratio[0])) < 4 * m.ALL_OUT_SD   # every k on the curve
+    assert s[0] > 0.95 * cap.pmax * ratio[0] and np.all(np.diff(s) < 0)                 # from the gun, fading
+    q = np.full(1200, 150.0)
+    m.effort(q, 60, cap.ftp, all_out)
+    assert np.ptp(q[400:460]) == 0.0                                                  # a minute: paced
+
+
 def test_indoor_surges_reach_near_the_curve():
     """surge_share: indoor easy rides get the outdoor surges (2026-11-22: an outdoor rider's few near-curve efforts
     pinned the fitted ceiling, the indoor rider's CP floated +18 %); no surge beats the curve for its length (they

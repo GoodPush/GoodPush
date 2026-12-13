@@ -46,7 +46,8 @@ Observations:
   test-race - by mean and shape, not scale and shape: those two slid along a ridge, correlation -0.94). Deficits are measured from capacity so an easy
   day after a hard one reads as a choice, not as fatigue. Either way a small fixed share (BAD_READING_SHARE) may
   be bad readings, spread evenly in log power: one broken power meter's best no longer drags the curve to it;
-* threshold readings (your FTP entries, alpha1, ramp tests) with a fitted bias and error per source;
+* threshold readings (your FTP entries, alpha1, ramp tests) and sprint readings (the best 5 s of a few weeks with a
+  real sprint: what holds the curve's short end, ENVELOPE_S) with a fitted bias and error per source;
 * steady stretches (rides, >= 5-min reps): power at their heart rate. log power = log CP + g(HR / LTHR) + an offset
   for reps + c F + error: g is the rider's own heart-rate-to-power curve (HR_KNOTS, linear between), c how fatigue
   holds heart rate down (tired: more watts at the same HR), the error partly shared within a week (heat, hydration,
@@ -76,7 +77,7 @@ from jax.scipy.stats import gamma, norm
 from .curve import PowerCurve
 
 STATES = ("map", "f_e", "f_t", "pmax", "durability")
-VERSION = 18        # bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared
+VERSION = 19        # bumped when a state's meaning or the parameters change (2: f_E = LT1 / 1-h power; 3: shared
 #                      noise, one deficit shape, f_E's z1 / z2 effect shared; 4: noise per state again; 5: the
 #                      heart-rate curve instead of HR readings scaled to threshold; 6: a reservoir rate per trained
 #                      state; 7: LT1 trained by endurance hours alone, the deficit by its mean, HR fatigue centred;
@@ -89,7 +90,8 @@ VERSION = 18        # bumped when a state's meaning or the parameters change (2:
 #                      unexplained change spread over its days; 14: LT1 share's detraining time constant prior narrower;
 #                      15: z3 = severe by heart rate where there is heart rate; 16: the LT1-MAP band split by power and
 #                      heart-rate evidence together, metrics.severe_hr; 17: a ride best may be a bad reading,
-#                      BAD_READING_SHARE; 18: the detrained floors drift slowly, DRIFT_SD): a stored fit is refitted
+#                      BAD_READING_SHARE; 18: the detrained floors drift slowly, DRIFT_SD; 19: envelope readings, the
+#                      curve's ENVELOPE_S powers read by a few weeks' bests there): a stored fit is refitted
 # without a level of the rider's own (PhysioData.level_w): the start of MAP and Pmax (W) a trained rider's; and the
 # detrained floors as shares of the start, whoever the rider
 GENERIC_LEVEL_W = (290.0, 900.0)
@@ -124,7 +126,14 @@ TRAINED = np.array([1.0, 1.0, 1.0, 0.0, 0.0])    # states with gains and detrain
 RATE_OF = np.array([0, 1, 2, 0, 0])
 # the parameters of the daily dynamics (PhysioModel.step); fixed shapes, unlike eta (one row per week)
 DYNAMICS = ("floor", "log_tau", "log_effect", "log_rate", "log_gamma", "log_tau_f")
-QUANTITIES = ("lt1", "cp", "map", "ftp")      # what a threshold reading measures; ftp = 1-h power
+# envelope readings measure the curve's power at these durations (s): a few weeks' best there, where it came near the
+# rider's best of the year (models.physio PhysioInputs.envelope) - the points WKO-style / critical-power fits use. Without
+# them the curve's level rested on the deficit line shared by every duration: a best below the curve reads as "not
+# all-out" at almost no cost, and the line lifted the short end over every sprint (5-s power +27 %, Pmax +30 % on
+# synthetic riders, even with 116 genuine all-out sprints, 2026-11-22) and let the middle sag (W' low)
+ENVELOPE_S = (5.0, 60.0, 300.0, 1200.0)
+QUANTITIES = ("lt1", "cp", "map", "ftp", "pmax") + tuple(f"p{s:.0f}" for s in ENVELOPE_S)   # what a reading measures;
+#                                                                         ftp = 1-h power, p<s> = power for s seconds
 KINDS = ("easy", "hard", "test", "maxed")     # effort kinds for the effort likelihood; maxed = heart rate shows it
                                               # went all-out (metrics.effort_hr.EffortHeartRate)
 MAP_S = 300.0                                 # MAP := power for this long
@@ -487,7 +496,9 @@ class PhysioModel:
             Block("log_s_f", a([lg(0.01)]), a([1.0])),
             Block("log_shape_m2", a([lg(2.0)]), a([0.7])),                   # shape - MIN_SHAPE, all durations
             # log mean deficit = level + slope x standardised log duration (PhysioModel.standard_log); scale = mean /
-            # shape. By mean and shape: the data fix the mean, and scale and shape slid along a ridge (2026-11-09)
+            # shape. By mean and shape: the data fix the mean, and scale and shape slid along a ridge (2026-11-09).
+            # Straight on purpose: a bent line (hinges at 30 s / 5 / 30 min, 2026-12-12; polynomials, 2026-11-22) trades
+            # one for one against the curve's height there - Pmax +52 %, W' -50 % on synthetic riders
             Block("log_deficit", a([lg(0.4), 0.0]), a([1.0, 1.0])),
             Block("log_scale_kind", np.zeros(3), np.full(3, 0.5)),          # hard / test / maxed vs easy rides
             # chance an effort is all-out: easy 1 %, hard 5 %, test 40 %, maxed (heart rate at your max) 90 %
@@ -667,10 +678,11 @@ class PhysioModel:
 
     @staticmethod
     def quantities(x) -> jnp.ndarray:
-        """(4, ...) LT1, CP, MAP, 1-h power (capacity, no fatigue) in QUANTITIES order."""
+        """(9, ...) LT1, CP, MAP, 1-h power, Pmax, the ENVELOPE_S powers (capacity, no fatigue) in QUANTITIES order."""
         c = PhysioModel.capacity(x)
+        p = [PowerCurve.power(t, c["cp"], c["w_prime"], c["pmax"], c["fade"]) for t in ENVELOPE_S]
         ftp = PowerCurve.power(3600.0, c["cp"], c["w_prime"], c["pmax"], c["fade"])
-        return jnp.stack([c["lt1"], c["cp"], c["map"], ftp])
+        return jnp.stack([c["lt1"], c["cp"], c["map"], ftp, c["pmax"]] + p)
 
     @staticmethod
     def reading_terms(p, a, X):
