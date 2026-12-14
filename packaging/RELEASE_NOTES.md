@@ -1,7 +1,22 @@
-## goodpush 0.14.0
+## goodpush 0.15.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.15.0
+
+- **Each week says what it trains.** The Plan page's weeks show a focus line, e.g. "VO2max (your aerobic
+  ceiling) + Threshold (power near FTP)", the most frequent hard session first; easy weeks say recovery, taper or
+  endurance. The Calendar shows it on each week's total (hover for the words), and plan.md has a Focus column.
+- **Track races.** Track is a race type: race days plan like a crit, and the model aims your form at 1, 4 and
+  20-minute efforts.
+- **The model always sizes your weeks.** The Weekly load setting is gone: the physiological model picks each
+  week's riding. Until it has a fit, the fixed fitness-ramp rules still do (the CTL ramp settings now say so).
+- **Polarized, said plainly.** Hard days above LT2 (VO2max, anaerobic), almost nothing between LT1 and LT2: no
+  tempo, sweet spot or steady threshold. Want threshold work? That's Pyramidal.
+- **Clearer settings.** Model: draws says what it does and that it only matters with Hard days = Model; Ramp test
+  every 0 = never ask for a ramp test.
+
 
 ### New in 0.14.0
 
