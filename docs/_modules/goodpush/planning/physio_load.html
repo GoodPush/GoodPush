@@ -8,7 +8,7 @@
         <link rel="prefetch" href="../../../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../../../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>goodpush.planning.physio_load - GoodPush 0.6.0</title>
+        <title>goodpush.planning.physio_load - GoodPush 0.14.1.dev1+gacb88aa0e</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -167,7 +167,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../index.html"><div class="brand">GoodPush 0.6.0</div></a>
+      <a href="../../../index.html"><div class="brand">GoodPush 0.14.1.dev1+gacb88aa0e</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -222,6 +222,7 @@
 <p class="caption" role="heading"><span class="caption-text">How it works</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/method.html">Methods in short</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/load_trend.html">Climbs, holds and falls</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/overview.html">Overview</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/inputs.html">Inputs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../model/dynamics.html">Dynamics</a></li>
@@ -269,7 +270,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for goodpush.planning.physio_load</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""Weekly load targets from the physiological model (`[plan] load_model = "physio"`): model-predictive.</span>
+<span></span><span class="sd">"""Weekly load targets from the physiological model (once it has a fit; the CTL rules before): model-predictive.</span>
 
 <span class="sd">Same output as LoadModel.week_targets (TSS per week for the days still to come, end-of-week CTL), but</span>
 <span class="sd">the amounts come from physio.plan.DosePlan: the template's sessions stay (phases, blocks, recovery weeks,</span>
@@ -288,7 +289,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.load</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoadModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.workouts</span><span class="w"> </span><span class="kn">import</span> <span class="n">EASY_LIMITS</span><span class="p">,</span> <span class="n">Workout</span>
 
-<span class="n">RACE_DURATIONS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"road"</span><span class="p">:</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span> <span class="s2">"crit"</span><span class="p">:</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">),</span> <span class="s2">"tt"</span><span class="p">:</span> <span class="p">(</span><span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span> <span class="s2">"mtb"</span><span class="p">:</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span>
+<span class="n">RACE_DURATIONS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"road"</span><span class="p">:</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span> <span class="s2">"crit"</span><span class="p">:</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">),</span> <span class="s2">"track"</span><span class="p">:</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">240</span><span class="p">,</span> <span class="mi">1200</span><span class="p">),</span>
+                  <span class="s2">"tt"</span><span class="p">:</span> <span class="p">(</span><span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span> <span class="s2">"mtb"</span><span class="p">:</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">),</span>
                   <span class="s2">"gravel"</span><span class="p">:</span> <span class="p">(</span><span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">,</span> <span class="mi">7200</span><span class="p">),</span> <span class="s2">"cx"</span><span class="p">:</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">),</span> <span class="s2">"hillclimb"</span><span class="p">:</span> <span class="p">(</span><span class="mi">600</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">2400</span><span class="p">),</span>
                   <span class="s2">"fondo"</span><span class="p">:</span> <span class="p">(</span><span class="mi">3600</span><span class="p">,</span> <span class="mi">7200</span><span class="p">),</span> <span class="s2">"other"</span><span class="p">:</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">)}</span>
 <span class="n">END_DURATIONS</span> <span class="o">=</span> <span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">1200</span><span class="p">,</span> <span class="mi">3600</span><span class="p">)</span>
@@ -554,7 +556,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=50f829f1"></script>
+</div><script src="../../../_static/documentation_options.js?v=3db6278d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

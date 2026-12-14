@@ -1119,3 +1119,15 @@ def test_settings_hides_life_events_and_days_away_stay_on_the_calendar():
     assert "Life events" not in (JS / "markers.js").read_text(encoding="utf-8")
     cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
     assert 'id="calaway"' in cal and "awayDays.awayModal()" in cal
+
+
+def test_week_focus_on_plan_and_calendar():
+    """Each week says what it trains: the Plan page's week tiles (with what each type works) and the Calendar's week
+    totals (the types, the words in its tip), from the plan's weeks (Scheduler.week_focus) via the calendar data."""
+    widgets = (JS / "widgets.js").read_text(encoding="utf-8")
+    plan = (JS / "pages" / "plan.js").read_text(encoding="utf-8")
+    cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
+    assert "export const focusText" in widgets and 'vo2max: "your aerobic ceiling"' in widgets
+    assert "this.focusLine(w)" in plan and "Focus: ${esc(what)}" in plan
+    assert "this.CAL.focus" in cal and "focusText(fo, false)" in cal
+    assert '"focus": {w["week"]: w["focus"]' in Path(server.__file__).read_text(encoding="utf-8")

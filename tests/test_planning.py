@@ -346,7 +346,8 @@ def test_plan_generate_and_adapt(st, tmp_path):
     assert "SUMMARY:GoodPush - " in ics
     assert len(list((d / "workouts").glob("gp_*.fit"))) == sum(1 for s in ss if s.type != "rest")
     assert len(list((d / "workouts").glob("gp_*.txt"))) == len(list((d / "workouts").glob("gp_*.fit")))
-    assert "Training plan" in (d / "plan.md").read_text(encoding="utf-8")
+    md = (d / "plan.md").read_text(encoding="utf-8")
+    assert "Training plan" in md and "| Hours planned | Focus |" in md and "| threshold" in md   # each week's focus
     pj = json.loads((d / "plan.json").read_text(encoding="utf-8"))["projection"]
     assert pj["date"][0] == "2026-10-20" and len(pj["date"]) == len(pj["ctl"]) == len(pj["tsb"]) == 14
     assert pj["tsb"][3] == pytest.approx(pj["ctl"][3] - pj["atl"][3], abs=0.11)
@@ -2653,10 +2654,52 @@ def test_after_a_slump_the_restart_is_gentler_one_hard_session_a_week_a_step_low
     assert any(s.type == "vo2max" for s in model if s.date >= fifth)
 
 
-def test_weekly_load_defaults_to_physio_model():
-    """A new plan sizes its weeks with the physiological model, in the code's defaults and the template alike."""
+def test_weekly_load_is_always_the_physio_model():
+    """No weekly-load choice: the model sizes the weeks (the CTL rules only before it has a fit), so neither the
+    code's defaults, the template nor Settings > Plan offer one; the CTL ramp settings say they only apply before."""
     import tomllib
-    from goodpush.config import template_text
+    from goodpush.config import SETTINGS, template_text
     from goodpush.planning.scheduler import DEFAULT_PLAN
-    assert DEFAULT_PLAN["load_model"] == "physio"
-    assert tomllib.loads(template_text())["plan"]["load_model"] == "physio"
+    assert "load_model" not in DEFAULT_PLAN and "load_model" not in tomllib.loads(template_text())["plan"]
+    fields = {f["key"]: f for f in SETTINGS["plan"]["fields"]}
+    assert "load_model" not in fields
+    assert all(fields[k]["help"].startswith("Only until the model has a fit") for k in ("min_ramp", "max_ramp"))
+    assert "0 = never" in fields["ramp_every_weeks"]["help"] and "Only with Hard days = Model" in fields["mix_draws"]["help"]
+
+
+def test_polarized_text_says_above_lt2_and_no_threshold():
+    """Hard days, polarized: above LT2, nothing between LT1 and LT2 - threshold is named as left out (Seiler's
+    'threshold training' is that band), and pyramidal as the style that has it, in Settings and on the Plan page."""
+    from goodpush.app.server import STATIC
+    from goodpush.config import SETTINGS
+    help_ = next(f for f in SETTINGS["plan"]["fields"] if f["key"] == "intensity")["help"]
+    page = (STATIC / "js" / "pages" / "plan.js").read_text(encoding="utf-8")
+    for text in (help_, page):
+        assert "above LT2" in text and "steady threshold" in text and "threshold included" in text
+        assert "above threshold only" not in text
+
+
+def test_week_focus_names_the_hard_sessions_most_first():
+    """A week's focus: its hard sessions' types, the most frequent first, a tie to the harder one; easy work and
+    tests aren't a focus. Each planned week carries it."""
+    d = pd.Timestamp("2027-01-04")
+    w = [Workout(d, t, 60, t) for t in ("threshold", "vo2max", "endurance", "vo2max", "test", "tempo", "threshold")]
+    assert Scheduler.week_focus(w) == ["vo2max", "threshold", "tempo"]
+    assert Scheduler.week_focus(w[:2]) == ["vo2max", "threshold"]          # a tie: the harder first
+    assert Scheduler.week_focus([Workout(d, "endurance", 90, "e"), Workout(d, "long", 180, "l")]) == []
+
+
+def test_planned_weeks_carry_their_focus(st):
+    out = run_plan(st, pd.Timestamp("2026-10-20"))
+    mondays = {s.date - pd.Timedelta(days=s.date.weekday()) for s in out["sessions"] if s.type == "threshold"}
+    assert mondays and all(isinstance(w["focus"], list) for w in out["weeks"])
+    assert all("threshold" in w["focus"] for w in out["weeks"] if pd.Timestamp(w["week"]) in mondays)
+
+
+def test_track_is_a_race_type():
+    """Track races: a race type, with their own race-day effort and the model's target durations."""
+    from goodpush.planning.physio_load import RACE_DURATIONS
+    from goodpush.planning.season import EVENT_KINDS
+    from goodpush.planning.workouts import RACE
+    assert "track" in EVENT_KINDS and "track" in RACE and "track" in RACE_DURATIONS
+    assert Event(date="2027-06-05", name="Track league", kind="track").kind == "track"

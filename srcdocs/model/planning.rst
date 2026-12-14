@@ -1,7 +1,7 @@
 Planning with the model
 =======================
 
-With ``[plan] load_model = "physio"`` the plan's weekly load comes from the model; the daily schedule (which
+Once the model has a fit, the plan's weekly load comes from it; the daily schedule (which
 session on which day) is still the plan's optimiser.
 
 Weekly load: model-predictive control

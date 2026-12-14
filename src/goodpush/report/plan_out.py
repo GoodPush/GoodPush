@@ -12,7 +12,7 @@ import pandas as pd
 from ..io.fit_workout import write_workout
 from ..io.icu import IcuText
 from ..io.zwo import workout_zwo
-from ..planning.workouts import LEVELS, Repeat, Workout
+from ..planning.workouts import LABELS, LEVELS, Repeat, Workout
 
 LABEL = {"rest": "Rest", "recovery": "Recovery", "endurance": "Endurance", "long": "Long ride",
          "threshold": "Threshold", "vo2max": "VO2max", "sweetspot": "Sweet spot", "tempo": "Tempo",
@@ -224,13 +224,14 @@ def markdown(out, name="") -> str:
     L += [f"- Build weeks aim for a CTL ramp of {out['cfg']['min_ramp']:.1f} → {out['cfg']['max_ramp']:.1f}/week"
           + (" (from your history)" if learned else "") + ". "
           f"Load (CTL) now {out['ctl_now']:.0f}" + (f", projected {proj[-1][1]:.0f} at the end." if proj else "."),
-          "", "| Week of | Phase | Block/week | Ramp target | TSS target | TSS planned | Hours planned |",
-          "|---|---|---|---|---|---|---|"]
+          "", "| Week of | Phase | Block/week | Ramp target | TSS target | TSS planned | Hours planned | Focus |",
+          "|---|---|---|---|---|---|---|---|"]
     for w in out["weeks"]:
         tag = " (recovery)" if w["recovery"] else " (taper)" if w.get("taper") else ""
         cap = " — capped by your hours" if w["capped"] else ""
         L.append(f"| {w['week']} | {w.get('phase', '')} | {w['block']}/{w['week_in_block']}{tag} | "
-                 f"{w['ramp_target']:+.1f} | {w['tss_target']} | {w['tss_planned']} | {w['hours_planned']}{cap} |")
+                 f"{w['ramp_target']:+.1f} | {w['tss_target']} | {w['tss_planned']} | {w['hours_planned']}{cap} | "
+                 + " + ".join(LABELS.get(t, t) for t in w.get("focus") or []) + " |")
     if any(w["capped"] for w in out["weeks"]):
         L.append("\nWith the hours you have, easy volume alone can't lift CTL that fast; progression then "
                  "comes from the interval ladders (more time at threshold each week).")

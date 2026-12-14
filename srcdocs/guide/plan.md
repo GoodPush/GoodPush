@@ -29,7 +29,7 @@ overlap; gaps are allowed and nothing is planned in them.
 Each phase has a cadence: loading weeks before a recovery week (3 = 3:1, 2 = 2:1, 0 = none) and optionally its own
 weekly hours.
 
-Races have a date, an A / B / C priority, a type (road, crit, tt, mtb, gravel, cx, hillclimb, fondo) and an optional
+Races have a date, an A / B / C priority, a type (road, crit, track, tt, mtb, gravel, cx, hillclimb, fondo) and an optional
 series; paste several at once, one per line: `2026-11-29, B, crit, Round 1`. A race day gets the race, the day
 before openers, the day after an easy spin. An A race gets a taper of about two weeks (the week before 70 %, its
 week 50 % of the load, intensity kept; {cite:alp}`mujika2003`), a B race a lighter week; no key session 1-2 days before an A race and no
@@ -60,17 +60,18 @@ your average week of the last 4, one ride at most 10 % above your longest recent
 | `key_days` * | `["tue", "thu"]` | The two days for hard sessions; tests go on the first. |
 | `long_day` * | `"sat"` | The long ride's day. With `availability` the long ride goes on the day with the most hours, this one (else Saturday, then Sunday) when several have as many. |
 | `recovery_days` * | `["fri"]` | Easy spin days. |
-| `intensity` * | `"model"` | What the hard days are: `"model"` (the physiological model picks each key day's session for the best forecast on your race mornings; pyramidal until it's fitted), `"polarized"` (easy below LT1 plus hard work above LT2 only; {cite:alp}`seiler2006,stoggl2014`) or `"pyramidal"` (tempo and sweet spot in base, threshold and VO2max in build and specialty). Every style has the same number of hard days: 2 a week in base, build and specialty, 1 in maintenance and recovery weeks. |
-| `mix_draws` | `10` | With `intensity = "model"`: how many of the model's possible versions of you the choice is averaged over (robust to what your data barely pins down); 0 = the best fit alone (faster). |
-| `load_model` * | `"ctl"` | How much to ride each week. `"physio"`: the physiological model picks each week's hours and hard work for the best forecast on your race mornings, learns from your data how much fatigue costs you, and reads your sleep / HRV / resting HR as signs of fatigue (needs about 4 months of rides). `"ctl"`: fixed rules (`min_ramp` / `max_ramp`, recovery weeks at 70 %, tapers by form). |
-| `min_ramp`, `max_ramp` | `1.5`, `2.5` | `"ctl"` only: how many CTL points a loading week adds, at least / at most. |
+| `intensity` * | `"model"` | What the hard days are: `"model"` (the physiological model picks each key day's session for the best forecast on your race mornings; pyramidal until it's fitted), `"polarized"` (most riding easy below LT1, hard days above LT2, almost nothing in between: no tempo, sweet spot or steady threshold {cite:p}`seiler2006,seiler2010,treff2019,stoggl2014`) or `"pyramidal"` (some of all three, threshold included: tempo and sweet spot in base, threshold and VO2max in build and specialty). "Threshold training" in the three-zone model is the whole band between LT1 and LT2 {cite:p}`seiler2010`, so polarized keeps it small; its 80/20 counts threshold and harder sessions together as the hard 20 %, which is why the two are often confused. Every style has the same number of hard days: 2 a week in base, build and specialty, 1 in maintenance and recovery weeks. |
+| `mix_draws` | `10` | With `intensity = "model"`: how many likely versions of your fitted physiology it checks before picking each hard day (robust to what your data barely pins down); 0 = the best fit alone (faster). |
+| `min_ramp`, `max_ramp` | `1.5`, `2.5` | Only until the model has a fit: how many CTL points a loading week adds, at least / at most. |
 | `test_every_weeks` | `6` | A 20-min FTP test when the last one is older than this. |
-| `ramp_every_weeks` | `6` | A ramp test with alphaHRV for LT1 / LT2 (`0` = never). |
+| `ramp_every_weeks` | `6` | A ramp test with alphaHRV for LT1 / LT2 (`0` = never ask for one). |
 | `ftp` * | `0` | `0` = the FTP from your data; a number overrides it for the plan. |
 
 ## How it decides
 
-* **Weekly load.** With `load_model = "physio"` the model's forecast decides it. With `"ctl"`, one optimisation over
+* **Weekly load.** The physiological model's forecast decides it: it picks each week's hours and hard work for the
+  best forecast on your race mornings, learns from your data how much fatigue costs you, and reads your sleep / HRV /
+  resting HR as signs of fatigue. Until it has a fit (about 4 months of rides), one optimisation over
   all weeks of your phases sets each week's load: base and build weeks raise CTL between `min_ramp` and `max_ramp`
   a week, recovery weeks are about 70 % of a steady week, everything fits your hours, and races set the taper (form
   +10..+25 on an A-race morning, at least 0 for a B race).
@@ -79,6 +80,8 @@ your average week of the last 4, one ride at most 10 % above your longest recent
   most 3 (VO2 / threshold = 2, tempo / sweet spot = 1, easy = 0), so no two hard days in a row; at least one rest
   day in a full week; form (TSB) stays above -30 and a hard day needs at least -20. It sticks to what you accepted
   unless a rule or your readiness needs a change.
+* **Each week's focus.** The Plan page and the Calendar name what a week trains: its hard sessions, the most
+  frequent first (e.g. "VO2max + Threshold"), or easy riding in recovery and taper weeks.
 * **Interval progression.** Each type (threshold, VO2max, sweet spot, tempo, anaerobic, a durability finish on long
   rides, {cite:alp}`maunder2021`) has a ladder of formats and levels (4x5 → ... → 2x25 min threshold; 30/15s, step-down and over-under
   VO2max sessions...). Each session's note says what it trains. A session **on target** (at least 90 % of its work
@@ -102,14 +105,14 @@ your average week of the last 4, one ride at most 10 % above your longest recent
 
 ## Targets in your watts
 
-With `load_model = "physio"`, sessions are designed in textbook % of FTP and then mapped through your own thresholds
+Once the model has a fit, sessions are designed in textbook % of FTP and then mapped through your own thresholds
 on the session's day: 75 % → your LT1, 100 % → CP, 120 % → MAP (5-min power), 150 % → 80 % of an all-out minute,
 250 % → 90 % of your sprint, straight lines between. Endurance stays below your LT1 wherever it is, VO2max work sits
 between your CP and MAP. Later sessions use the model's forecast for their day. The Plan page shows today's anchors.
 
 ## The physiological model
 
-The model (Rider and Model pages, and the plan with `load_model = "physio"`) is fitted to your whole history: its
+The model (Rider and Model pages, and the plan) is fitted to your whole history: its
 best fit takes about a minute, and the app keeps it current after each re-plan in about a second.
 
 **Its ranges** (the 5-95 % bands) come from a longer run that draws thousands of possible versions of you (NUTS

@@ -282,7 +282,7 @@
         <article role="main" id="furo-main-content">
           <section id="planning-with-the-model">
 <h1>Planning with the model<a class="headerlink" href="#planning-with-the-model" title="Link to this heading">¶</a></h1>
-<p>With <code class="docutils literal notranslate"><span class="pre">[plan]</span> <span class="pre">load_model</span> <span class="pre">=</span> <span class="pre">&quot;physio&quot;</span></code> the plan’s weekly load comes from the model; the daily schedule (which
+<p>Once the model has a fit, the plan’s weekly load comes from it; the daily schedule (which
 session on which day) is still the plan’s optimiser.</p>
 <section id="weekly-load-model-predictive-control">
 <h2>Weekly load: model-predictive control<a class="headerlink" href="#weekly-load-model-predictive-control" title="Link to this heading">¶</a></h2>
@@ -328,7 +328,7 @@ none. A week far from the target days barely moves the forecast - without this i
 optimiser happens to stop; with it a flat week follows the ramp, and a week where the forecast clearly gains
 still goes its own way.</p></li>
 </ul>
-<p>Smooth in <span class="math notranslate nohighlight">\((H, \beta)\)</span>, so L-BFGS-B <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id59" title="Richard H. Byrd, Peihuang Lu, Jorge Nocedal, and Ciyou Zhu. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing, 16(5):1190–1208, 1995. doi:10.1137/0916069.">Byrd <em>et al.</em>, 1995</a>]</span> with box bounds and JAX gradients; a few dozen variables, under a second.
+<p>Smooth in <span class="math notranslate nohighlight">\((H, \beta)\)</span>, so L-BFGS-B <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id60" title="Richard H. Byrd, Peihuang Lu, Jorge Nocedal, and Ciyou Zhu. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing, 16(5):1190–1208, 1995. doi:10.1137/0916069.">Byrd <em>et al.</em>, 1995</a>]</span> with box bounds and JAX gradients; a few dozen variables, under a second.
 The weekly hours become TSS targets for the plan’s daily optimiser
 (<a class="reference internal" href="../api.html#goodpush.planning.physio_load.PhysioLoad" title="goodpush.planning.physio_load.PhysioLoad"><code class="xref py py-class docutils literal notranslate"><span class="pre">goodpush.planning.physio_load.PhysioLoad</span></code></a>).</p>
 </section>

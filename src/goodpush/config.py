@@ -89,29 +89,26 @@ SETTINGS = {
         setting("recovery_days", "days", "Recovery days", "easy spins, e.g. the day before a key day"),
         setting("intensity", "choice", "Hard days",
                 "Model: your fitted physiology picks each key day's session for the biggest gain on your race days "
-                "(pyramidal until it is fitted). Polarized: easy riding plus hard work above threshold only "
-                "(VO2max, over-unders, anaerobic) - no tempo or sweet spot. Pyramidal: one sweet-spot day in "
-                "base (tempo only in long rides), threshold and VO2max later. Recovery weeks: an LSCT.",
+                "(pyramidal until it is fitted). Polarized: most riding easy (below LT1), hard days above LT2 "
+                "(VO2max, anaerobic), almost nothing in between - no tempo, sweet spot or steady threshold. "
+                "Pyramidal: some of all three, threshold included: one sweet-spot day in base (tempo only in long "
+                "rides), threshold and VO2max later. Recovery weeks: an LSCT.",
                 choices=[("model", "Model"), ("polarized", "Polarized"), ("pyramidal", "Pyramidal")]),
         setting("mix_draws", "int", "Model: draws",
-                "Hard days by the model: posterior draws the choice is averaged over (robust to effects the data "
-                "barely pin down); 0 = the best fit alone (faster)", lo=0, hi=40, zero=True),
-        setting("load_model", "choice", "Weekly load",
-                "Model: your fitted physiology picks each week's riding for the best race-day form; blocks build "
-                "up, then a recovery week, and what fatigue costs you is learned from your data. CTL rules: a "
-                "fixed fitness ramp and tapers.",
-                choices=[("physio", "Physiological model"), ("ctl", "CTL rules")]),
+                "Only with Hard days = Model: how many likely versions of your fitted physiology it checks before "
+                "picking each hard day. More is steadier, slower; 0 = only the single best guess (fastest)",
+                lo=0, hi=40, zero=True),
         setting("min_ramp", "float", "CTL ramp, least",
-                "CTL rules: points a loading week adds at least; 0 = from your history (the slowest ramp that "
-                "brought gains)",
+                "Only until the model has a fit (it sizes the weeks after that): fitness (CTL) points a loading "
+                "week adds at least; 0 = from your history (the slowest ramp that brought gains)",
                 lo=0.1, hi=10, step=.1, zero=True),
         setting("max_ramp", "float", "CTL ramp, most",
-                "CTL rules: ... and at most; 0 = from your history (the fastest you sustained, or before illness "
-                "got more frequent)", lo=0.1, hi=10, step=.1, zero=True),
+                "Only until the model has a fit: ... and at most; 0 = from your history (the fastest you sustained, "
+                "or before illness got more frequent)", lo=0.1, hi=10, step=.1, zero=True),
         setting("test_every_weeks", "int", "FTP test every (weeks)", "a 20-min test when the last is older",
                 lo=2, hi=52),
-        setting("ramp_every_weeks", "int", "Ramp test every (weeks)", "ramp test with alphaHRV for LT1 / LT2; 0 = never",
-                lo=2, hi=52, zero=True),
+        setting("ramp_every_weeks", "int", "Ramp test every (weeks)",
+                "a ramp test with alphaHRV for LT1 / LT2; 0 = never ask for a ramp test", lo=2, hi=52, zero=True),
         setting("test_efforts", "bool", "All-out efforts in key sessions",
                 "now and then 1, 3 or 5 min all-out opens one: your power curve measured"),
     ]},

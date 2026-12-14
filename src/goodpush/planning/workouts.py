@@ -231,7 +231,8 @@ MAX_EFFORT_EVERY_WEEKS = 4             # not again sooner than this after the la
 TEST_EFFORT_WEEKS = {60: 4, 180: 6, 300: 8}
 TEST_EFFORT_BEFORE = {60: {"vo2max", "anaerobic"}, 180: {"vo2max", "threshold"}, 300: {"vo2max"}}
 # race intensity (fraction of FTP) and typical length by kind
-RACE = {"road": (.75, .85, 180), "crit": (.85, .95, 60), "tt": (.95, 1.0, 60), "mtb": (.80, .90, 120),
+RACE = {"road": (.75, .85, 180), "crit": (.85, .95, 60), "track": (.85, .95, 45),
+        "tt": (.95, 1.0, 60), "mtb": (.80, .90, 120),
         "gravel": (.70, .80, 240), "cx": (.90, 1.0, 60), "hillclimb": (.95, 1.05, 45),
         "fondo": (.65, .75, 300), "other": (.75, .85, 120)}
 

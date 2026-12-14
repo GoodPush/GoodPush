@@ -3,7 +3,7 @@ import {Page} from "../pages/page.js";
 import {api, S, toast} from "../api.js";
 import {$, addDays, css, esc, fmt, hhmm} from "../util.js";
 import {ask} from "../controls.js";
-import {hint, niceDate, today} from "../widgets.js";
+import {focusText, hint, niceDate, today} from "../widgets.js";
 import {router} from "../main.js";
 import {sessionModal} from "./session.js";
 import {sessionMoves} from "./moves.js";
@@ -217,10 +217,12 @@ class CalendarPage extends Page {
       const hrs = hhmm;
       const sum = W.act ? `<b>${fmt(W.act)}</b><span>TSS${W.min ? ` · ${hrs(W.min)}` : ""}</span>${W.rest ? `<span>plan ${fmt(W.total)} · ${hrs(W.min + W.pmin)}</span>` : ""}`
         : W.rest ? `<b class="pln">${fmt(W.total)}</b><span>TSS · ${hrs(W.pmin)} planned</span>` : '<span class="text-muted">–</span>';
+      const fo = (this.CAL.focus || {})[W.start];      // the week's hard sessions, most first (Scheduler.week_focus)
+      const focus = fo ? `<span title="Focus: ${esc(focusText(fo))}">${esc(focusText(fo, false))}</span>` : "";
       const rf = (this.CAL.ramp_flags || {})[W.start];
       const lim = ((this.CAL.hours_limited || []).includes(W.start) ? `<a class="hrlim" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours</a>` : "") +
         (rf ? rampChip(rf[0], rf[1], this.CAL.ramp_range) : "");
-      h += `<div class="wk${w === cw ? " cur" : ""}${w === this.calFocus ? " focus" : ""}" data-w="${w}">${cells}<div class="ws" title="Click to focus this week in the chart and the calendar">${sum}${W.target ? `<span>target ${fmt(W.target)}</span>` : ""}${lim}</div></div>`;
+      h += `<div class="wk${w === cw ? " cur" : ""}${w === this.calFocus ? " focus" : ""}" data-w="${w}">${cells}<div class="ws" title="Click to focus this week in the chart and the calendar">${sum}${W.target ? `<span>target ${fmt(W.target)}</span>` : ""}${focus}${lim}</div></div>`;
     }
     return h;
   }

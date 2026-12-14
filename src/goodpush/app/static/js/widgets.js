@@ -11,6 +11,12 @@ export const STATUS_LABEL = {green: "Good to go", amber: "Go easier", red: "Rest
 export const TYPE_LABEL = {rest: "Rest", recovery: "Recovery", endurance: "Endurance", long: "Long ride", threshold: "Threshold",
   vo2max: "VO2max", sweetspot: "Sweet spot", tempo: "Tempo", test: "FTP test", long_endurance: "Long ride",
   anaerobic: "Anaerobic", race: "Race", ramp: "Ramp test", durability: "Durability", lsct: "LSCT"};
+// a week's focus (Scheduler.week_focus: its hard sessions' types, most first): what each one trains, in a few words
+const FOCUS_TEXT = {anaerobic: "short punches", vo2max: "your aerobic ceiling", threshold: "power near FTP",
+  sweetspot: "sustained power under FTP", tempo: "aerobic endurance", durability: "staying strong late in long rides"};
+// the focus in words: "VO2max + Threshold", with what each trains when `why` ("VO2max (your aerobic ceiling) + ...")
+export const focusText = (types, why = true) => types.map((k) => (TYPE_LABEL[k] || k)
+  + (why ? ` (${FOCUS_TEXT[k] || "hard work"})` : "")).join(" + ");
 // The pieces are styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 // A morning's oval in its verdict's colour (grey: no verdict)
 const DOT = {green: "bg-good", amber: "bg-warn", red: "bg-bad"};

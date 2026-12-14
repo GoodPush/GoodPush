@@ -39,7 +39,7 @@ PHASE_TYPES = {
     "maintenance": ("Maintenance", 0, "Hold fitness: one quality session a week, the rest easy."),
     "recovery": ("Recovery / downtime", 0, "Easy riding only, about half your hours."),
 }
-EVENT_KINDS = ["road", "crit", "tt", "mtb", "gravel", "cx", "hillclimb", "fondo", "other"]
+EVENT_KINDS = ["road", "crit", "track", "tt", "mtb", "gravel", "cx", "hillclimb", "fondo", "other"]
 PRIORITIES = ("A", "B", "C")
 NS_WEEK = 7 * 86_400 * 10**9
 SPECIALTY, SPECIALTY_MIN, SPECIALTY_MAX, BUILD_MAX, RECOVERY_AFTER = 8, 4, 12, 8, 2   # weeks (Friel: build 6-8)

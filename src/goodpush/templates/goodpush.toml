@@ -73,30 +73,31 @@ intensity = "model"          # what the hard days are:
                             #   spot, threshold, VO2max or anaerobic) for the best forecast on your race
                             #   mornings and at the end of the plan, averaged over mix_draws posterior
                             #   draws (0 = the best fit alone); pyramidal until the model is fitted
-                            #   "polarized": easy riding below LT1 plus hard work above LT2 only (VO2max
-                            #   formats incl. over-unders, anaerobic); no tempo / sweet spot / threshold;
-                            #   VO2max in recovery weeks. Same number of hard days in every style:
-                            #   2 a week (maintenance, recovery weeks 1; a race week 1 besides the race).
-                            #   "pyramidal": tempo and sweet spot in base, threshold + VO2max / sweet spot in
-                            #   build, threshold + VO2max / anaerobic in specialty, a tempo in recovery weeks
-mix_draws = 10              # intensity "model": posterior draws the choice is averaged over; 0 = best fit only
-load_model = "physio"         # how much to ride each week:
-                            #   "physio": the physiological model fitted to your data (goodpush physio) picks
-                            #   each week's easy hours and hard work for the best forecast on your race
-                            #   mornings; how much fatigue costs you is learned from your data (no limit
-                            #   to set), and your sleep / HRV / resting HR / bedtime tell it how tired you are;
-                            #   blocks ramp up (+8 %/week at least), the recovery week drops to at most 65 %
-                            #   of the push week; at most 10 % above your highest fatigue so far, so the
-                            #   ceiling rises as you reach new highs (once you have ~4 months of rides)
-                            #   "ctl": fixed rules - CTL rises min_ramp..max_ramp a week, recovery weeks at
-                            #   70 % of a steady week, races set the taper through TSB
-min_ramp = 0.0              # "ctl" only: CTL points a loading week should add at least ... (0 = from your history:
-                            # the slowest ramp your power grew on; 1.5 until it shows)
+                            #   "polarized": most riding easy (below LT1), hard days above LT2 (VO2max
+                            #   formats incl. VO2max over-unders, anaerobic), almost nothing in between: no
+                            #   tempo / sweet spot / steady threshold; VO2max in recovery weeks. Same number
+                            #   of hard days in every style: 2 a week (maintenance, recovery weeks 1; a race
+                            #   week 1 besides the race).
+                            #   "pyramidal": some of all three, threshold included: tempo and sweet spot in
+                            #   base, threshold + VO2max / sweet spot in build, threshold + VO2max / anaerobic
+                            #   in specialty, a tempo in recovery weeks
+mix_draws = 10              # intensity "model" only: how many likely versions of your fitted physiology it
+                            # checks before picking each hard day (posterior draws); 0 = the best fit only
+                            # How much to ride each week: the physiological model fitted to your data
+                            # (goodpush physio) picks each week's easy hours and hard work for the best forecast
+                            # on your race mornings; how much fatigue costs you is learned from your data, and
+                            # your sleep / HRV / resting HR / bedtime tell it how tired you are; blocks ramp up
+                            # (+8 %/week at least), the recovery week drops to at most 65 % of the push week; at
+                            # most 10 % above your highest fatigue so far (once you have ~4 months of rides).
+                            # Until the model has a fit, fixed rules: CTL rises min_ramp..max_ramp a week,
+                            # recovery weeks at 70 % of a steady week, races set the taper through TSB.
+min_ramp = 0.0              # before the model's fit: CTL points a loading week adds at least ... (0 = from your
+                            # history: the slowest ramp your power grew on; 1.5 until it shows)
 max_ramp = 0.0              # ... and at most (the last loading week of a block may go further); 0 = from your
                             # history: the fastest ramp before you got ill more often, else the fastest you
                             # sustained for 20+ weeks; 2.5 until it shows
 test_every_weeks = 6        # a 20-min FTP test when the last is older than this
-ramp_every_weeks = 6        # a ramp test with alphaHRV for LT1 / LT2 (0 = never); in a loading week
+ramp_every_weeks = 6        # a ramp test with alphaHRV for LT1 / LT2 (0 = never ask for one); in a loading week
                             # a test day rides on in Z2 after the test, up to the day's time
 test_efforts = false        # now and then a key session in a loading week opens with an all-out effort: 1 min
                             # (at most every 4 weeks), 3 min (6) or 5 min (8), after a primer with ERG off; it

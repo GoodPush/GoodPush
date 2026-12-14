@@ -3,7 +3,7 @@ import {Page} from "./page.js";
 import {api, S, toast} from "../api.js";
 import {$, addDays, esc, fmt} from "../util.js";
 import {ask} from "../controls.js";
-import {niceDate, TYPE_LABEL} from "../widgets.js";
+import {focusText, niceDate, TYPE_LABEL} from "../widgets.js";
 import {forms, router} from "../main.js";
 import {HOURS_LIMITED_TIP, HOURS_SETTING, rampChip} from "../calendar/calendar.js";
 import {seasonBlocks} from "../calendar/season.js";
@@ -16,8 +16,10 @@ export const WIDE_KINDS = ["week", "days", "numbers", "history", "events", "line
 const STYLE_TEXT = {
   model: "Model: your fitted physiology picks each key day's session for the biggest gain on your race days "
     + "and at the end of the plan.",
-  polarized: "Polarized: easy riding plus hard work above threshold only (VO2max, over-unders, anaerobic).",
-  pyramidal: "Pyramidal: one sweet-spot day early (tempo only in long rides), threshold and VO2max later.",
+  polarized: "Polarized: most riding easy, hard days above LT2 (VO2max, anaerobic), almost nothing in between "
+    + "(no tempo, sweet spot or steady threshold).",
+  pyramidal: "Pyramidal: some of all three, threshold included: one sweet-spot day early (tempo only in long rides), "
+    + "threshold and VO2max later.",
 };
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
@@ -58,6 +60,15 @@ class PlanPage extends Page {
     const what = Object.entries(mix.sessions || {}).map(([k, n]) => `${TYPE_LABEL[k] || k} ${n}`).join(", ");
     const by = mix.draws ? `averaged over ${mix.draws} model draws` : "best fit";
     return what ? ` This plan: ${esc(what)} (${by}).` : "";
+  }
+
+  // a week's focus in words: its hard sessions' types (most first) and what each trains; easy weeks say so
+  focusLine(w) {
+    if (!w.focus) return "";                 // a plan made before weeks had a focus
+    const what = w.focus.length ? focusText(w.focus)
+      : w.recovery ? "recovery: easy riding to absorb the work" : w.taper ? "taper: fresh legs for the race"
+        : "endurance: easy hours";
+    return `<div class="s">Focus: ${esc(what)}</div>`;
   }
 
   seasonCard() {
@@ -130,6 +141,7 @@ class PlanPage extends Page {
     <div class="tile">
       <div class="l">Week of ${niceDate(w.week, {day: "numeric", month: "short"})} · ${esc(w.phase || "")} ${w.block}/${w.week_in_block}${w.recovery ? " (recovery)" : w.taper ? " (taper)" : ""}</div>
       <div class="v">${fmt(w.hours_planned, 1)}<small>h</small> · ${fmt(w.tss_planned)}<small>TSS</small></div>
+      ${this.focusLine(w)}
       <div class="s">target ${fmt(w.tss_target)} TSS (CTL ${w.ramp_target > 0 ? "+" : ""}${w.ramp_target}/wk)${w.capped ? " – capped by your hours" : ""}</div>
       ${w.hours_limited ? `<a class="s hrlim block" href="${HOURS_SETTING}" title="${HOURS_LIMITED_TIP}">at your hours: load can only grow with more time</a>` : ""}
       ${w.ramp_flag ? `<div class="s">${rampChip(w.ramp_flag, w.ramp_4wk, pl.ramp_range)} CTL ${w.ramp_4wk > 0 ? "+" : ""}${w.ramp_4wk}/wk over 4 weeks</div>` : ""}

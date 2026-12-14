@@ -92,7 +92,7 @@ The extras (`uv sync --extra name`, or `pip install -e ".[name]"`):
 
 | Extra | What it adds |
 |---|---|
-| `physio` | the physiological model (JAX, NumPyro, numba): the Rider and Model pages, `load_model = "physio"` |
+| `physio` | the physiological model (JAX, NumPyro, numba): the Rider and Model pages, the plan's weekly load |
 | `garmin` | the older Garmin Connect login (the Personal API needs nothing extra) |
 | `ride` | `goodpush ride`, the trainer bar (ANT+ stick, Qt) |
 | `sync` | pairing your own computers |

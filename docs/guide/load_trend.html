@@ -289,13 +289,13 @@ hypothesis to test, not an effect.</p>
 <section id="finding-the-shape-l1-trend-filtering">
 <h2>Finding the shape: l1 trend filtering<a class="headerlink" href="#finding-the-shape-l1-trend-filtering" title="Link to this heading">¶</a></h2>
 <p>CTL wobbles from day to day; the question is where it really climbed, held and fell. GoodPush fits it with
-<strong>l1 trend filtering</strong> <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id64" title="Seung-Jean Kim, Kwangmoo Koh, Stephen Boyd, and Dimitry Gorinevsky. $\ell _1$ trend filtering. SIAM Review, 51(2):339–360, 2009.">Kim <em>et al.</em>, 2009</a>]</span>: a line made of straight pieces, whose slope changes on a few days only.
+<strong>l1 trend filtering</strong> <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../references.html#id65" title="Seung-Jean Kim, Kwangmoo Koh, Stephen Boyd, and Dimitry Gorinevsky. $\ell _1$ trend filtering. SIAM Review, 51(2):339–360, 2009.">Kim <em>et al.</em>, 2009</a>]</span>: a line made of straight pieces, whose slope changes on a few days only.
 Each piece’s slope is a ramp in CTL points a week, measured on the raw line, with no smoothing window to choose.</p>
 <p>How many pieces depends on a penalty: a small one keeps every wobble, a large one leaves a few long pieces. Rather
 than pick one, the fit runs at 24 scales, from fine to coarse, each scaled to your own line so the scales mean the
 same for every rider. A top of the line counts when it shows up at 40 % or more of the scales (within 14 days of
 itself): a real top holds across scales, a wobble only at the fine ones. This is the scale-space idea
-<span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id65" title="Probal Chaudhuri and J. S. Marron. SiZer for exploration of structures in curves. Journal of the American Statistical Association, 94(447):807–823, 1999.">Chaudhuri and Marron, 1999</a>, <a class="reference internal" href="../references.html#id66" title="Pan Du, Warren A. Kibbe, and Simon M. Lin. Improved peak detection in mass spectrum by incorporating continuous wavelet transform-based pattern matching. Bioinformatics, 22(17):2059–2065, 2006.">Du <em>et al.</em>, 2006</a>]</span>.</p>
+<span class="bibtex-citation" id="id2">[<a class="reference internal" href="../references.html#id66" title="Probal Chaudhuri and J. S. Marron. SiZer for exploration of structures in curves. Journal of the American Statistical Association, 94(447):807–823, 1999.">Chaudhuri and Marron, 1999</a>, <a class="reference internal" href="../references.html#id67" title="Pan Du, Warren A. Kibbe, and Simon M. Lin. Improved peak detection in mass spectrum by incorporating continuous wavelet transform-based pattern matching. Bioinformatics, 22(17):2059–2065, 2006.">Du <em>et al.</em>, 2006</a>]</span>.</p>
 <p>The line is then cut into stretches:</p>
 <ul class="simple">
 <li><p><strong>Climbs</strong>: from a low to the next top. A climb ends at the highest day of the raw line around its top, so a
@@ -360,9 +360,9 @@ falls and many pairs tested, some correlations look strong by chance, so:</p>
 <li><p>each pair’s p-value comes from 20 000 shuffles of the outcome (two-sided), not from a formula that assumes more
 data than there is; pairs with fewer than 10 climbs aren’t tested;</p></li>
 <li><p>across all pairs, the <strong>false-discovery rate</strong> (Benjamini-Hochberg q) controls how many reported patterns are
-likely flukes <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../references.html#id67" title="Yoav Benjamini and Yosef Hochberg. Controlling the false discovery rate: a practical and powerful approach to multiple testing. Journal of the Royal Statistical Society: Series B, 57(1):289–300, 1995.">Benjamini and Hochberg, 1995</a>]</span>; a pattern is reported only below q = 0.1;</p></li>
+likely flukes <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../references.html#id68" title="Yoav Benjamini and Yosef Hochberg. Controlling the false discovery rate: a practical and powerful approach to multiple testing. Journal of the Royal Statistical Society: Series B, 57(1):289–300, 1995.">Benjamini and Hochberg, 1995</a>]</span>; a pattern is reported only below q = 0.1;</p></li>
 <li><p>a stricter <strong>family-wise</strong> p (Westfall-Young min-p over the same shuffles) is kept beside it
-<span class="bibtex-citation" id="id5">[<a class="reference internal" href="../references.html#id68" title="Peter H. Westfall and S. Stanley Young. Resampling-Based Multiple Testing: Examples and Methods for p-Value Adjustment. Wiley, New York, 1993.">Westfall and Young, 1993</a>]</span>.</p></li>
+<span class="bibtex-citation" id="id5">[<a class="reference internal" href="../references.html#id69" title="Peter H. Westfall and S. Stanley Young. Resampling-Based Multiple Testing: Examples and Methods for p-Value Adjustment. Wiley, New York, 1993.">Westfall and Young, 1993</a>]</span>.</p></li>
 </ul>
 <p>When nothing passes, the table says “No clear pattern yet over N climbs”: with more history the answer may change.</p>
 </section>

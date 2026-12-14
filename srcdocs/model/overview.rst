@@ -102,4 +102,4 @@ Where it is in the code
 
 Run it with ``goodpush physio`` (posterior mode), ``goodpush physio --nuts --samples 2500 --ess 400
 --max-minutes 540`` (with posterior draws, once), ``goodpush physio --refresh`` (today's ranges from those draws),
-or let the app keep it current (``[plan] load_model = "physio"``, ``[physio] ranges_every_days``).
+or let the app keep it current (``[physio] ranges_every_days``).

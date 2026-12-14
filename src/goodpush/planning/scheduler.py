@@ -43,13 +43,14 @@ DEFAULT_PLAN = {
     "ramp_every_weeks": 6,            # ramp test with alphaHRV (LT1 / LT2); 0 = never
     "test_efforts": False,            # all-out efforts (1, 3, 5 min) opening key sessions in loading weeks too
     "ftp": 0,                        # 0 = use the analysis' FTP
-    "load_model": "physio",           # weekly load: "physio" (the model) or "ctl" (ramp / recovery / taper rules)
     "intensity": "model",             # "model" (the physio model picks each key day's session), "pyramidal"
                                       # (tempo / sweet spot / threshold / VO2max) or "polarized"
     "mix_draws": 10,                  # "model": posterior draws the choice is averaged over; 0 = the best fit alone
 }
 RACE_WEEK_QUALITY = 1        # a week with a race: at most this many quality sessions besides it
 MIX_TYPES = ("tempo", "sweetspot", "threshold", "vo2max", "anaerobic")   # what the model chooses from on a key day
+# a week's focus: its hard sessions' types, the most frequent first; a tie goes to the harder one (this order)
+FOCUS_TYPES = ("anaerobic", "vo2max", "threshold", "sweetspot", "tempo", "durability")
 BASE_HARD = 1                # a base loading week: at most this many hard sessions (time on the bike builds base)
 WL = WorkoutLibrary
 HOURS_LIMITED_H = 0.75      # a loading week this close to its hours (cap or your days' time) is "at your hours"
@@ -324,7 +325,7 @@ class Scheduler:
 
     def physio_targets(self, meta, workouts, extras, ctl, atl) -> dict | None:
         """weekly targets from the physio model, or None (not in use, nothing to plan, or it failed)."""
-        if self.physio is None or not meta or self.cfg["load_model"] != "physio":
+        if self.physio is None or not meta:
             return None
         try:
             return self.physio.week_targets(meta, workouts, extras, self.events, self.load, ctl, atl)
@@ -804,6 +805,14 @@ class Scheduler:
                 c, a = self.load.project(self.daily_tss(sub, extras), c_run, a_run)
                 c_run, a_run = c[-1], a[-1]
                 r["ctl_end"] = round(float(c_run), 1)
+            r["focus"] = self.week_focus(sub + [s for s in extras if w <= s.date < w + pd.Timedelta(days=7)])
+
+    @staticmethod
+    def week_focus(sessions: list[Workout]) -> list[str]:
+        """what a week trains: its hard sessions' types (FOCUS_TYPES), the most frequent first, a tie to the harder
+        one; [] for a week of easy riding."""
+        n = {t: sum(s.type == t for s in sessions) for t in FOCUS_TYPES}
+        return sorted((t for t in FOCUS_TYPES if n[t]), key=lambda t: -n[t])
 
     @staticmethod
     def fit_volume(workouts, need_tss: float, max_min: float, recovery_week: bool, caps=None) -> list[Workout]:

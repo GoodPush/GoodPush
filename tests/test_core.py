@@ -1449,10 +1449,9 @@ def test_app_plan_settings_intensity_and_load(tmp_path: Path):
     url = f"http://127.0.0.1:{srv.server_address[1]}/api/action"
     try:
         assert "error" in post_settings(url, {"intensity": "threshold-heavy"})
-        assert "error" in post_settings(url, {"load_model": "guesswork"})
-        post_settings(url, {"intensity": "polarized", "load_model": "physio"})
+        post_settings(url, {"intensity": "polarized", "load_model": "ctl"})   # no weekly-load choice: ignored
         plan = tomllib.loads((tmp_path / "goodpush.toml").read_text(encoding="utf-8"))["plan"]
-        assert (plan["intensity"], plan["load_model"]) == ("polarized", "physio")
+        assert plan["intensity"] == "polarized" and "load_model" not in plan
     finally:
         srv.shutdown()
 

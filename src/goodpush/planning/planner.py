@@ -153,11 +153,9 @@ class Planner:
                     r["ctl_end"] = round(float(e.iloc[-1]), 1)
 
     def physio(self, ftp: float, progress=print):
-        """PhysioLoad when [plan] load_model = "physio" or intensity = "model" (refitting the model if the data
-        changed), with `mix_draws` of the stored posterior draws for the session choice; else None."""
+        """PhysioLoad (refitting the model if the data changed), with `mix_draws` of the stored posterior draws for
+        the session choice when intensity = "model"; None without a usable fit (the CTL rules size the weeks)."""
         cfg = self.cfg
-        if cfg["load_model"] != "physio" and cfg["intensity"] != "model":
-            return None
         if self.stale_analysis():
             progress("physio model: the analysis isn't made from this model's own daily states yet - CTL rules / "
                      "pyramidal hard days until it is")
@@ -182,10 +180,8 @@ class Planner:
             return None
 
     def stale_analysis(self) -> bool:
-        """the plan uses the physio model and the analysis tables weren't made from its own daily states (a new
-        model version, or no fit yet: models.physio.PhysioRun.reset) - the analysis is due first."""
-        if self.cfg["load_model"] != "physio" and self.cfg["intensity"] != "model":
-            return False
+        """the analysis tables weren't made from the physio model's own daily states (a new model version, or no
+        fit yet: models.physio.PhysioRun.reset) - the analysis is due before the plan uses the model."""
         try:
             from ..models.physio import PhysioRun
             return not PhysioRun(self.proj).analysed()
@@ -262,7 +258,7 @@ class Planner:
             season = self.season(state, today, rides=bool(len(acts)))
             sched = Scheduler(self.cfg, season, physio=self.physio(ftp, progress) if len(acts) else None)
             out = sched.plan(state, daily, acts, ftp, today, self.readiness(daily, acts, state, today, season))
-            physio_load = sched.physio is not None and self.cfg["load_model"] == "physio"
+            physio_load = sched.physio is not None
             out["load_model"] = "physio" if physio_load and not sched.physio_error else "ctl"
             self.log_mix(out.get("session_mix"), progress)
             if sched.physio_error:

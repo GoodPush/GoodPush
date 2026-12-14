@@ -1,4 +1,4 @@
-"""Weekly load targets from the physiological model (`[plan] load_model = "physio"`): model-predictive.
+"""Weekly load targets from the physiological model (once it has a fit; the CTL rules before): model-predictive.
 
 Same output as LoadModel.week_targets (TSS per week for the days still to come, end-of-week CTL), but
 the amounts come from physio.plan.DosePlan: the template's sessions stay (phases, blocks, recovery weeks,
@@ -17,7 +17,8 @@ from .intensity import IntensityMap
 from .load import LoadModel
 from .workouts import EASY_LIMITS, Workout
 
-RACE_DURATIONS = {"road": (300, 1200, 3600), "crit": (60, 300, 1200), "tt": (1200, 3600), "mtb": (300, 1200, 3600),
+RACE_DURATIONS = {"road": (300, 1200, 3600), "crit": (60, 300, 1200), "track": (60, 240, 1200),
+                  "tt": (1200, 3600), "mtb": (300, 1200, 3600),
                   "gravel": (1200, 3600, 7200), "cx": (60, 300, 1200), "hillclimb": (600, 1200, 2400),
                   "fondo": (3600, 7200), "other": (300, 1200, 3600)}
 END_DURATIONS = (300, 1200, 3600)
