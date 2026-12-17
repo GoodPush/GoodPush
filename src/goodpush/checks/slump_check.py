@@ -6,7 +6,15 @@ Two outcomes, each a day's question:
   The gap of a few days keeps the readings at the break's start, which helped name its cause, out of the features.
 Two predictors, the same days:
 * the rule: Slump's mornings, from the wellness signs alone (recovery, sleep). The model's fitness is left out on
-  both sides: its daily states are smoothed with the days after them, so their past trend would know the outcome;
+  both sides: its daily states are smoothed with the days after them, so their past trend would know the outcome.
+  Its watch (near signs on most mornings of a week) is read beside it, at its own rate;
+* the windows (2026-12-15: a multi-lag sweep of every time-based metric): the rule's recovery sign as a score
+  (HRV's or resting HR's mean over each of RECOVERY_WINDOWS days against the BASE_DAYS before, the further off of
+  the two) and sleep's mean over each of SLEEP_WINDOWS, each read by AUC (no fit, so no folds needed: but the best
+  of many is optimistic) and at TOP_SHARE of days, beside a null: the AUC's 95th-percentile distance from 0.5 with
+  the score shifted in time by NULL_SHIFTS random offsets of at least NULL_MIN_SHIFT days (wrapping round). Outcomes
+  last weeks and window means are smooth, so chance alone moves an AUC far (a 14-day mean of noise reached 0.64 on a
+  synthetic rider); a window beyond its null sees something. The watch as k of n mornings for each of WATCH_RULES;
 * a regression: L2 logistic on every metric's mean over WINDOWS days against the BASE_DAYS before them (in SDs of
   those), plus the load's trend; standardised, fixed C (few episodes: no tuning loop).
 Out of sample by blocked time folds (FOLDS contiguous stretches, PURGE days dropped from training on each side of the
@@ -33,6 +41,11 @@ class SlumpCheck:
     FOLDS, PURGE = 8, 28
     C = 0.1
     MIN_POSITIVE = 5            # outcome days a fold's training needs, else the fold is skipped
+    RECOVERY_WINDOWS = (1, 3, 7, 14, 28, 56)
+    SLEEP_WINDOWS = (3, 7, 14, 28, 56)
+    WATCH_RULES = ((3, 3), (4, 5), (5, 7), (7, 10), (7, 14))      # (k, n): near signs on k of the last n mornings
+    TOP_SHARE = 0.10
+    NULL_SHIFTS, NULL_MIN_SHIFT, NULL_SEED = 200, 60, 0
     TOP = 8                     # weights shown
 
     def __init__(self, daily: pd.DataFrame, fitness: pd.Series | None = None, breaks=()):
@@ -40,7 +53,10 @@ class SlumpCheck:
         self.fitness = fitness
         self.breaks = [b for b in breaks if b.get("cause") in self.BREAK_CAUSES]
         self.X = self.features()
-        self.rule = Slump(daily).on.reindex(daily.index).fillna(False)
+        slump = Slump(daily)
+        self.rule = slump.on.reindex(daily.index).fillna(False)
+        self.watch = slump.watch.reindex(daily.index).fillna(False)
+        self.held = slump.held.reindex(daily.index).fillna(False)
 
     # --- inputs -----------------------------------------------------------------------------------------------
     def column(self, col: str) -> pd.Series:
@@ -154,7 +170,8 @@ class SlumpCheck:
         return {"days": int(len(S)), "base_rate": round(float(y.mean()), 3),
                 "auc_regression": round(float(roc_auc_score(y, S.score)), 3),
                 "auc_rule": round(float(roc_auc_score(y, S.rule)), 3),
-                "rule": self.read(S.rule, y, ep), "regression_at_rule_rate": self.read(reg, y, ep)}
+                "rule": self.read(S.rule, y, ep), "regression_at_rule_rate": self.read(reg, y, ep),
+                "watch": self.read(self.watch.loc[S.index], y, ep)}
 
     def weights(self, name: str) -> list[tuple[str, float]]:
         """the regression fitted on every sample day: its TOP standardised weights (+ raises the odds)"""
@@ -167,5 +184,45 @@ class SlumpCheck:
         order = np.argsort(-np.abs(coef))[:self.TOP]
         return [(str(self.X.columns[k]), round(float(coef[k]), 3)) for k in order]
 
+    def window_scores(self) -> pd.DataFrame:
+        """each window's score, higher = further off: recovery (HRV down or resting HR up, the further) and sleep"""
+        hrv, rhr, sleep = self.column("hrv"), self.column("rhr"), self.column("sleep_h")
+        rec = {f"recovery_{w}d": np.fmax(-Slump.week_off(hrv, w), Slump.week_off(rhr, w)) for w in self.RECOVERY_WINDOWS}
+        slp = {f"sleep_{w}d": -sleep.rolling(w, min_periods=w // 2 + 1).mean() for w in self.SLEEP_WINDOWS}
+        return pd.DataFrame({**rec, **slp}, index=self.d.index)
+
+    def windows(self, name: str) -> dict:
+        """each window's AUC and its read at TOP_SHARE of days; the watch's read for each (k, n) of WATCH_RULES"""
+        from sklearn.metrics import roc_auc_score
+        y = self.outcomes()[name]
+        days = self.sample(y)
+        yy = y.loc[days].astype(bool)
+        if yy.all() or not yy.any():
+            return {"note": "too few outcome days to check"}
+        ep, S, out = self.episodes(yy), self.window_scores().loc[days], {}
+        for col in S:
+            s = S[col]
+            ok = s.notna()
+            if ok.sum() < self.BASE_MIN or yy[ok].all() or not yy[ok].any():
+                continue
+            top = (s >= s.quantile(1 - self.TOP_SHARE)).fillna(False)
+            out[col] = {"auc": round(float(roc_auc_score(yy[ok], s[ok])), 3),
+                        "null_95": round(self.null_band(s[ok].to_numpy(float), yy[ok].to_numpy(bool)), 3),
+                        **self.read(top, yy, ep)}
+        near = self.held.astype(int)
+        watch = {f"{k} of {n}": self.read((near.rolling(n, min_periods=1).sum() >= k).loc[days], yy, ep)
+                 for k, n in self.WATCH_RULES}
+        return {"scores": out, "watch": watch}
+
+    def null_band(self, s: np.ndarray, y: np.ndarray) -> float:
+        """the 95th percentile of |AUC - 0.5| with the score shifted in time against the outcome (see the module)"""
+        from sklearn.metrics import roc_auc_score
+        if len(s) <= 2 * self.NULL_MIN_SHIFT:
+            return float("nan")
+        rng = np.random.default_rng(self.NULL_SEED)
+        shifts = rng.integers(self.NULL_MIN_SHIFT, len(s) - self.NULL_MIN_SHIFT, self.NULL_SHIFTS)
+        return float(np.quantile([abs(roc_auc_score(y, np.roll(s, k)) - 0.5) for k in shifts], 0.95))
+
     def run(self) -> dict:
-        return {name: {**self.summary(name), "weights": self.weights(name)} for name in ("fall", "break")}
+        return {name: {**self.summary(name), "weights": self.weights(name), "windows": self.windows(name)}
+                for name in ("fall", "break")}

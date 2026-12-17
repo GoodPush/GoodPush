@@ -6,6 +6,9 @@ import numpy as np
 import pandas as pd
 from scipy.signal import lfilter
 
+from ..models.load_trend import LoadTrend
+from .workouts import LABELS
+
 EASY_DAYS = {"red": 2, "amber": 1}   # days kept easy from today (readiness["easy_days"])
 STREAK = 4                  # non-green mornings of the last 7 (this one too) that keep tomorrow easy as well
 LATE_BED_H = 0.75           # bedtime this much later than your usual, two nights running: a sign
@@ -18,35 +21,102 @@ class LoadResponse:
     """What the training of the days before does to a morning marker, learned from the rider's own mornings, so it
     can be taken out before the marker is judged: a raised resting HR or a low HRV the morning after a big day is
     the expected response to load (the point of a loading block), the same reading after an easy day is news
-    (illness, stress, not recovering). On one rider's history (2026-11-10) resting HR, HRV and body battery followed
-    the load of the day before (correlation 0.24-0.36 within months) and not the week's (0.05).
-    strain: each morning's training stress of the days before, yesterday most (TAU_DAYS), less its usual level."""
-    TAU_DAYS = 1.0              # a day's weight falls to 1 / e a day later
-    USUAL_DAYS = 42             # the strain's usual level: its mean over the mornings before
+    (illness, stress, not recovering).
+    The response over the days after a ride: each of the last LAGS days' training stress above its usual level (the
+    mean of the USUAL_DAYS before), fitted together (ridge on standardised lags: neighbouring days overlap). On one
+    rider's history (2026-12-15, checks.lag_sweep) HRV and body battery fell the morning after a big day and sat above
+    usual 2-6 days later, resting HR the mirror; the seven days explained 2-5 x the out-of-sample share of yesterday
+    alone (HRV R² 0.03 -> 0.16). Only load above usual: a fit of signed load read days off the bike (a break, an
+    illness) as the reason HRV was low (a 5-day break excused 0.7 SD), and catching that is what readiness is for.
+    Taken out against an average day of the mornings it was learned from, faded out as the days before carry less
+    load above usual than a typical loaded morning (see `explained`), per marker only when the fit predicts out of
+    sample (MIN_R2 on FOLDS blocked folds); else nothing is."""
+    LAGS = 7                    # days back, each its own weight
+    USUAL_DAYS = 42             # a day's usual load: the mean of the mornings before
     DAYS = 730                  # mornings the response is learned from
     MIN_DAYS = 90               # ... at least this many with the marker, else nothing is taken out
-    MIN_T = 3.0                 # ... and a slope this many standard errors from 0: a clear response only
+    MIN_R2 = 0.02               # ... and an out-of-sample R² this high: a clear response only
+    FOLDS = 5
+    RIDGE = 10.0
 
     def __init__(self, d: pd.DataFrame):
-        tss = d["tss"].fillna(0.0).to_numpy(float) if "tss" in d else np.zeros(len(d))
-        strain = pd.Series(lfilter([0.0, 1.0], [1.0, -np.exp(-1.0 / self.TAU_DAYS)], tss), index=d.index)
-        self.strain = strain - strain.rolling(self.USUAL_DAYS, min_periods=self.USUAL_DAYS // 3).mean().shift(1)
+        self.X = self.lags_of(d)
 
-    def slope(self, marker: pd.Series) -> float:
-        """the marker's change per unit of strain over the mornings before its latest one; 0 without a clear one"""
+    @classmethod
+    def lags_of(cls, d: pd.DataFrame) -> pd.DataFrame:
+        """each morning: the training stress k = 1..LAGS days before above this morning's usual level, in 100 TSS"""
+        tss = d["tss"].fillna(0.0) if "tss" in d else pd.Series(0.0, d.index)
+        usual = tss.rolling(cls.USUAL_DAYS, min_periods=cls.USUAL_DAYS // 3).mean().shift(1)
+        return pd.DataFrame({k: (tss.shift(k) - usual).clip(lower=0) / 100 for k in range(1, cls.LAGS + 1)})
+
+    @classmethod
+    def strain_at(cls, d: pd.DataFrame, tau: float) -> pd.Series:
+        """each morning's training stress of the days before (not the day itself), a day's weight falling to 1 / e
+        `tau` days later, less its mean over the USUAL_DAYS mornings before (the lag sweep's)"""
+        tss = d["tss"].fillna(0.0).to_numpy(float) if "tss" in d else np.zeros(len(d))
+        strain = pd.Series(lfilter([0.0, 1.0], [1.0, -np.exp(-1.0 / tau)], tss), index=d.index)
+        return strain - strain.rolling(cls.USUAL_DAYS, min_periods=cls.USUAL_DAYS // 3).mean().shift(1)
+
+    @classmethod
+    def fit(cls, X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
+        """ridge on standardised columns: (column means, column SDs, intercept, weights per SD)"""
+        mu, sd = X.mean(axis=0), X.std(axis=0)
+        sd = np.where(sd > 0, sd, 1.0)
+        Z = (X - mu) / sd
+        b = np.linalg.solve(Z.T @ Z + cls.RIDGE * np.eye(X.shape[1]), Z.T @ (y - y.mean()))
+        return mu, sd, float(y.mean()), b
+
+    @staticmethod
+    def predict(model: tuple, X: np.ndarray) -> np.ndarray:
+        mu, sd, a, b = model
+        return a + ((X - mu) / sd) @ b
+
+    @classmethod
+    def folds(cls, n: int, k: int | None = None, purge: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
+        """(train, test) masks over n rows in time order: k contiguous test blocks, `purge` rows dropped either side"""
+        edges = np.linspace(0, n, (k or cls.FOLDS) + 1).astype(int)
+        i = np.arange(n)
+        return [(~((i >= a - purge) & (i < b + purge)), (i >= a) & (i < b))
+                for a, b in zip(edges[:-1], edges[1:]) if b > a]
+
+    @classmethod
+    def r2_oos(cls, X: np.ndarray, y: np.ndarray, k: int | None = None, purge: int = 0) -> float:
+        """out-of-sample R² over blocked folds"""
+        pred = np.full(len(y), np.nan)
+        for train, test in cls.folds(len(y), k, purge):
+            if train.sum() > X.shape[1] + 2:
+                pred[test] = cls.predict(cls.fit(X[train], y[train]), X[test])
+        ok = np.isfinite(pred)
+        sst = np.sum((y[ok] - y[ok].mean()) ** 2)
+        return float(1 - np.sum((y[ok] - pred[ok]) ** 2) / sst) if ok.any() and sst > 0 else float("nan")
+
+    def response(self, marker: pd.Series) -> tuple | None:
+        """the fit on the mornings before the marker's latest one (LoadResponse.fit) and those mornings' typical
+        load above usual (median of the loaded ones, summed over the LAGS days), or None without a clear response"""
         m = marker.dropna().iloc[:-1].iloc[-self.DAYS:]
-        x = self.strain.reindex(m.index)
-        ok = x.notna().to_numpy()
-        x, y = x.to_numpy(float)[ok], m.to_numpy(float)[ok]
-        if len(x) < self.MIN_DAYS or x.std() == 0 or y.std() == 0:
-            return 0.0
-        b, a = np.polyfit(x, y, 1)
-        se = (y - a - b * x).std() / (x.std() * np.sqrt(len(x)))
-        return float(b) if se > 0 and abs(b) >= self.MIN_T * se else 0.0
+        X = self.X.reindex(m.index)
+        ok = X.notna().all(axis=1).to_numpy()
+        X, y = X.to_numpy(float)[ok], m.to_numpy(float)[ok]
+        if len(y) < self.MIN_DAYS or y.std() == 0 or not (self.r2_oos(X, y, purge=self.LAGS) >= self.MIN_R2):
+            return None
+        load = X.sum(axis=1)
+        return (*self.fit(X, y), float(np.median(load[load > 0])) if (load > 0).any() else 1.0)
 
     def explained(self, marker: pd.Series) -> pd.Series:
-        """the part of each morning's marker the training before it explains (0 where there is no strain yet)"""
-        return (self.slope(marker) * self.strain.reindex(marker.index)).fillna(0.0)
+        """the part of each morning's marker the training before it explains, against an average day, scaled by the
+        load above usual of the LAGS days before against a typical loaded morning's (at most 1): none after a week off
+        the bike. 2026-12-15, one rider: mornings without recent load sat lower (HRV -0.67 SD: breaks, illness, and
+        plasma volume after training lifts HRV for days), so against an average day a week off would have excused a
+        low HRV (0.3 SD that morning); against a rested morning instead, a normal HRV in the days after training read
+        low (HRV under -1 SD on 27 % of mornings, 19 % raw). Faded: 18 %, a week off excuses ~0. 0 without a clear
+        response or before there is load to read."""
+        model = self.response(marker)
+        if model is None:
+            return pd.Series(0.0, marker.index)
+        mu, sd, _, b, typical = model
+        X = self.X.reindex(marker.index).to_numpy(float)
+        share = np.clip(np.nansum(X, axis=1) / typical, 0.0, 1.0)
+        return pd.Series(share * (((X - mu) / sd) @ b), marker.index).fillna(0.0)
 
 
 class RecoveryTrend:
@@ -99,6 +169,7 @@ class MorningSigns:
     RHR_LOW_BPM = 3             # resting HR this far below usual: a sign only together with a low HRV
     VERY_SHORT_H, TWO_NIGHTS_H = 5.5, 6.5
     DEEP_TSB = -30
+    WEEK_OFF, WEEK_WAY_OFF = 0.5, 1.0   # HRV's 7 nights this many SDs under the 90 days before: 1 / 2 points
 
     EXPLAINED = ("hrv_z", "body_battery_max_z")     # judged with the load of the days before taken out (LoadResponse)
     WORTH_SAYING = 0.3          # that much of a z (or 1 bpm) explained by load: said in the sign's text
@@ -131,6 +202,7 @@ class MorningSigns:
         if hz is not None:
             self.add("HRV", 2 if hz <= -2 else 1 if hz <= -1 else 0,
                      f"HRV {'very low' if hz <= -2 else 'low' if hz <= -1 else 'normal'} (z {hz:+.1f}{said})")
+        self.hrv_week()
         if rhr_delta is not None:
             low_both = rhr_delta <= -self.RHR_LOW_BPM and hz is not None and hz <= -1
             pts = 2 if rhr_delta >= self.RHR_WAY_UP_BPM else 1 if rhr_delta >= self.RHR_UP_BPM or low_both else 0
@@ -149,6 +221,19 @@ class MorningSigns:
             late = late_bedtimes(self.d, self.today)
             self.add("Bedtime", bool(late), f"bedtime {late} min later than usual two nights running (tiredness "
                                             "pushes your bedtime)" if late else "bedtime as usual")
+
+    def hrv_week(self) -> None:
+        """HRV's last 7 nights against your level of the 90 days before them (Slump.week_off), beside the night's
+        sign (one night against a 28-day baseline, which follows a slide of weeks down: 2026-12-15 it said normal
+        with the week's HRV 0.7 SD under the months before). WEEK_OFF SDs under: 1 point (outside the smallest
+        worthwhile change of HRV-guided training, 0.5 SD: Plews et al. 2012), WEEK_WAY_OFF: 2."""
+        if "hrv" not in self.d or self.last("hrv") is None:
+            return
+        z = Slump.week_off(self.d["hrv"].astype(float)).get(self.today, np.nan)
+        if np.isfinite(z):
+            pts = 2 if z <= -self.WEEK_WAY_OFF else 1 if z <= -self.WEEK_OFF else 0
+            self.add("HRV 7-day", pts, f"HRV over 7 nights {abs(z):.1f} SD {'below' if z < 0 else 'above'} your level "
+                     f"of the {Slump.BASE_DAYS} days before")
 
     def sleep(self) -> None:
         sl = self.d["sleep_h"].dropna()
@@ -310,33 +395,50 @@ def late_bedtimes(d: pd.DataFrame, today: pd.Timestamp) -> int:
 
 class Slump:
     """A decline over weeks, not one bad morning: the plan's answer is a recovery week and no tests, not one easy day.
-    Each morning three signs are read on rolling windows (all days at once):
+    Each morning four signs are read on rolling windows (all days at once):
     * recovery: HRV's or resting HR's mean over the last DAYS mornings OFF SDs from its BASE_DAYS baseline, a
       baseline that ends before those mornings - the analysis' own 28-day baselines follow a slide of weeks down,
       so they can't see one;
     * sleep: under SLEEP_NEED_H a night over SLEEP_DAYS nights (adults need 7 h or more: AASM / SRS consensus,
       Watson et al. 2015), or bedtimes LATE_BED_H later than the year's usual;
     * fitness: the physiological model's (geometric mean of CP, LT1, MAP) sliding over FIT_DAYS, faster than the
-      stall marker's STALL_PER_WEEK (models.plateau_review) - at any load, not only while it's held.
-    Two together are a slump. It lifts on the trend, not at the first good morning: the recovery markers back within
-    LIFT_OFF SDs (it came on at OFF: room between the two, so it doesn't flicker) and LIFT_GREEN of the last 4
+      stall marker's STALL_PER_WEEK (models.plateau_review) - at any load, not only while it's held;
+    * riding: under RIDE_SHARE of the hours the plan had over the last RIDE_DAYS (sessions skipped or cut short: an
+      early behavioural sign of overreaching and of motivation running low). Against the plan, not your past
+      weeks, so the lighter plan of a slump doesn't keep it going. Only where the plan state remembers those days.
+    Two together are a slump; sleep counts only with the recovery sign (sleep alone forecast neither fitness falls
+    nor unplanned breaks in SlumpCheck.windows), so a slump needs a sign of the body or of the riding. Each sign
+    also has a near version, short of it (recovery LIFT_OFF SDs off, fitness not rising, riding under RIDE_NEAR of
+    the plan; short sleep with the near recovery sign). NEEDED near signs together hold a slump: it lifts
+    after LIFT_DAYS mornings in a row without them (2026-12-15: a single clear morning had lifted one while HRV
+    and sleep were still down) or MAX_DAYS after its last morning with the signs, and LIFT_GREEN of the last 4
     mornings green. While it lasts: amber, EASY_DAYS easy from each morning, a day at most DAY_LOAD x CTL; tests
-    and all-out efforts wait until TEST_HOLD_DAYS after its last morning. Then a gentler restart for RESTART_DAYS:
+    and all-out efforts wait until TEST_HOLD_DAYS after its end. Then a gentler restart for RESTART_DAYS:
     RESTART_QUALITY quality session a week and that one RESTART_KIND (no VO2max, anaerobic or threshold work yet: ease
-    in), intervals RESTART_STEP below your level (the volume restarts lower on its own: VolumeRamp grows from your
-    recent load). The thresholds are the codebase's, for every rider."""
+    in), intervals RESTART_STEP below your level. Through the slump and the restart the hours start from what you
+    rode, not the plan's starting hours, and don't grow; the long ride at most RESTART_RIDE_SHARE of your longest
+    recent day (VolumeRamp hold: "hold_days").
+    A watch, short of a slump: NEEDED near signs on WATCH_MIN of the last WATCH_DAYS mornings. The hours don't grow
+    for WATCH_HOLD_DAYS (no longer long ride, no push week); sessions stay as planned. The thresholds are the
+    codebase's, for every rider."""
     DAYS = 7
     BASE_DAYS, BASE_MIN = 90, 30
     OFF = 1.0
-    LIFT_OFF = 0.5                    # ... back within this many: lifted (RecoveryTrend's STILL)
+    LIFT_OFF = 0.5                    # near: this many SDs off (RecoveryTrend's STILL)
     SLEEP_DAYS, SLEEP_MIN = 14, 7
     SLEEP_NEED_H = 7.0
     YEAR = 365
     FIT_DAYS = 28
     STALL_PER_WEEK = 0.2              # % a week (PlateauReview.STALL_PER_WEEK)
+    NEAR_PER_WEEK = 0.0               # near: fitness not rising
     FITNESS = ("cp", "lt1", "map")
+    RIDE_DAYS, RIDE_MIN_DAYS = 14, 10     # riding: the plan's last RIDE_DAYS, at least RIDE_MIN_DAYS of them known
+    RIDE_SHARE, RIDE_NEAR = 0.7, 0.85     # ... hours ridden under this share of the hours planned (near: RIDE_NEAR)
+    RIDE_MIN_H = 3.0                      # ... of at least this many planned hours
     NEEDED = 2                        # signs together
     LOOKBACK = 42                     # mornings searched for the slump's last morning with the signs
+    LIFT_DAYS = 3                     # mornings in a row without the near signs: lifted
+    MAX_DAYS = 14                     # ... or this long after its last morning with the signs: on to the restart
     LIFT_GREEN = 3                    # of the last 4 mornings green: lifted
     EASY_DAYS = 7                     # a recovery week from each morning while it lasts
     TEST_HOLD_DAYS = 7
@@ -344,16 +446,33 @@ class Slump:
     RESTART_QUALITY = 1               # ... quality sessions a week
     RESTART_KIND = "tempo"            # ... and its kind
     RESTART_STEP = 1                  # ... interval levels below yours
+    RESTART_RIDE_SHARE = 0.5          # ... the long ride at most this share of your longest recent day
     DAY_LOAD = 0.75                   # x CTL a day: over 5 riding days about half a steady week (7 x CTL)
+    WATCH_DAYS, WATCH_MIN = 7, 5      # near signs on WATCH_MIN of the last WATCH_DAYS mornings: a watch
+    WATCH_HOLD_DAYS = 7               # ... the hours don't grow for this long from each such morning
 
-    def __init__(self, daily: pd.DataFrame, fitness: pd.Series | None = None):
+    def __init__(self, daily: pd.DataFrame, fitness: pd.Series | None = None, planned: pd.Series | None = None):
+        """planned: the hours the plan had on each past day (PlanState.planned_hours), the riding sign's"""
         self.d = daily
         self.fit = fitness
-        signs = {"recovery": self.recovery(), "sleep": self.sleep(), "fitness": self.sliding()}
-        self.signs = pd.DataFrame({k: v.reindex(daily.index).fillna(False).astype(bool) for k, v in signs.items()})
+        self.planned = planned
+        self.short = self.frame({"sleep": self.sleep()})["sleep"]
+        signs = {"recovery": self.recovery(), "fitness": self.sliding(), "riding": self.riding_share() < self.RIDE_SHARE}
+        near = {"recovery": self.recovery(self.LIFT_OFF), "fitness": self.sliding(self.NEAR_PER_WEEK),
+                "riding": self.riding_share() < self.RIDE_NEAR}
+        self.signs = self.with_sleep(self.frame(signs))
+        self.near = self.with_sleep(self.frame(near))
         self.on = self.signs.sum(axis=1) >= self.NEEDED
-        relaxed = self.signs.assign(recovery=self.recovery(self.LIFT_OFF).reindex(daily.index).fillna(False))
-        self.held = relaxed.sum(axis=1) >= self.NEEDED     # not lifted yet (on: held too)
+        self.held = self.near.sum(axis=1) >= self.NEEDED     # not lifted yet (on: held too)
+        self.watch = self.held.astype(int).rolling(self.WATCH_DAYS, min_periods=1).sum() >= self.WATCH_MIN
+
+    def frame(self, signs: dict) -> pd.DataFrame:
+        return pd.DataFrame({k: v.reindex(self.d.index).fillna(False).astype(bool) for k, v in signs.items()})
+
+    def with_sleep(self, signs: pd.DataFrame) -> pd.DataFrame:
+        """short sleep counts as a sign only on mornings with the recovery sign too (SlumpCheck.windows: sleep alone
+        forecast neither fitness falls nor unplanned breaks)"""
+        return signs.assign(sleep=self.short & signs["recovery"])[["recovery", "sleep", "fitness", "riding"]]
 
     @classmethod
     def fitness_of(cls, states: pd.DataFrame | None) -> pd.Series | None:
@@ -370,9 +489,14 @@ class Slump:
 
     def off_by(self, col: str) -> pd.Series:
         """the last DAYS mornings' mean against the BASE_DAYS before them, in SDs of those mornings"""
-        x = self.column(col)
-        week = x.rolling(self.DAYS, min_periods=self.DAYS // 2 + 1).mean()
-        before = x.shift(self.DAYS).rolling(self.BASE_DAYS, min_periods=self.BASE_MIN)
+        return self.week_off(self.column(col))
+
+    @classmethod
+    def week_off(cls, x: pd.Series, days: int | None = None) -> pd.Series:
+        """`x`'s mean over the last `days` mornings (DAYS) against the BASE_DAYS before them, in SDs of those"""
+        days = days or cls.DAYS
+        week = x.rolling(days, min_periods=days // 2 + 1).mean()
+        before = x.shift(days).rolling(cls.BASE_DAYS, min_periods=cls.BASE_MIN)
         return (week - before.median()) / before.std().replace(0, np.nan)
 
     def recovery(self, off: float | None = None) -> pd.Series:
@@ -401,8 +525,24 @@ class Slump:
         slope = y.rolling(**roll).cov(t) / t.rolling(**roll).var()
         return (np.exp(slope * 7) - 1) * 100
 
-    def sliding(self) -> pd.Series:
-        return self.fit_per_week() < -self.STALL_PER_WEEK
+    def sliding(self, per_week: float | None = None) -> pd.Series:
+        return self.fit_per_week() < -(self.STALL_PER_WEEK if per_week is None else per_week)
+
+    def ridden_planned(self) -> tuple[pd.Series, pd.Series]:
+        """hours ridden and hours planned over the last RIDE_DAYS, on the days the plan state remembers (NaN where
+        it remembers fewer than RIDE_MIN_DAYS of them)"""
+        if self.planned is None or not len(self.planned):
+            nan = pd.Series(np.nan, self.d.index)
+            return nan, nan
+        plan = self.planned.reindex(self.d.index)
+        rode = self.column("hours").fillna(0.0).where(plan.notna())
+        roll = dict(window=self.RIDE_DAYS, min_periods=self.RIDE_MIN_DAYS)
+        return rode.rolling(**roll).sum(), plan.rolling(**roll).sum()
+
+    def riding_share(self) -> pd.Series:
+        """hours ridden / hours planned over the last RIDE_DAYS (NaN under RIDE_MIN_H planned or unknown)"""
+        rode, plan = self.ridden_planned()
+        return rode / plan.where(plan >= self.RIDE_MIN_H)
 
     def bedtime_goal(self, today: pd.Timestamp) -> float | None:
         """the year's median bedtime on the nights you slept SLEEP_NEED_H or more (hours on the evening scale)"""
@@ -417,26 +557,31 @@ class Slump:
         m = int(round(h * 60)) % (24 * 60)
         return f"{m // 60:02d}:{m % 60:02d}"
 
-    def texts(self, today: pd.Timestamp) -> list[str]:
-        """the signs on this morning, in words"""
+    def texts(self, today: pd.Timestamp, near: bool = False) -> list[str]:
+        """the signs on this morning in words (near: the near signs, the watch's)"""
+        on, off = (self.near, self.LIFT_OFF) if near else (self.signs, self.OFF)
         out = []
-        if self.signs.at[today, "recovery"]:
+        if on.at[today, "recovery"]:
             for col, name, sign, word in (("hrv", "HRV", -1, "below"), ("rhr", "resting HR", 1, "above")):
                 z = self.off_by(col).get(today, np.nan)
-                if np.isfinite(z) and sign * z >= self.OFF:
+                if np.isfinite(z) and sign * z >= off:
                     out.append(f"{name} {abs(z):.1f} SD {word} your level of the {self.BASE_DAYS} days before, "
                                f"over the last {self.DAYS} mornings")
-        if self.signs.at[today, "sleep"]:
+        if on.at[today, "sleep"]:
             s, late = self.sleep_mean().get(today, np.nan), self.bed_late().get(today, np.nan)
             parts = ([f"{s:.1f} h a night over {self.SLEEP_DAYS} nights"] if s < self.SLEEP_NEED_H else []) + \
                 ([f"bedtimes {late * 60:.0f} min later than your usual"] if late >= LATE_BED_H else [])
             out.append("sleep: " + ", ".join(parts))
-        if self.signs.at[today, "fitness"]:
-            out.append(f"fitness sliding {self.fit_per_week().get(today):+.1f} % a week over {self.FIT_DAYS} days")
+        if on.at[today, "fitness"]:
+            word = "not rising" if near and self.fit_per_week().get(today) >= -self.STALL_PER_WEEK else "sliding"
+            out.append(f"fitness {word} ({self.fit_per_week().get(today):+.1f} % a week over {self.FIT_DAYS} days)")
+        if on.at[today, "riding"]:
+            rode, plan = (x.get(today, np.nan) for x in self.ridden_planned())
+            out.append(f"rode {rode:.1f} h of the {plan:.1f} h planned over the last {self.RIDE_DAYS} days")
         return out
 
     def sleep_note(self, today: pd.Timestamp) -> str | None:
-        if today not in self.signs.index or not self.signs.at[today, "sleep"]:
+        if today not in self.short.index or not self.short.at[today]:
             return None
         goal = self.bedtime_goal(today)
         return (f"Sleep is short ({self.sleep_mean().get(today, np.nan):.1f} h a night over {self.SLEEP_DAYS} nights): "
@@ -444,40 +589,141 @@ class Slump:
                 + (f"; on your nights of {self.SLEEP_NEED_H:.0f} h+ you were in bed by {self.clock(goal)}" if goal else ""))
 
     def apply(self, today: pd.Timestamp, ready: dict) -> dict:
-        """`ready` with the slump's answer: "slump" {on, since, signs, test_hold_days}, reasons, easy_days, notes.
-        Needs ready["mornings"] (sustained) to decide whether it has lifted."""
+        """`ready` with the slump's answer: "slump" {on, lifted, watch, since, signs, test_hold_days, restart_days,
+        hold_days}, reasons, easy_days, notes. Needs ready["mornings"] (sustained) to decide whether it has lifted."""
         if today not in self.on.index:
             return ready
         note = self.sleep_note(today)
         ready = {**ready, "notes": ready.get("notes", []) + ([note] if note else [])}
         recent = self.on.loc[today - pd.Timedelta(days=self.LOOKBACK - 1):today]
         if not recent.any():
-            return ready
+            return self.watched(today, ready)
         last = recent.index[recent.to_numpy()][-1]
-        after = ~self.held.loc[last:today].to_numpy()           # lifted where the held run first breaks
-        end = self.held.loc[last:today].index[after.argmax() - 1] if after.any() else today
+        held = self.held.loc[last:today].to_numpy()
+        clear = len(held) - 1 - int(np.flatnonzero(held)[-1]) if held.any() else len(held)   # mornings in a row
+        lifted = clear >= self.LIFT_DAYS or (today - last).days >= self.MAX_DAYS
+        end = today - pd.Timedelta(days=clear) if clear >= self.LIFT_DAYS else \
+            min(today, last + pd.Timedelta(days=self.MAX_DAYS))
         greens = sum(m["status"] == "green" for m in ready.get("mornings", [])[-4:])
-        on = not after.any() or ((today - last).days < self.DAYS and greens < self.LIFT_GREEN)
+        on = not lifted or ((today - last).days < self.DAYS and greens < self.LIFT_GREEN)
         run = self.on.loc[:last][::-1]
         since = run.index[(~run).to_numpy().argmax() - 1] if (~run).any() else run.index[-1]
         if not on:
             hold = max((end - today).days + self.TEST_HOLD_DAYS + 1, 0)
             restart = (end - today).days + self.RESTART_DAYS + 1
             if restart <= 0:
-                return ready
+                return self.watched(today, ready)
             words = [f"tests and all-out efforts wait until {(today + pd.Timedelta(days=hold)).date()}"] if hold else []
             words.append(f"until {(today + pd.Timedelta(days=restart)).date()} a gentle restart: "
                          f"{self.RESTART_QUALITY} {self.RESTART_KIND} session a week (no VO2max yet), a step below "
-                         "your level")
-            return {**ready, "slump": {"on": False, "since": str(since.date()), "lifted": True, "signs": [],
-                                       "test_hold_days": hold, "restart_days": restart},
+                         "your level, your hours as you have been riding them and a shorter long ride")
+            return {**ready, "slump": {"on": False, "since": str(since.date()), "lifted": True, "watch": False,
+                                       "signs": [], "test_hold_days": hold, "restart_days": restart,
+                                       "hold_days": restart},
                     "notes": ready["notes"] + ["the slump has lifted: " + "; ".join(words)]}
-        signs = self.texts(today) or ["easing, but not back to your level yet, or not 3 of the last 4 mornings green"]
+        signs = (self.texts(today) if self.signs.loc[today].sum() >= self.NEEDED else self.texts(today, near=True)) \
+            or ["easing, but not 3 of the last 4 mornings green yet"]
         why = (f"a slump since {since.date()} (" + "; ".join(signs) + "): a recovery week - easy riding only, "
                "no tests until it lifts and a week after")
         status = "red" if ready.get("status") == "red" else "amber"
         return {**ready, "status": status, "reasons": ready.get("reasons", []) + [why],
                 "easy_days": max(ready.get("easy_days", 0), self.EASY_DAYS),
-                "slump": {"on": True, "since": str(since.date()), "lifted": False, "signs": signs,
+                "slump": {"on": True, "since": str(since.date()), "lifted": False, "watch": False, "signs": signs,
                           "test_hold_days": self.EASY_DAYS + self.TEST_HOLD_DAYS,
-                          "restart_days": self.EASY_DAYS + self.RESTART_DAYS}}
+                          "restart_days": self.EASY_DAYS + self.RESTART_DAYS,
+                          "hold_days": self.EASY_DAYS + self.RESTART_DAYS}}
+
+    def watched(self, today: pd.Timestamp, ready: dict) -> dict:
+        """`ready` with the watch, if it's on this morning: the hours don't grow for WATCH_HOLD_DAYS, a note"""
+        if not self.watch.get(today, False):
+            return ready
+        run = self.watch.loc[:today][::-1]
+        since = run.index[(~run).to_numpy().argmax() - 1] if (~run).any() else run.index[-1]
+        signs = self.texts(today, near=True) or [f"signs on {self.WATCH_MIN} of the last {self.WATCH_DAYS} mornings"]
+        note = ("early signs of overreaching (" + "; ".join(signs) + "): your hours stay at what you have been "
+                "riding this week - no longer long ride, no harder week. Sessions as planned")
+        return {**ready, "notes": ready["notes"] + [note],
+                "slump": {"on": False, "lifted": False, "watch": True, "since": str(since.date()), "signs": signs,
+                          "test_hold_days": 0, "restart_days": 0, "hold_days": self.WATCH_HOLD_DAYS}}
+
+
+class Plateau:
+    """Fitness not rising while the load holds: the load has stopped working (PlateauReview's stall, read each
+    morning). On a morning when CTL has held for HOLD_DAYS near its top (LoadTrend's hold: its lowest NEAR_HIGH of
+    the last HIGH_DAYS' highest or above, moving less than LEVEL_PER_WEEK of itself a week) and the model's fitness
+    rose less than Slump.STALL_PER_WEEK a week over Slump.FIT_DAYS, with no slump near. A slump, its restart or a
+    watch answers instead (their signs say the body, not the stimulus, is the matter), and a slump after the
+    plateau's first morning replaces its answer for good.
+    The plan's answer, from the Monday after its first morning: a recovery week (the hold's gains land, the head
+    clears; the season's own recovery week if one starts within 2 weeks), then FOCUS_DAYS of a new stimulus - the
+    hard type you rode most through the hold swapped for one from the other end of the intensity range (SWAP) - and
+    the long ride your own way (no targets: outdoors, a group ride, a new route; for the motivation). The next answer
+    comes CYCLE_DAYS after one at the earliest, so a block has time to show."""
+    HOLD_DAYS = 28
+    FOCUS_DAYS = 28
+    CYCLE_DAYS = 7 + 14 + FOCUS_DAYS      # to the Monday after, a recovery week (or 2 to the season's), the block
+    SWAP = {"tempo": "vo2max", "sweetspot": "vo2max", "threshold": "vo2max", "vo2max": "threshold",
+            "anaerobic": "threshold"}
+    OWN_WAY = ("Ride it your own way: outdoors, a group ride, a new route - no targets, as long as it stays mostly "
+               "easy. A plateau block: a change of scene helps the body and the head.")
+
+    def __init__(self, slump: Slump, acts: pd.DataFrame | None = None):
+        """slump: the morning's Slump (its days, fitness trend and held mornings); acts: your rides (their
+        classifier label in "workout"), for the type you rode most through the hold"""
+        self.slump = slump
+        self.acts = acts
+        ctl = slump.column("ctl")
+        roll = dict(window=self.HOLD_DAYS, min_periods=self.HOLD_DAYS)
+        top = ctl.rolling(LoadTrend.HIGH_DAYS, min_periods=1).max()
+        move = (ctl - ctl.shift(self.HOLD_DAYS - 1)).abs() / (self.HOLD_DAYS - 1) * 7
+        held = (ctl.rolling(**roll).min() >= LoadTrend.NEAR_HIGH * top) & \
+            (move <= LoadTrend.LEVEL_PER_WEEK * ctl.rolling(**roll).mean())
+        stalled = slump.fit_per_week() < Slump.STALL_PER_WEEK
+        self.on = (held & stalled & ~slump.held).fillna(False).astype(bool)
+
+    def starts(self) -> pd.DatetimeIndex:
+        """the first morning of each answer: a run's first, then every CYCLE_DAYS while it goes on, none within
+        CYCLE_DAYS of the one before (a few runs: a loop over them, not the days)"""
+        on = self.on.to_numpy()
+        edge = np.diff(np.r_[0, on.astype(np.int8), 0])
+        a, b = np.flatnonzero(edge == 1), np.flatnonzero(edge == -1)
+        out, last = [], -self.CYCLE_DAYS
+        for i, j in zip(a, b):
+            for k in range(max(i, last + self.CYCLE_DAYS), j, self.CYCLE_DAYS):
+                out.append(k)
+                last = k
+        return self.on.index[out]
+
+    def stale(self, since: pd.Timestamp) -> str | None:
+        """the hard type you rode most through the hold before `since` (of SWAP's), or None"""
+        a = self.acts
+        if a is None or not len(a) or "workout" not in a or "date" not in a:
+            return None
+        days = pd.to_datetime(a["date"])
+        kind = a["workout"][(days > since - pd.Timedelta(days=self.HOLD_DAYS)) & (days <= since)]
+        n = kind[kind.isin(list(self.SWAP))].value_counts()
+        return str(n.index[0]) if len(n) else None
+
+    def apply(self, today: pd.Timestamp, ready: dict) -> dict:
+        """`ready` with the plateau's answer while it lasts: "plateau" {since, recovery_week (its Monday), stale,
+        fresh, fit_per_week}, a note"""
+        if ready.get("slump") or today not in self.on.index:
+            return ready
+        s = self.starts()
+        s = s[s <= today]
+        if not len(s):
+            return ready
+        since = s[-1]
+        monday = since + pd.Timedelta(days=7 - since.weekday())
+        if today >= monday + pd.Timedelta(days=14 + self.FOCUS_DAYS) or self.slump.on.loc[since:today].any():
+            return ready                                     # over, or a slump since: its answer replaced this one
+        stale = self.stale(since)
+        fresh = self.SWAP.get(stale)
+        pace = float(self.slump.fit_per_week().get(since, np.nan))
+        swap = f", {LABELS.get(stale, stale)} swapped for {LABELS.get(fresh, fresh)}" if fresh else ""
+        note = (f"a plateau: your load has held {self.HOLD_DAYS // 7} weeks and your fitness isn't rising "
+                f"({pace:+.1f} % a week) - a recovery week from {monday.date()}, then {self.FOCUS_DAYS // 7} weeks of "
+                f"something new{swap}, and the long rides your own way")
+        return {**ready, "notes": ready.get("notes", []) + [note],
+                "plateau": {"since": str(since.date()), "recovery_week": str(monday.date()), "stale": stale,
+                            "fresh": fresh, "fit_per_week": round(pace, 2)}}

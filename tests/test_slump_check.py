@@ -48,5 +48,12 @@ def test_the_check_finds_a_signal_where_there_is_one_and_reads_both_at_the_rules
         assert r["auc_regression"] > 0.75 and r["rule"]["episodes"] == r["regression_at_rule_rate"]["episodes"] > 0
         assert abs(r["rule"]["alert_share"] - r["regression_at_rule_rate"]["alert_share"]) < 0.01
         assert r["weights"][0][0].startswith("hrv_")    # (windows overlap: their signs can split, the lead is HRV)
+        assert r["watch"]["episodes"] == r["rule"]["episodes"] and r["watch"]["alert_share"] >= r["rule"]["alert_share"]
+        w = r["windows"]["scores"]
+        assert abs(w["sleep_14d"]["auc"] - 0.5) <= w["sleep_14d"]["null_95"]     # sleep: nothing beyond chance
+        assert set(r["windows"]["watch"]) == {f"{k} of {n}" for k, n in SlumpCheck.WATCH_RULES}
+    w = out["fall"]["windows"]["scores"]                 # the dip lasts 3 weeks and the fall follows it: a week or
+    assert w["recovery_7d"]["auc"] > w["recovery_1d"]["auc"] and w["recovery_7d"]["auc"] > 0.7   # two sees it
+    assert w["recovery_7d"]["auc"] - 0.5 > w["recovery_7d"]["null_95"]           # beyond chance
     flat = SlumpCheck(d, None, [])                       # nothing to check against
     assert flat.run()["fall"]["note"] == "too few outcome days to check" and flat.run()["fall"]["weights"] == []

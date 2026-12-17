@@ -65,10 +65,24 @@ def test_the_report_has_versions_model_athletes_and_folders(tmp_path: Path):
     (proj.reports / "plan").mkdir()
     plan = {"generated": "2026-12-11T07:00", "readiness": {"status": "amber", "slump": {
         "on": True, "lifted": False, "since": "2026-12-05", "signs": ["HRV ...", "sleep ..."], "test_hold_days": 14,
-        "restart_days": 21}}}
+        "restart_days": 21, "hold_days": 21}}}
     (proj.reports / "plan" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     m = facts(Diagnostics(proj).report())["model"]
-    assert m["Slump (a decline over weeks)"]["value"] == ("on since 2026-12-05, 2 signs; tests and all-out efforts wait 14 days, gentle restart 21 days")
+    assert m["Slump (a decline over weeks)"]["value"] == ("on since 2026-12-05, 2 signs; tests and all-out efforts "
+                                                         "wait 14 days, gentle restart 21 days, hours held 21 days")
+    plan["readiness"]["slump"] = {"on": False, "lifted": False, "watch": True, "since": "2026-11-30",
+                                  "signs": ["HRV ...", "sleep ..."], "hold_days": 7}
+    (proj.reports / "plan" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    m = facts(Diagnostics(proj).report())["model"]
+    assert m["Slump (a decline over weeks)"]["value"] == "watch since 2026-11-30, 2 signs; hours held 7 days"
+    assert m["Plateau (fitness not rising at a held load)"]["value"] == "none (plan of 2026-12-11)"
+    plan["readiness"]["plateau"] = {"since": "2026-12-02", "recovery_week": "2026-12-07", "stale": "threshold",
+                                    "fresh": "vo2max", "fit_per_week": -0.12}
+    (proj.reports / "plan" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    m = facts(Diagnostics(proj).report())["model"]
+    assert m["Plateau (fitness not rising at a held load)"]["value"] == ("since 2026-12-02 (fitness -0.1 % a week); "
+                                                                       "recovery week from 2026-12-07, then "
+                                                                       "threshold -> vo2max")
 
 
 def test_what_may_be_shared_leaves_out_folders_and_names(tmp_path: Path):

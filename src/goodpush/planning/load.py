@@ -39,21 +39,30 @@ class VolumeRamp:
     ahead (a recovery week or phase adds none: the week after it is at most GROWTH above the last loading week);
     one day's riding the same way from the longest day of those weeks. Each re-plan starts again from what you
     rode. Without any history: no limit. `start_hours`: the week to start from when it's more than that average
-    (the plan setting plan_starting_hours: what you know you can ride already)."""
+    (the plan setting plan_starting_hours: what you know you can ride already).
+    `hold_until`: through a slump, its restart or a watch (readiness.Slump "hold_days") the weeks starting before it
+    are held at what you rode (no growth) and the build-up after it starts from there - start_hours doesn't apply
+    (2026-12-15: it had kept a falling rider's plan at the setting's hours); `ride_share` of the longest recent day
+    caps a day (the restart's shorter long ride)."""
     GROWTH = 0.10
     LOOKBACK_WEEKS = 4
     MIN_WEEK_H = 3.0         # after a break: never below this a week ...
     MIN_RIDE_H = 1.5         # ... or a day
 
     def __init__(self, daily: pd.DataFrame, today: pd.Timestamp, days: pd.DataFrame | None = None,
-                 start_hours: float = 0.0):
+                 start_hours: float = 0.0, hold_until: pd.Timestamp | None = None, ride_share: float = 1.0):
         """days: the plan's day table (Season.day_table: type, recovery) - which weeks ahead are loading weeks;
         without it every week is."""
-        self.start = (today - pd.Timedelta(days=today.weekday())).normalize()       # this week's Monday
+        self.start = self.monday(today)                       # this week's Monday
+        self.hold_until = None if hold_until is None else pd.Timestamp(hold_until).normalize()
+        if self.hold_until is not None:
+            start_hours = 0.0
         self.growth_weeks = None
         if days is not None and len(days):
             monday = days.index - pd.to_timedelta(days.index.day_of_week, unit="D")
             load = (~days["recovery"].astype(bool) & days["type"].ne("recovery")).groupby(monday).first()
+            if self.hold_until is not None:
+                load &= load.index >= self.hold_until          # held weeks add no growth
             self.growth_weeks = 1 + load.cumsum().shift(fill_value=0).astype(int)   # 1 + loading weeks before
         past = daily.loc[self.start - pd.Timedelta(weeks=self.LOOKBACK_WEEKS): self.start - pd.Timedelta(days=1)]
         if not len(past):
@@ -64,15 +73,27 @@ class VolumeRamp:
         weeks = min(self.LOOKBACK_WEEKS, max(1.0, (past.index[-1] - past.index[0]).days / 7 + 1 / 7))
         ride = past["ride_hours"] if "ride_hours" in past else past["hours"]
         self.week_h = max(self.MIN_WEEK_H, start_hours, float(past["hours"].sum()) / weeks)
-        self.ride_h = max(self.MIN_RIDE_H, float(ride.max()))
+        self.ride_h = max(self.MIN_RIDE_H, ride_share * float(ride.max()))
+
+    @staticmethod
+    def monday(d: pd.Timestamp) -> pd.Timestamp:
+        d = pd.Timestamp(d).normalize()
+        return d - pd.Timedelta(days=d.weekday())
+
+    def held(self, d: pd.Timestamp) -> bool:
+        """the week of `d` starts before hold_until: held at what you rode"""
+        return self.hold_until is not None and self.monday(d) < self.hold_until
 
     def steps(self, d: pd.Timestamp) -> int:
-        """steps of growth by the week of `d`: 1 this week, one more after each loading week."""
-        d = pd.Timestamp(d).normalize()
-        monday = d - pd.Timedelta(days=d.weekday())
+        """steps of growth by the week of `d`: 1 this week, one more after each loading week; 0 in a held week."""
+        if self.held(d):
+            return 0
+        monday = self.monday(d)
         if self.growth_weeks is not None and monday in self.growth_weeks.index:
             return int(self.growth_weeks[monday])
-        return max(0, (monday - self.start).days // 7) + 1
+        first = self.start if self.hold_until is None else \
+            max(self.start, self.monday(self.hold_until + pd.Timedelta(days=6)))     # the first week not held
+        return max(0, (monday - first).days // 7) + 1
 
     def week_cap(self, d: pd.Timestamp) -> float:
         """most hours for the week of `d`."""
@@ -80,8 +101,8 @@ class VolumeRamp:
 
     def week_steady(self, d: pd.Timestamp) -> float:
         """the hours the week of `d` should reach: what you have been riding, +GROWTH after each loading week
-        (one step below `week_cap`) - steady growth of time on the bike."""
-        return self.week_h * (1 + self.GROWTH) ** (self.steps(d) - 1)
+        (one step below `week_cap`) - steady growth of time on the bike; a held week what you rode."""
+        return self.week_h * (1 + self.GROWTH) ** max(self.steps(d) - 1, 0)
 
     def ride_cap(self, d: pd.Timestamp) -> float:
         """most minutes of riding on day `d`."""

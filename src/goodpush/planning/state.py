@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -115,6 +116,16 @@ class PlanState(dict):
             if old.get("manual") and old.get("type") == w.type:
                 new.update({k: old[k] for k in ("status", "manual", "ride", "compliance", "step") if k in old})
             self["planned"][key] = new
+
+    def planned_hours(self, today: pd.Timestamp) -> pd.Series:
+        """the hours the plan had on each day before `today`, as it last had them (a day you didn't ride keeps its
+        planned session; rest days 0): Slump's riding sign. Days the plan state doesn't remember are missing."""
+        td = str(today.date())
+        past = [(k[:10], float(p.get("minutes") or 0) / 60) for k, p in self["planned"].items() if k[:10] < td]
+        if not past:
+            return pd.Series(dtype=float)
+        days, hours = zip(*past)
+        return pd.Series(hours, pd.to_datetime(list(days))).groupby(level=0).sum().sort_index()
 
     # --- interval levels -----------------------------------------------------------------
     @staticmethod
@@ -664,11 +675,16 @@ class PlanState(dict):
             return r.get("sig") == sig or not Workout.differs(r["session"], new)
         return r == sig                      # an older entry: its signature only
 
-    def accept_or_propose(self, workouts: list[Workout], today: pd.Timestamp) -> tuple[list[Workout], list]:
+    HELD_WHY = "lighter: your hours are held at what you have been riding (signs of overreaching)"
+
+    def accept_or_propose(self, workouts: list[Workout], today: pd.Timestamp,
+                          held: Callable[[pd.Timestamp], bool] | None = None) -> tuple[list[Workout], list]:
         """What you accepted stays; a material difference in the next PROPOSE_DAYS becomes a proposal.
         New days, days further out, small tweaks, readiness changes, locked sessions and a test that
-        is no longer due (it follows your test history) go straight in.
-        A rejected version isn't proposed again unless the plan's version moves materially from it."""
+        is no longer due (it follows your test history) go straight in; so does a lighter session on a day `held`
+        says the hours are held (a slump or a watch: VolumeRamp.held - 2026-12-15: the cut had waited as a proposal
+        while the 4-h ride stayed). A rejected version isn't proposed again unless the plan's version moves
+        materially from it."""
         acc, rej = self.setdefault("accepted", {}), self.setdefault("rejected", {})
         near = today + pd.Timedelta(days=PROPOSE_DAYS - 1)
         final, changes = [], []
@@ -677,6 +693,9 @@ class PlanState(dict):
             ds, new = str(w.date.date()), w.to_dict()
             old = acc.get(ds)
             own = ds in mine and not Workout.differs(mine[ds], new)     # your own session, kept: never proposed
+            if old is not None and held is not None and held(w.date) and w.tss() < Workout.from_dict(ds, old).tss() - 1:
+                w.adjusted = w.adjusted or self.HELD_WHY
+                new = w.to_dict()
             if (old is None or own or w.locked or w.adjusted or old.get("adjusted") or w.date > near
                     or w.offset != (old.get("offset") or 0)             # your easier / harder: no need to ask
                     or not Workout.differs(old, new) or (old["type"] in TESTS and w.type != old["type"])):

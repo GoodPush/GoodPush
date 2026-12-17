@@ -261,6 +261,7 @@ class Diagnostics:
             facts.append(Fact("Plateau review (rising / holding / sliding)",
                               f"{v['rising']} / {v['holding']} / {v['sliding']} of {len(holds)} holds"))
         facts.append(Fact("Slump (a decline over weeks)", self.slump()))
+        facts.append(Fact("Plateau (fitness not rising at a held load)", self.plateau()))
         return facts
 
     def slump(self) -> str:
@@ -273,10 +274,24 @@ class Diagnostics:
         if not s:
             return f"none (plan of {str(plan.get('generated') or '')[:10]})"
         n = len(s.get("signs") or [])
-        state = (f"lifted, since {s['since']}" if s.get("lifted") else
-                 f"on since {s['since']}, {n} sign{'s' if n != 1 else ''}")
+        signs = f"{n} sign{'s' if n != 1 else ''}"
+        if s.get("watch"):
+            return f"watch since {s['since']}, {signs}; hours held {s.get('hold_days', 0)} days"
+        state = f"lifted, since {s['since']}" if s.get("lifted") else f"on since {s['since']}, {signs}"
         return (f"{state}; tests and all-out efforts wait {s.get('test_hold_days', 0)} days, "
-                f"gentle restart {s.get('restart_days', 0)} days")
+                f"gentle restart {s.get('restart_days', 0)} days, hours held {s.get('hold_days', 0)} days")
+
+    def plateau(self) -> str:
+        """the last plan's plateau answer (planning.readiness.Plateau): since when, its recovery week, the swap"""
+        plan = self.read_json(self.proj.reports / "plan" / "plan.json")
+        if not plan:
+            return "no plan yet"
+        p = (plan.get("readiness") or {}).get("plateau")
+        if not p:
+            return f"none (plan of {str(plan.get('generated') or '')[:10]})"
+        swap = f"{p['stale']} -> {p['fresh']}" if p.get("fresh") else "no swap (no hard type through the hold)"
+        return (f"since {p['since']} (fitness {p.get('fit_per_week', 0):+.1f} % a week); recovery week from "
+                f"{p['recovery_week']}, then {swap}")
 
     def athletes(self) -> list[Fact]:
         from ..athletes import Athletes

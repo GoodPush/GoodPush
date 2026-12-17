@@ -11,6 +11,8 @@ For every day inside a phase of your season (from today to the end of the last p
   race tapers less), within your hours and each day's time
 * adaptations: a missed key session is made up later that week, an unplanned hard ride moves the
   next key session, and today's readiness trims or swaps the next day or two
+* after a plateau (readiness.Plateau): a recovery week, then a block with the hold's main hard type swapped for
+  another and the long rides your own way
 Your own changes and sessions you ticked off stay as they are.
 """
 from __future__ import annotations
@@ -22,7 +24,7 @@ import pandas as pd
 
 from .load import MAX_TSS_PER_HOUR, RECOVERY_SHARE, LoadModel, VolumeRamp
 from .optimizer import DAY_MINUTES, HARDNESS, SessionOptimizer
-from .readiness import EASY_DAYS, Slump
+from .readiness import EASY_DAYS, Plateau, Slump
 from .season import Season
 from .state import PlanState
 from .workouts import (AT_THRESHOLD_UP, DAYS, EASY_LIMITS, EASY_LIMITS_RECOVERY, HARD_RIDES, KEY_TYPES, LABELS, LADDERS,
@@ -87,6 +89,7 @@ class Scheduler:
         self.chosen = None                       # intensity "model": {day: session type} on key days, set by `plan`
         self.mix_info = None                     # ... and how the choice went (for the plan's log)
         self.restart_until = None                # after a slump: the gentler restart's end (Slump), set by `plan`
+        self.plateau = None                      # after a plateau: (block start, end, stale, fresh) (Plateau), by `plan`
 
     def long_day(self) -> str:
         """The long ride's day: with hours per day the day with the most; among days with as many, your long ride
@@ -115,8 +118,9 @@ class Scheduler:
         days = self.horizon(today, days)
         dt = self.season.day_table(days)
         days = days[dt["phase"].to_numpy() >= 0]
-        dt = dt.loc[days]
-        self.ramp = VolumeRamp(daily, today, dt, float(self.cfg.get("plan_starting_hours") or 0))
+        dt = dt.loc[days].copy()
+        self.plateau = self.plateau_block(dt, ready)
+        self.ramp = self.volume_ramp(daily, today, dt, ready)
         levels = dict(state["levels"])
         extras = self.extras(state, today, days)
         self.chosen = None
@@ -136,8 +140,9 @@ class Scheduler:
             self.apply_readiness(workouts, ready)
         self.easy_before_hard(workouts)
         self.vary(workouts, meta, today, ready, levels)
+        self.own_way(workouts)
         self.max_efforts(workouts, meta, today, ready, acts)
-        final, changes = state.accept_or_propose(workouts, today)
+        final, changes = state.accept_or_propose(workouts, today, self.ramp.held if self.ramp else None)
         changes += state.propose_respec(today)
         self.refresh_weeks(weeks, final, extras, done, ctl, atl)
         state["proposal"] = {"created": str(today.date()), "changes": changes} if changes else None
@@ -189,6 +194,8 @@ class Scheduler:
             if monday in free and not self.restarting(w.date):                               # a base loading week: one hard session
                 kinds = MIX_TYPES if free[monday] > 0 else tuple(k for k in MIX_TYPES if HARDNESS[k] < 2)
                 free[monday] -= 1
+            if self.refocusing(w.date):                                     # a plateau block: not the hold's type
+                kinds = tuple(k for k in kinds if k != self.plateau[2]) or kinds
             cap = self.day_max(w.date)
             cands = [WL.intervals(w.date, k, 0, offsets=self.offsets, lags=self.lags) if recovery[i]
                      else self.fitting_intervals(w.date, k, levels.get(k, 0), cap)
@@ -217,10 +224,53 @@ class Scheduler:
         if self.restarting(start):                       # a gentle restart: one tempo session, nothing harder
             n = min(n, Slump.RESTART_QUALITY)
             mix = [Slump.RESTART_KIND] * len(mix)
+        mix = [self.refocus(start, k) for k in mix]      # a plateau block: the hold's type swapped
         if self.chosen is not None:
             end = start + pd.Timedelta(days=7)
             mix = [k for d, k in sorted(self.chosen.items()) if k and start <= pd.Timestamp(d) < end]
         return mix[:n]
+
+    def volume_ramp(self, daily: pd.DataFrame, today: pd.Timestamp, dt: pd.DataFrame, ready: dict | None) -> VolumeRamp:
+        """VolumeRamp from your recent weeks; through a slump, its restart or a watch (readiness.Slump "hold_days")
+        held at what you rode, and in a slump or its restart the long ride shorter (Slump.RESTART_RIDE_SHARE)"""
+        slump = (ready or {}).get("slump") or {}
+        hold = int(slump.get("hold_days", 0))
+        until = today + pd.Timedelta(days=hold) if hold > 0 else None
+        share = Slump.RESTART_RIDE_SHARE if hold > 0 and (slump.get("on") or slump.get("lifted")) else 1.0
+        return VolumeRamp(daily, today, dt, float(self.cfg.get("plan_starting_hours") or 0), until, share)
+
+    def plateau_block(self, dt: pd.DataFrame, ready: dict | None) -> tuple | None:
+        """after a plateau (readiness.Plateau "plateau"): its recovery week in `dt` (in place) - the season's own if
+        one starts within 2 weeks of the Monday after the plateau's first morning, else that week - and the block
+        after it: (start, end, the type to swap, its swap)"""
+        p = (ready or {}).get("plateau")
+        if not p:
+            return None
+        monday = pd.Timestamp(p["recovery_week"])
+        soon = (dt.index >= monday) & (dt.index < monday + pd.Timedelta(days=14))
+        rec = dt.index[dt["recovery"].to_numpy(bool) & soon]
+        if len(rec):
+            monday = rec[0] - pd.Timedelta(days=rec[0].weekday())
+        else:
+            dt.loc[(dt.index >= monday) & (dt.index < monday + pd.Timedelta(days=7)), "recovery"] = True
+        start = monday + pd.Timedelta(days=7)
+        return start, start + pd.Timedelta(days=Plateau.FOCUS_DAYS), p.get("stale"), p.get("fresh")
+
+    def refocusing(self, d: pd.Timestamp) -> bool:
+        """`d` is in the block after a plateau"""
+        return self.plateau is not None and self.plateau[0] <= pd.Timestamp(d) < self.plateau[1]
+
+    def refocus(self, d: pd.Timestamp, kind: str | None) -> str | None:
+        """the key day's type in the block after a plateau: the hold's type swapped for its fresh one"""
+        if kind is not None and self.refocusing(d) and kind == self.plateau[2] and self.plateau[3]:
+            return self.plateau[3]
+        return kind
+
+    def own_way(self, workouts) -> None:
+        """the long rides in the block after a plateau: your own way (Plateau.OWN_WAY), plain (`vary` leaves them)"""
+        for i, w in enumerate(workouts):
+            if w.type == "long" and self.refocusing(w.date) and not (w.locked or w.own):
+                workouts[i] = replace(w, note=Plateau.OWN_WAY)
 
     def restarting(self, d: pd.Timestamp) -> bool:
         """`d` is in the gentler restart after a slump (or in its week)"""
@@ -248,15 +298,18 @@ class Scheduler:
     def vary(self, workouts, meta, today, ready, levels=None) -> None:
         """Plain endurance / long rides become one of their variants (spin-ups, sprints, low cadence,
         surges; tempo finish, late sweet spot). Tempo-like ones only in loading weeks of base / build /
-        specialty and never when training polarized; none on days readiness may still change or that you
-        set yourself. The long ride of a loading week gets the durability finish instead (a small addition,
-        not a hard day), a level up each week as if the last was done."""
+        specialty and never when training polarized; none on days readiness may still change, while a slump
+        holds tests and all-out efforts (sprints are), or that you set yourself. The long ride of a loading week
+        gets the durability finish instead (a small addition, not a hard day), a level up each week as if the last
+        was done."""
         loading = {i for W in meta if W["kind"] == "load" and not W["taper"]
                    and W["row"].type in ("base", "build", "specialty") for i in W["idx"]}
-        hold = (ready or {}).get("easy_days", EASY_DAYS.get((ready or {}).get("status"), 0))   # days left plain
+        hold = max((ready or {}).get("easy_days", EASY_DAYS.get((ready or {}).get("status"), 0)),
+                   self.test_hold(ready))                                     # days left plain
         level = (levels or {}).get("durability", 0)
         for i, w in enumerate(workouts):
-            if w.locked or w.own or w.adjusted or (w.date - today).days < hold:
+            if w.locked or w.own or w.adjusted or (w.date - today).days < hold or \
+                    (w.type == "long" and self.refocusing(w.date)):        # a plateau block: your own way
                 continue
             if w.type == "long" and i in loading and len(w.steps) <= 3:
                 new = WL.durability(w, level, self.cfg["intensity"] == "polarized")
@@ -394,6 +447,7 @@ class Scheduler:
                 mix = self.quality(row.type, row.recovery, row.block, row.week, cfg["intensity"])
                 kind = mix[0] if first and mix else (mix[1] if not first and len(mix) > 1 else None)
                 kind = self.kept.get(ds) or (self.chosen or {}).get(ds, kind)   # yours kept, else the model's choice
+                kind = kind if ds in self.kept else self.refocus(d, kind)        # a plateau block: something new
                 if self.restarting(d) and ds not in self.kept:     # a gentle restart: one tempo session a week
                     kind = Slump.RESTART_KIND if first and kind else None
                 if monday in race_weeks and kind:                 # a race week: the race + at most one more
@@ -712,7 +766,8 @@ class Scheduler:
             kind = "recovery_phase" if row.type == "recovery" else "recovery" if row.recovery else "load"
             build_weeks = self.season.phases[row.phase].build_weeks
             taper = bool(races) or (w + pd.Timedelta(weeks=1)) in a_weeks
-            push = kind == "load" and row.type in ("base", "build") and not taper and bool(row.push)
+            push = kind == "load" and row.type in ("base", "build") and not taper and bool(row.push) and \
+                not (self.ramp and self.ramp.held(w))                         # no harder week while held
             cap_h = self.hours_cap(row, w)
             day_max = [self.day_max(d) for d in dates]
             ride_h = sum(day_max) / 60 if None not in day_max else cap_h       # the days' time
