@@ -1,5 +1,6 @@
 import io
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -2350,7 +2351,10 @@ def test_ranges_refresh_starts_once_a_data_day_on_the_home_computer(tmp_path: Pa
     assert not r.tick()                                     # the draws are today's
     np.savez(tmp_path / PhysioRun.FIT, day="2026-11-13", draws_day="")
     assert not r.tick()                                     # no draws: a full run is needed (on command)
-    assert "creationflags" in r.lower() if sys.platform == "win32" else "preexec_fn" in r.lower()
+    if sys.platform != "win32":                             # below normal priority, without forking this process
+        low = r.spawn_low([sys.executable, "-c", "import os, time; time.sleep(0.5); "
+                           "print(os.getpriority(os.PRIO_PROCESS, 0))"], stdout=subprocess.PIPE, text=True)
+        assert low.communicate()[0].strip() == "10"
 
 
 class StageStub:

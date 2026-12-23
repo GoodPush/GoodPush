@@ -395,22 +395,28 @@ class DailyRanges:
         with open(proj.logs / self.LOG, "w", encoding="utf-8") as out:
             out.write(f"{self.FOR}{day}\n")
             out.flush()
-            self.proc = subprocess.Popen(command("--root", str(proj.root), "physio", "--refresh"), cwd=proj.root,
-                                         stdout=out, stderr=subprocess.STDOUT, env=child_env(), **self.lower())
+            self.proc = self.spawn_low(command("--root", str(proj.root), "physio", "--refresh"), cwd=proj.root,
+                                       stdout=out, stderr=subprocess.STDOUT, env=child_env())
 
     @staticmethod
-    def lower() -> dict:
-        """Popen arguments for below-normal priority: the computer stays responsive while it samples."""
+    def spawn_low(cmd: list[str], **kwargs) -> subprocess.Popen:
+        """`cmd` started at below-normal priority: the computer stays responsive while it samples. Elsewhere than
+        Windows the child is reniced once started, not with a preexec_fn: that makes Python fork() this process,
+        which has JAX's threads in it (JAX warns of a deadlock)."""
         if sys.platform == "win32":
-            return {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS}
-        import functools
-        return {"preexec_fn": functools.partial(os.nice, 10)}
+            return subprocess.Popen(cmd, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS, **kwargs)
+        proc = subprocess.Popen(cmd, **kwargs)
+        try:
+            os.setpriority(os.PRIO_PROCESS, proc.pid, 10)
+        except OSError:                                    # already gone: nothing to lower
+            pass
+        return proc
 
 
 class FullModelRun:
     """The Model page's Run button: a full NUTS run (PhysioRun.FULL_RUN: new 5-95 % ranges) and then the backtest
     (`goodpush physio --backtest`: the page's forecast error), one after the other, each in its own process at
-    below-normal priority (DailyRanges.lower). The backtest only follows a NUTS run that finished. Stop ends the
+    below-normal priority (DailyRanges.spawn_low). The backtest only follows a NUTS run that finished. Stop ends the
     current process: a NUTS run goes on from its checkpoint next time. Output in physio_full_run.log (Project.logs).
     Not started while a job, a ride or another NUTS run (PhysioRun.LOCK: a terminal's or a refresh) is going on;
     a run outlives an app restart (the new app sees its lock), but its backtest then isn't started."""
@@ -497,9 +503,9 @@ class FullModelRun:
                     self.stage, self.stage_started = stage, time.time()
                     out.write(f"== {label}: goodpush {' '.join(self.argv(stage))}\n")
                     out.flush()
-                    self.proc = subprocess.Popen(command("--root", str(proj.root), *self.argv(stage)), cwd=proj.root,
-                                                 stdout=out, stderr=subprocess.STDOUT, env=child_env(),
-                                                 **DailyRanges.lower())
+                    self.proc = DailyRanges.spawn_low(command("--root", str(proj.root), *self.argv(stage)),
+                                                      cwd=proj.root, stdout=out, stderr=subprocess.STDOUT,
+                                                      env=child_env())
                     code = self.proc.wait()
                     if stage == "nuts" and code == 0:
                         self.replan(proj)
