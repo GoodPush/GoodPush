@@ -40,6 +40,7 @@ AUTH_URL = "https://www.strava.com/oauth/authorize"
 SECRET_FILE = "strava.json"  # pragma: allowlist secret (a file name)
 REDIRECT_PORT = 8765
 STREAM_KEYS = ["time", "watts", "heartrate", "cadence", "velocity_smooth", "altitude", "distance"]
+RETRIES = 5                                       # after a dropped connection (waits 1, 2, 4, 8, 16 s)
 
 # sport_type -> the activity-type names used in the bulk export
 TYPE_MAP = {"VirtualRide": "Virtual Ride", "EBikeRide": "E-Bike Ride", "GravelRide": "Gravel Ride",
@@ -61,8 +62,18 @@ def _request(url, data=None, token=None, method=None):
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=60, context=TLS) as r:
-            return json.loads(r.read().decode() or "null"), dict(r.headers)
+        for attempt in range(RETRIES + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=60, context=TLS) as r:
+                    return json.loads(r.read().decode() or "null"), dict(r.headers)
+            except (urllib.error.URLError, ConnectionError) as e:
+                # URLError: dropped before Strava had the whole request, so a POST can go again too; a bare
+                # ConnectionError: dropped while answering, so only a GET can
+                unsent = isinstance(e, urllib.error.URLError)
+                dropped = isinstance(e.reason if unsent else e, ConnectionError)
+                if attempt == RETRIES or not dropped or not (unsent or req.get_method() == "GET"):
+                    raise
+                time.sleep(2 ** attempt)
     except urllib.error.HTTPError as e:
         if e.code == 429:
             raise RateLimited(dict(e.headers)) from None
@@ -319,7 +330,8 @@ def sync(strava_dir: str | Path, client: Client | None = None, since: str | None
                 _save(rows, table)
     except RateLimited:
         progress("  daily rate limit reached - saved what we have; run sync again tomorrow")
-    _save(rows, table)
+    finally:                                     # also after an error: the next sync goes on from here
+        _save(rows, table)
     return added
 
 
