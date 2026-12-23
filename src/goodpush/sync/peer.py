@@ -5,7 +5,8 @@ The folder holds three kinds of files, each synced its own way:
 
 * your decisions - goodpush.toml, plans.json, plan_state.json, my_workouts.json, deleted_activities.json,
   dip_labels.json: merged entry by entry against the copy from the last sync, so changes made on both machines
-  survive; where both changed the same entry, the home machine's wins (and it is reported).
+  survive; where both changed the same entry, the home machine's wins (and it is reported) - but a planned session
+  ridden on one of them stays as it was ridden.
   activities_goodpush.csv (rides recorded on the trainer) is merged by ride.
 * data - raw downloads and ride files: new or changed files are copied; changed on both sides, the newer wins and
   the other is kept in .goodpush-sync/old/ on its machine.
@@ -967,12 +968,37 @@ class Merge:
     def plain(xs: list) -> bool:
         return all(isinstance(x, (str, int, float, bool)) for x in xs)
 
-    def json(self, b: bytes | None, l: bytes, r: bytes, rel: str) -> bytes:
+    def json(self, b: bytes | None, l: bytes, r: bytes, rel: str, first: bool = False) -> bytes:
+        """`first`: no last sync, `b` only says whose copy to take (so it can't tell what you undid)"""
         base = json.loads(b) if b else self.MISSING
         L, R = json.loads(l), json.loads(r)
         out = self.value(base, L, R, rel)
+        if rel in PeerRules.HISTORY:
+            self.keep_ridden(out, {} if first or not b else base, L, R, rel)
         self.keep(out, L, R, rel)
         return json.dumps(out, indent=1, default=str).encode()   # escaped like goodpush writes it: any reader gets it right
+
+    def keep_ridden(self, out: dict, base: dict, L: dict, R: dict, rel: str) -> None:
+        """A session ridden on one computer stays as it was ridden, whole (its plan, ride and score), when the other
+        had planned something else for it since the last sync - whichever is home. Not when the other took that ride
+        off it, or it was already ridden at the last sync (then only the other changed it: that's kept)."""
+        from ..planning.state import PlanState
+        plans = [x.get("planned") or {} for x in (base, L, R)]
+        for key in dict.fromkeys([*plans[1], *plans[2]]):
+            b, l, r = (x.get(key) for x in plans)
+            if l == r or PlanState.ridden(l) == PlanState.ridden(r):
+                continue
+            mine, other, side = (l, r, L) if PlanState.ridden(l) else (r, l, R)
+            if mine == b or PlanState.ride_of(mine) in (other or {}).get("not_rides", []):
+                continue
+            for part in ("planned", "accepted", "manual_plan"):
+                if key in (side.get(part) or {}):
+                    out.setdefault(part, {})[key] = side[part][key]
+                elif part in out:
+                    out[part].pop(key, None)
+            if other and any(mine.get(k) != other.get(k) for k in ("type", "title")):
+                self.clashes.append(f"{rel}/planned/{key}: ridden on one computer, planned differently on the other "
+                                    "- kept as ridden")
 
     def keep(self, out, L, R, rel: str) -> None:
         """What a merge never takes away, even when one side lacks it (a copy started afresh looks like it deleted
@@ -1303,7 +1329,8 @@ class PeerSync:
         file's record afterwards ({"l", "r": (size, mtime)}; None: keep the last one - a one-way sync)."""
         b = self.base(s.rel).read_bytes() if self.base(s.rel).exists() else None
         l, r = self.here.read(s.rel), self.there.read(s.rel)
-        if b is None and s.kind == "decision":     # first sync: can't tell added from deleted - the home's whole
+        first = b is None
+        if first and s.kind == "decision":         # first sync: can't tell added from deleted - the home's whole
             b = r if self.home_here else l
         if s.rel == CONFIG:
             nl, nr = merge.settings(b, l, r)
@@ -1312,7 +1339,7 @@ class PeerSync:
         elif s.kind == "index":                    # both sides' entries (an index only grows)
             nl = nr = merge.json(None, l, r, s.rel)
         else:
-            nl = nr = merge.json(b, l, r, s.rel)
+            nl = nr = merge.json(b, l, r, s.rel, first)
         now = int(time.time())
         receive = {"get": "here", "send": "there"}.get(self.direction) if s.rel in self.one_way else None
         stats = {"l": (L or {}).get(s.rel) or (len(l), now), "r": (R or {}).get(s.rel) or (len(r), now)}

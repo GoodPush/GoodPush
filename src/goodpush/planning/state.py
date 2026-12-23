@@ -81,6 +81,17 @@ class PlanState(dict):
             st.save()
 
     # --- sessions ------------------------------------------------------------------------
+    @staticmethod
+    def ride_of(p: dict | None) -> str | None:
+        """the ride that counts for a planned session: the one linked to it, else the one matched to it."""
+        p = p or {}
+        return p.get("ride") or (p.get("compliance") or {}).get("ride")
+
+    @classmethod
+    def ridden(cls, p: dict | None) -> bool:
+        """a planned session you did: a ride counts for it, or you ticked it off."""
+        return bool(cls.ride_of(p)) or bool(p and p.get("manual") and p.get("status") == "done")
+
     def current(self, key: str) -> dict | None:
         """The session under a key as you have it: your change, else the accepted one, else rebuilt
         from its planned record."""
@@ -684,7 +695,7 @@ class PlanState(dict):
         is no longer due (it follows your test history) go straight in; so does a lighter session on a day `held`
         says the hours are held (a slump or a watch: VolumeRamp.held - 2026-12-15: the cut had waited as a proposal
         while the 4-h ride stayed). A rejected version isn't proposed again unless the plan's version moves
-        materially from it."""
+        materially from it. A session you already did (`ridden`) stays as you rode it, unless you change it."""
         acc, rej = self.setdefault("accepted", {}), self.setdefault("rejected", {})
         near = today + pd.Timedelta(days=PROPOSE_DAYS - 1)
         final, changes = [], []
@@ -693,6 +704,9 @@ class PlanState(dict):
             ds, new = str(w.date.date()), w.to_dict()
             old = acc.get(ds)
             own = ds in mine and not Workout.differs(mine[ds], new)     # your own session, kept: never proposed
+            if old is not None and not own and Workout.differs(old, new) and self.ridden(self["planned"].get(ds)):
+                final.append(Workout.from_dict(ds, old))
+                continue
             if old is not None and held is not None and held(w.date) and w.tss() < Workout.from_dict(ds, old).tss() - 1:
                 w.adjusted = w.adjusted or self.HELD_WHY
                 new = w.to_dict()

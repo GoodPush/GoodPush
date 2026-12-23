@@ -145,6 +145,60 @@ def test_a_copy_started_afresh_never_wipes_your_history(tmp_path):
     assert any(json.loads(p.read_text()) == full for p in kept)                 # the copies it replaced are kept
 
 
+@pytest.mark.parametrize("in_step", [True, False])
+@pytest.mark.parametrize("home_here", [True, False])
+def test_a_ridden_session_survives_the_other_computers_new_plan(tmp_path, in_step, home_here):
+    """Ridden on the laptop from the old plan while the home computer re-planned that day: the merge keeps the session
+    as ridden (not the new plan's title with the old one's ride), also on a first sync; other days merge as ever."""
+    here, there = tmp_path / "mac", tmp_path / "pc"
+    rel, day, later = "data/processed/plan_state.json", "2099-12-22", "2099-12-23"
+
+    def state(kind, extra=None, after="rest"):
+        w = {"type": kind, "title": kind.title()}
+        return {"planned": {day: {**w, **(extra or {})}, later: {"type": after}},
+                "accepted": {day: {**w, "steps": [{"name": kind}]}}, "manual_plan": {}}
+    if in_step:
+        for root in (here, there):
+            put(root, rel, json.dumps(state("endurance")), 1_000)
+        sync(here, there, home_here)
+    ridden = state("vo2max", {"status": "partial", "manual": True, "ride": "goodpush_1"})
+    put(here, rel, json.dumps(ridden), 2_000)
+    put(there, rel, json.dumps(state("rest", after="tempo")), 3_000)
+    s, out = sync(here, there, home_here)
+    for root in (here, there):
+        st = json.loads((root / rel).read_text())
+        assert st["planned"][day] == ridden["planned"][day] and st["accepted"][day] == ridden["accepted"][day]
+        if in_step:
+            assert st["planned"][later] == {"type": "tempo"}
+    assert any("kept as ridden" in c for c in out["clashes"])
+
+    off = state("vo2max", {"not_rides": ["goodpush_1"]}, "tempo")               # taken off on the other one since:
+    put(there, rel, json.dumps(off), 4_000)                                     # that isn't undone
+    sync(here, there, home_here)
+    assert "ride" not in json.loads((here / rel).read_text())["planned"][day]
+
+
+def test_a_replan_leaves_a_session_you_rode_today():
+    """After a sync the home computer re-plans: today's session stays the one ridden, with its ride, even when the
+    new plan has a readiness change for today (those go straight in on a day not ridden)."""
+    import pandas as pd
+    from goodpush.planning import PlanState, WorkoutLibrary
+    today, ds = pd.Timestamp("2026-12-22"), "2026-12-22"
+    rode = WorkoutLibrary.intervals(today, "vo2max", 0)
+    for ride in ("goodpush_1", None):
+        st = PlanState()
+        st.record([rode])
+        st["accepted"] = {ds: rode.to_dict()}
+        if ride:
+            st.mark(ds, "done", ride=ride)
+        new = WorkoutLibrary.rest(today)
+        new.adjusted = "a slump"
+        final, changes = st.accept_or_propose([new], today)
+        st.record(final, today)
+        assert final[0].type == st["accepted"][ds]["type"] == st["planned"][ds]["type"] == ("vo2max" if ride else "rest")
+        assert st["planned"][ds].get("ride") == ride and not changes
+
+
 def test_only_the_home_machine_syncs_garmin_on_its_own(tmp_path):
     from goodpush.app.server import _auto_hours
     me = socket.gethostname()
