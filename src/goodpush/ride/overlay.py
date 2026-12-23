@@ -434,15 +434,17 @@ class Overlay(QWidget):
         p.drawRoundedRect(QRectF(.5, .5, W - 1, H - 1), RADIUS, RADIUS)
         p.drawLine(QPointF(SPLIT, 14), QPointF(SPLIT, 64))      # metrics | workout
 
-        power, target = r.power3(), run.target()
+        power, target = r.power3(), run.guide()
         colour = INK
         if target and power == power:
             colour = GOOD if abs(power - target) <= .05 * target else (WARN if power < target else BAD)
         self.label(p, 18, 10, "POWER")
         self.value(p, 18, 22, self.num(power), "W", 30, colour)
         kind, v = run.command()
-        self.text(p, 18, 58, 140, 14, {"power": f"target {v:.0f} W", "grade": f"grade {v:+.1f} %",
-                                       "resistance": f"resistance {v:.0f} %"}[kind], 11, self.dim)
+        holds = {"power": f"target {v:.0f} W", "grade": f"grade {v:+.1f} %", "resistance": f"res {v:.0f} %"}[kind]
+        if kind != "power" and target:                          # resistance / sim: the step's watts to ride to
+            holds += f" · target {target:.0f} W"
+        self.text(p, 18, 58, 210, 14, holds, 11, self.dim)
         self.label(p, 136, 10, "HEART RATE", HR)
         self.value(p, 136, 24, self.num(r.hub.get("hr", now)), "bpm", 24, INK)
         self.label(p, 230, 10, "CADENCE")

@@ -42,7 +42,7 @@ DEFAULTS = {
     "physio": {"start": ""},         # ranges_every_days: app.server.DailyRanges.every_days (7; old daily_ranges)
     "sync": {"home": "", "serve": True, "share_sign_ins": False},
     "updates": {"check": True},        # a newer GoodPush out? (app.updates.UpdateCheck)
-    "ride": {"resistance": 30, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
+    "ride": {"resistance": 10, "bike_kg": 9, "opacity": 0.6, "scale": 1.0, "x": -1, "y": -1, "click_through": False},
     "events": [],
 }
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")

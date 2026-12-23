@@ -16,7 +16,7 @@ from .sensors import SensorHub
 RIDING_W = 30              # power above this: you're riding and the clocks run; at or below it they stop
 GAP_S = 10.0              # s: power readings dropping out (missed ANT+ messages, not a low reading) this long
                           # leave the clocks as they were, or cadence says (pedalling: they run)
-RESISTANCE = 30.0          # % resistance for free rides and resistance mode (trainer's own scale)
+RESISTANCE = 10.0          # % resistance for free rides and resistance mode (trainer's own scale)
 # how the trainer is steered; only you switch (the mode button on the bar):
 #   erg: it holds the step's target power whatever your cadence (a free ride, or after the workout: free_w)
 #   resistance: a fixed brake level, power = your effort x gear
@@ -136,15 +136,31 @@ class WorkoutRun:
         resistance leave ERG for them, follow_step)."""
         if self.mode != "erg":
             return None
-        if step is None:
-            return self.free_w
+        return self.free_w if step is None else self.planned(step, frac)
+
+    def planned(self, step: dict, frac: float = 0.0) -> float:
+        """the step's planned power `frac` of the way through it, whatever the mode (in resistance or sim: a guide
+        to ride to)."""
         a = (step["lo"] + step["hi"]) / 2
         b = (step["lo_end"] + step["hi_end"]) / 2 if "lo_end" in step else a
         return (a + (b - a) * frac) * self.scale
 
-    def target(self) -> float | None:
+    @property
+    def frac(self) -> float:
+        """how far through the step now you are (0 with no step)."""
         step = self.step
-        return self.watts(step, 1 - self.step_left / (step["min"] * 60) if step else 0.0)
+        return 1 - self.step_left / (step["min"] * 60) if step else 0.0
+
+    def target(self) -> float | None:
+        return self.watts(self.step, self.frac)
+
+    def guide(self) -> float | None:
+        """the power to ride to now: the ERG target, or in resistance / sim the step's planned power (None with no
+        step outside ERG, for a step at 0 W, or for one that holds a heart rate instead)."""
+        t = self.target()
+        if t is not None or self.step is None or self.step.get("hr"):
+            return t
+        return self.planned(self.step, self.frac) or None
 
     def command(self) -> tuple[str, float]:
         """what the trainer should do now: ("power", W), ("resistance", %) or ("grade", %)."""

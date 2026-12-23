@@ -211,13 +211,14 @@ def test_workout_run_steps_targets_and_controls(tmp_path):
     run.skip()
     assert run.index == 2 and run.target() == pytest.approx(525)   # all-out: still ERG (500 W + 5 %)
     run.mode = "resistance"
-    assert run.target() is None and run.command() == ("resistance", 30)   # only you switch modes
+    assert run.target() is None and run.command() == ("resistance", 10)   # only you switch modes
+    assert run.guide() == pytest.approx(525)            # resistance: the step's watts still shown to ride to
     run.nudge(5)
-    assert run.resistance == 35
+    assert run.resistance == 15
     run.skip(); assert run.target() is None
     run.mode = "sim"
     run.nudge(1); run.nudge(1)
-    assert run.command() == ("grade", 2.0) and run.resistance == 35
+    assert run.command() == ("grade", 2.0) and run.resistance == 15
     run.nudge(-50)
     assert run.grade == -10                              # a downhill, not a cliff
     run.next_mode()
@@ -618,7 +619,7 @@ def test_overlay_buttons_and_dragging_the_marker(monkeypatch, tmp_path):
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, at("mode"))
     assert ride.run.mode == "resistance" and ride.run.target() is None
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, at("harder"))
-    assert ride.run.resistance == 31
+    assert ride.run.resistance == 11
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, at("mode"))
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, at("harder"))
     assert ride.run.mode == "sim" and ride.run.command() == ("grade", 1.0)
@@ -810,7 +811,8 @@ LSCT_STEPS = [{"name": "LSCT 60 % HRmax", "min": 6, "lo": 112, "hi": 138, "kind"
 def test_heart_rate_steps_ride_in_resistance_and_the_sitting_still_runs_on():
     run = WorkoutRun("LSCT", LSCT_STEPS, max_hr=190)
     assert run.hr_target() == 114 and run.mode == "resistance"     # it opens in resistance: you hold the heart rate
-    assert run.target() is None and run.command() == ("resistance", 30)
+    assert run.target() is None and run.command() == ("resistance", 10)
+    assert run.guide() is None                                      # the heart rate is the target, not watts
     assert WorkoutRun("T", STEPS).mode == "erg" and WorkoutRun("Free", []).mode == "erg"
     assert run.ends_at(1000.0) == 1000.0 + 18.5 * 60                # riding on without a stop
     run.advance(60, riding=True)
