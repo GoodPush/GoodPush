@@ -660,6 +660,16 @@ def test_today_asks_why_a_slump():
     assert 'a == "slump_answer"' in (STATIC.parent / "server.py").read_text(encoding="utf-8")
 
 
+def test_how_an_all_out_effort_went_is_on_its_ride():
+    """models.effort_verdict's card: before the ramp's own, with the verdict, both readings and the earlier efforts"""
+    ride = (JS / "pages" / "ride.js").read_text(encoding="utf-8")
+    assert ride.index('${a.effort_verdict ? this.effortCard(a) : ""}') < ride.index('${a.ramp ? this.rampCard(a) : ""}')
+    card = ride.split("  effortCard(a) {", 1)[1].split("\n  }\n", 1)[0]
+    assert all(k in card for k in ("V.head", "V.why", "V.expected_w", "V.peak_hr", "V.stopped_early", "V.earlier"))
+    server = (STATIC.parent / "server.py").read_text(encoding="utf-8")
+    assert 'out["effort_verdict"] = effort_verdict(proj, acts, aid, res)' in server
+
+
 def test_today_is_styled_with_utilities_and_has_no_css_of_its_own():
     """Today moved to Tailwind utilities (the first page): its markup holds the layout, spacing and colours (whole
     class names, so the build finds them), its old classes (.daycard, .verdict, .strip ...) are gone from the

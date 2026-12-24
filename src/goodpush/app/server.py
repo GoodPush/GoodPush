@@ -696,6 +696,7 @@ def activity_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict:
             out["lsct"] = lsct_detail(proj, acts, aid, out["plan"]["key"])
     from ..models.physio import TestGain
     out["test_gain"] = TestGain.load(proj.processed)["rides"].get(aid)    # what this test told the model, if one
+    out["effort_verdict"] = effort_verdict(proj, acts, aid, res)
     # DFA alpha1 if recorded: goodpush's own from the beat intervals, or alphaHRV's (alpha.extract)
     z = streamstore.read(proj.processed, aid, "alpha")
     if z:
@@ -752,6 +753,21 @@ def planned_for_ride(proj, aid: str, knots, stopped: np.ndarray) -> dict | None:
     return {"key": key, "type": p.get("type"), "title": p.get("title") or "", "result": c.get("result"),
             "linked": bool(p.get("ride")),
             "steps": [[round(a / 60, 4), round(b / 60, 4), round(lo), round(hi), int(k)] for a, b, lo, hi, k in tl]}
+
+
+def effort_verdict(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict | None:
+    """How a known all-out effort went (models.effort_verdict): None for any other ride or without the physio model."""
+    from ..models.effort_verdict import EffortVerdict
+    from ..models.physio import PhysioRun
+    sid = acts["id"].astype(str).str.replace(r"\.0$", "", regex=True)
+    if "maximal_w" not in acts or not acts.loc[sid.eq(aid), "maximal_w"].notna().any():
+        return None
+    try:
+        states = pd.read_parquet(proj.processed / PhysioRun.STATES)
+    except (OSError, ValueError):
+        return None
+    max_hr = float((res.get("athlete") or {}).get("max_hr") or proj.cfg["athlete"].get("max_hr") or 0) or None
+    return EffortVerdict(states, acts, max_hr).of(aid)
 
 
 def ramp_test_detail(proj, acts: pd.DataFrame, aid: str, res: dict) -> dict | None:

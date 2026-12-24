@@ -39,6 +39,20 @@ your data alone: n = 1 and observational, so read them as hypotheses to test, no
   performances {cite:p}`banister1975,calvert1976`; from one athlete's data they are poorly identified
   {cite:p}`hellard2006`.
 
+## How an all-out effort went
+
+After an FTP test, a ramp test or an all-out step from your plan, the ride's page says how it went from two readings:
+
+* **Power** against what the physiological model expected that day, tiredness from training included. An effort you
+  stopped early is judged at the time you rode.
+* **Peak heart rate** against your maximum and your earlier efforts of the same kind: ramps with ramps, 5 minutes with
+  5 minutes. Calling it low takes at least two earlier ones.
+
+Low power with a low peak can mean fatigue, or an effort that wasn't quite all-out. Low power with your usual peak points
+to less fitness than the model thinks, heat, illness or tiredness. Good power with a low peak is nothing to worry about.
+How far off counts as low starts from a default for every rider and moves towards your own usual with each effort. It is
+one effort, so a hint and not a diagnosis; your plan only uses it to tell why you are in a slump (below).
+
 ## A slump: worn out, or riding too little
 
 When fitness slides for weeks, or you ride far less than planned, or HRV and resting heart rate drift off, two of these
