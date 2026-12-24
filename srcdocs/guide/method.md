@@ -39,6 +39,19 @@ your data alone: n = 1 and observational, so read them as hypotheses to test, no
   performances {cite:p}`banister1975,calvert1976`; from one athlete's data they are poorly identified
   {cite:p}`hellard2006`.
 
+## A slump: worn out, or riding too little
+
+When fitness slides for weeks, or you ride far less than planned, or HRV and resting heart rate drift off, two of these
+signs together are a **slump**. The plan then works out which kind, because the answers are opposite:
+
+* **Worn out**: easy riding only, then a gentle restart. Your hours are held, never below 60 % of your usual.
+* **Riding too little**: your hours are well under your usual, your form is fresh and your body's signs are fine. The plan
+  builds your hours back from 75 % of your usual, mostly easy, with one tempo session a week from the start.
+
+Your usual is what you rode before the slide began. Tests wait in both. When it could be either, Today asks whether you
+felt flat or were busy, and stays on the careful side until you say. You can change the answer there at any time; it
+counts for 4 weeks.
+
 ## DFA alpha1
 
 If you record the **alphaHRV** Connect IQ data field, or ride with GoodPush's trainer bar and a chest strap, GoodPush

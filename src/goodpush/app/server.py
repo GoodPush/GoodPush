@@ -2335,7 +2335,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                 garmin.import_browser(proj.path("garmin"), found[-1], progress=log)
                 _full_rebuild(proj, log)
             return jobs.start(f"Importing {found[-1].name}", job)
-        if a in ("override", "mark", "link", "unlink", "test_result"):
+        if a in ("override", "slump_answer", "mark", "link", "unlink", "test_result"):
             ds = body.get("date") or str(today().date())
             with PlanState.open(sp) as st:   # waits for a plan rebuild that's mid-way, then applies on top
                 if a == "override":
@@ -2344,6 +2344,11 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                         raise ValueError("value must be '', off or sick")
                     ov = st.setdefault("overrides", {})
                     ov.pop(ds, None) if not v else ov.__setitem__(ds, v)
+                elif a == "slump_answer":     # why you rode less: planning.readiness.SlumpCause
+                    v = body.get("value") or ""
+                    if v not in ("", "flat", "busy"):
+                        raise ValueError("value must be '', flat or busy")
+                    st.answer_slump(ds, v)
                 elif a == "mark":
                     st.mark(ds, body.get("value") or "")
                 elif a == "unlink":           # calendar: this ride doesn't count for this session
