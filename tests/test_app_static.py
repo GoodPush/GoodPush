@@ -926,6 +926,18 @@ def test_the_power_curve_colours_ignore_the_theme():
     assert re.search(r'HEAT_RAMP = \[.*"#fee838"\]', rider)
 
 
+def test_the_rider_page_offers_every_duration_the_model_sees():
+    """2026-12-22: power over time at each of the model's effort durations, the same list on the page and the server;
+    the y axis fits the ones shown."""
+    from goodpush.models.physio import PhysioInputs
+    from goodpush.models.power_history import PowerHistory
+    rider = (JS / "pages" / "rider.js").read_text(encoding="utf-8")
+    picks = [int(s) for s in re.findall(r"\[(\d+), ", rider.split("const POWER_S = ", 1)[1].split("]];", 1)[0])]
+    assert picks == sorted(PowerHistory.DURATIONS, reverse=True)                # long to short
+    assert PowerHistory.DURATIONS == PhysioInputs.EFFORT_S
+    assert "yExtra" not in rider.split("  chartPower(days) {", 1)[1].split("\n  }\n", 1)[0]
+
+
 def test_the_rider_page_draws_the_power_duration_curve():
     """2026-12-10: the Rider page's classic power-duration curve on a log axis: all-time and 180-day bests (the state's
     power, results.json) and the model's curve today (/api/curve "today"), drawn again when /api/curve arrives."""
