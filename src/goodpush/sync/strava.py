@@ -41,7 +41,6 @@ API = "https://www.strava.com/api/v3"
 TOKEN_URL = "https://www.strava.com/oauth/token"
 AUTH_URL = "https://www.strava.com/oauth/authorize"
 SECRET_FILE = "strava.json"  # pragma: allowlist secret (a file name)
-REDIRECT_PORT = 8765
 STREAM_KEYS = ["time", "watts", "heartrate", "cadence", "velocity_smooth", "altitude", "distance"]
 RETRIES = 4                                # after a dropped connection (waits 1, 2, 4, 8 s)
 
@@ -93,6 +92,49 @@ def _request(url, data=None, token=None, method=None):
 
 
 # --- auth --------------------------------------------------------------------------
+class RedirectPage(http.server.BaseHTTPRequestHandler):
+    """What the browser gets when Strava sends it back to Redirect."""
+
+    def do_GET(self):  # noqa: N802
+        u = urllib.parse.urlparse(self.path)
+        got = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if u.path != Redirect.PATH or not ("code" in got or "error" in got):
+            self.send_error(404)                   # e.g. the browser asking for a favicon: keep waiting
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<h3>goodpush: Strava connected - you can close this tab.</h3>" if "code" in got
+                         else b"<h3>goodpush: authorization failed.</h3>")
+        self.server.got = got
+        self.server.answered.set()
+
+    def log_message(self, *a):
+        pass
+
+
+class Redirect(http.server.ThreadingHTTPServer):
+    """Where Strava sends the browser after you approve: a free port on localhost (Strava checks only the domain, and
+    the app usually has 8765). It waits for the request with Strava's answer; browsers also open connections they
+    send nothing on, so each one gets its own thread."""
+    PATH = "/exchange"
+    TIMEOUT_S = 300
+
+    def __init__(self):
+        super().__init__(("localhost", 0), RedirectPage)
+        self.got: dict[str, str] = {}
+        self.answered = threading.Event()
+        self.url = f"http://localhost:{self.server_port}{self.PATH}"
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def wait(self) -> dict[str, str]:
+        """Strava's answer ("code" and "scope", or "error"); empty when none came in time."""
+        self.answered.wait(self.TIMEOUT_S)
+        self.shutdown()
+        self.server_close()
+        return self.got
+
+
 def authorize(client_id: str | None = None, client_secret: str | None = None, open_browser=True):
     """Interactive one-time OAuth: opens the browser, catches the redirect on localhost."""
     import getpass
@@ -110,34 +152,14 @@ def authorize(client_id: str | None = None, client_secret: str | None = None, op
                          "sometimes inserts junk in Windows cmd - try right-click paste.")
     if not client_id.isdigit():
         raise SystemExit(f"Client ID should be a number (got {client_id!r}).")
-    redirect = f"http://localhost:{REDIRECT_PORT}/exchange"
+    redirect = Redirect()
     url = AUTH_URL + "?" + urllib.parse.urlencode({
-        "client_id": client_id, "response_type": "code", "redirect_uri": redirect,
+        "client_id": client_id, "response_type": "code", "redirect_uri": redirect.url,
         "approval_prompt": "auto", "scope": "read,activity:read_all,profile:read_all"})
-    got = {}
-
-    class H(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            got.update({k: v[0] for k, v in q.items()})
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.end_headers()
-            ok = "code" in got
-            self.wfile.write((b"<h3>goodpush: Strava connected - you can close this tab.</h3>" if ok
-                              else b"<h3>goodpush: authorization failed.</h3>"))
-
-        def log_message(self, *a):
-            pass
-
-    srv = http.server.HTTPServer(("localhost", REDIRECT_PORT), H)
-    th = threading.Thread(target=srv.handle_request, daemon=True)
-    th.start()
     print("Opening Strava in your browser to approve access...\n" + url)
     if open_browser:
         webbrowser.open(url)
-    th.join(timeout=300)
-    srv.server_close()
+    got = redirect.wait()
     if "code" not in got:
         raise RuntimeError(f"no authorization code received ({got.get('error', 'timeout')})")
     try:
