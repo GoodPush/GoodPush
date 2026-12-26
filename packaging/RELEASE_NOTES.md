@@ -1,7 +1,22 @@
-## goodpush 0.16.0
+## goodpush 0.17.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.17.0
+
+- **GoodPush on your phone, no typing.** On the computer, switch on **Settings > Phone > Allow my phone** and scan the QR
+  code with your phone's camera, on the same Wi-Fi. The switch stays on until you turn it off, on that computer only.
+  Keep the code private: it opens your health data. The connection isn't encrypted, so switch it off on Wi-Fi you
+  share with strangers. `goodpush app --lan` still works, for one run.
+- **No single ride carries your week.** The plan keeps each ride to at most 45 % of its week's load, counting what you
+  have already ridden; with room for only two rides, about half each. Races and sessions you locked stay as they are,
+  and a week with a test gets easy riding around it. Miss a midweek ride and the weekend ride gets
+  shorter, not longer.
+- **Fixes** (thanks to Richard McDonald):
+  - Strava sync tries again when the connection drops. If Strava stays out of reach, the rides already downloaded are
+    kept and the next sync goes on from there.
+  - Signing in to Strava (`goodpush auth strava`) works while the app is open, and waits for your answer in the browser.
 
 ### New in 0.16.0
 

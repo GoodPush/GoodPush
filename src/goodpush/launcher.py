@@ -89,6 +89,7 @@ class App:
         self.handler = make_handler(self.project(), None, False, port=self.port)
         self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), self.handler)
         threading.Thread(target=self.serve, name="goodpush server", daemon=True).start()
+        self.handler.phone.start()               # if you allowed your phone (Settings > Phone)
 
     def serve(self) -> None:
         """the server until it's shut down (the page's Quit, or the tray's), then the tray goes too."""

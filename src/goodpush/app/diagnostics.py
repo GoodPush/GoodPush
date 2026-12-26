@@ -137,16 +137,16 @@ class Diagnostics:
     RUN_LOGS = 40                  # the newest run logs listed
     STARTED = time.time()          # this process (the app run)
 
-    def __init__(self, proj, jobs: dict | None = None, peers: int = 0, port: int = 0, lan: bool = False,
+    def __init__(self, proj, jobs: dict | None = None, peers: int = 0, port: int = 0, phone: str = "off",
                  code_stale: bool = False):
-        self.proj, self.jobs, self.peers, self.port, self.lan = proj, jobs or {}, peers, port, lan
+        self.proj, self.jobs, self.peers, self.port, self.phone = proj, jobs or {}, peers, port, phone
         self.code_stale = code_stale
 
     @classmethod
-    def of_app(cls, proj, jobs, hub, port: int, lan: bool) -> Diagnostics:
+    def of_app(cls, proj, jobs, hub, port: int, phone: str) -> Diagnostics:
         """for the app's server: its jobs (server.Jobs), paired computers (server.PeerHub), port and code."""
         from .server import code_stale
-        return cls(proj, jobs.status(), peers=len(hub.status().get("computers") or []), port=port, lan=lan,
+        return cls(proj, jobs.status(), peers=len(hub.status().get("computers") or []), port=port, phone=phone,
                    code_stale=code_stale())
 
     # --- the facts ------------------------------------------------------------------------------------------
@@ -196,7 +196,8 @@ class Diagnostics:
                 Fact("Computer", f"{system} ({platform.machine()})"),
                 Fact("Python", platform.python_version()),
                 Fact("HTTPS certificates", self.tls()),
-                Fact("Port", f"{self.port}" + (" (also on your network: --lan)" if self.lan else ""), private=True),
+                Fact("Port", f"{self.port}", private=True),
+                Fact("Phone access", self.phone, private=True),
                 Fact("Last job", f"{job} ({state})" if job else "none since it started")]
 
     @staticmethod

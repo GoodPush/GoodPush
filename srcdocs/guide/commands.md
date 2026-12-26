@@ -6,7 +6,7 @@ options.
 
 | Command | What it does |
 |---|---|
-| `goodpush app [--lan]` | open the app; `--lan` also for your phone on the same Wi-Fi |
+| `goodpush app [--lan]` | open the app; `--lan` also for your phone on the same Wi-Fi, this run (Settings > Phone keeps it on) |
 | `goodpush init` | make `goodpush.toml` and the folders in the current folder |
 | `goodpush import <zip / folder / fit>...` | take in a Strava or Garmin export (then `goodpush run`) |
 | `goodpush inspect` | what data GoodPush can see, and how many days each Garmin metric covers |

@@ -22,6 +22,7 @@ dependencies = [
     "platformdirs>=4",
     "tomlkit>=0.13",
     "tzdata",
+    "segno>=1.6",           # the QR code that opens the app on a phone (app.phone)
     "truststore>=0.10",     # HTTPS with the system's certificates (macOS Keychain, Windows store): sync.TLS
 ]
 

@@ -4,13 +4,13 @@ Python standard library only (http.server). Pages are static files in ./static; 
 comes from /api/state, which reads the files `goodpush run` / `goodpush plan` write.
 Buttons call /api/action, which runs the work in a background thread.
 
-Security: by default it listens on 127.0.0.1 only. With --lan it listens on your
-network so your phone can open it; every request then needs the access key printed
-at start-up (kept in the machine folder's app_key, folders.Folders; first visit with ?key=... sets a cookie).
+Security: by default it listens on 127.0.0.1 only. With Settings > Phone's switch (phone.PhoneAccess)
+or --lan your phone can open it over your network; every request from there needs the access key in the link
+and QR code shown at start-up and in Settings > Phone (phone.PhoneLink; the key is kept in
+the machine folder's app_key, folders.Folders; first visit with ?key=... sets a cookie).
 """
 from __future__ import annotations
 
-import hmac
 import json
 import warnings
 import mimetypes
@@ -36,6 +36,7 @@ from ..config import SETTINGS, clean_settings
 from ..progress import Progress
 from ..planning import DEFAULT_PLAN, LADDERS, Planner, PlanState, Season, WorkoutLibrary
 from ..planning.season import EVENT_KINDS, PHASE_TYPES, Phase
+from .phone import PhoneAccess
 
 STATIC = Path(__file__).with_name("static")
 COOKIE = "goodpush_key"
@@ -2078,6 +2079,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
     run_id = f"{time.time():.3f}"   # this run of the app: a page from an earlier run reloads (its code may be old)
     gh = GoogleHealth()            # holds the sign-in in progress between Connect and Google's redirect
     hub = PeerHub(data, jobs, port)
+    phone = PhoneAccess(port, key, fixed=lan)            # Settings > Phone (its server starts with phone.start)
     full_run = FullModelRun(jobs, lambda: data.proj)     # the Model page's Run button
     ranges = DailyRanges(jobs, hub.home_here, lambda: data.proj, full_run)
     switcher = AthleteSwitch(data, hub, ranges)
@@ -2429,15 +2431,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
         def log_message(self, fmt, *args):  # quiet
             pass
 
-        # auth: localhost always; LAN needs the key (query once -> cookie)
+        # auth: localhost always; the network needs phones allowed and the key (query once -> cookie)
         def _authed(self, q) -> bool:
-            if not lan:
-                return True
             if self.client_address[0] in ("127.0.0.1", "::1"):
                 return True
             c = cookies.SimpleCookie(self.headers.get("Cookie", ""))
             got = (q.get("key") or [None])[0] or (c[COOKIE].value if COOKIE in c else None)
-            return bool(got) and hmac.compare_digest(got, key)
+            return phone.accepts(got)
 
         def _send(self, code, body: bytes, ctype="application/json", extra=None):
             try:
@@ -2462,12 +2462,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
             u = urlparse(self.path)
             q = parse_qs(u.query)
             if not self._authed(q):
-                return self._send(403, b"goodpush: open the link with ?key=... printed by `goodpush app`",
-                                  "text/plain")
-            if "key" in q and lan:   # remember the key, drop it from the address bar
+                return self._send(403, "This phone isn't connected to GoodPush yet. On the computer, open GoodPush > "
+                                  "Settings > Phone and scan the QR code with this phone's camera.".encode(),
+                                  "text/plain; charset=utf-8")
+            if "key" in q and phone.on:   # remember the key, drop it from the address bar
                 return self._send(302, b"", extra={
                     "Location": u.path or "/",
-                    "Set-Cookie": f"{COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"})
+                    "Set-Cookie": f"{COOKIE}={phone.key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"})
             if u.path in ("/oauth/google/start", "/oauth/google"):     # Fitbit / Google Health sign-in
                 if self.client_address[0] not in ("127.0.0.1", "::1"):
                     return self._send(403, b"Connect Google Health from the PC running goodpush.", "text/plain")
@@ -2570,7 +2571,7 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     return self._json(out)
                 if u.path in ("/api/diagnostics", "/api/log"):     # Settings > Diagnostics (app/diagnostics.py)
                     from .diagnostics import Diagnostics
-                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], lan)
+                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], phone.summary())
                     if u.path == "/api/diagnostics":
                         return self._json({**diag.report(), "shareable_text": diag.shareable_text()})
                     try:
@@ -2578,6 +2579,10 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                                                     int((q.get("lines") or [diag.LOG_LINES])[0])))
                     except KeyError as e:
                         return self._json({"error": str(e)}, 404)
+                if u.path == "/api/phone":              # Settings > Phone; the key is only shown on this computer
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "only on the computer running GoodPush"}, 403)
+                    return self._json(phone.status())
                 if u.path == "/api/model_run":          # the Model page's full run, while it goes (FullModelRun)
                     return self._json(full_run.status())
                 if u.path == "/api/alive":
@@ -2692,12 +2697,17 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     self._json({"ok": True})
                     threading.Thread(target=self.server.shutdown, name="goodpush quit", daemon=True).start()
                     return None
+                if body.get("action") == "phone_access":     # Settings > Phone's switch
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Change this on the computer running GoodPush."}, 400)
+                    phone.allow(bool(body.get("on")))
+                    return self._json(phone.status())
                 if body.get("action") == "reveal":       # Diagnostics: a folder or log in Finder / Explorer
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
                         return self._json({"error": "Open folders on the computer running goodpush."}, 400)
                     from ..io.strava import StravaUpload
                     from .diagnostics import Diagnostics
-                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], lan)
+                    diag = Diagnostics.of_app(proj, jobs, hub, self.server.server_address[1], phone.summary())
                     if body.get("name"):
                         target = diag.log_path(str(body.get("where") or ""), str(body["name"]))
                     else:
@@ -2838,6 +2848,8 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                 return self._json({"error": str(e)}, 400)
 
     H.pages = pages
+    H.phone = phone
+    phone.handler = H
     return H
 
 
@@ -2866,16 +2878,21 @@ def app_key() -> str:
 
 
 def serve(proj, port: int = 8765, lan: bool = False, open_browser: bool = True):
-    key = app_key() if lan else None
     host = "0.0.0.0" if lan else "127.0.0.1"
     made = plan_at_start(proj)
-    handler = make_handler(proj, key, lan, warm=not made, port=port)
+    handler = make_handler(proj, None, lan, warm=not made, port=port)
     httpd = ThreadingHTTPServer((host, port), handler)
     local = f"http://127.0.0.1:{port}/"
     print(f"goodpush app running:  {local}")
-    if lan:
-        print(f"On your phone (same Wi-Fi):  http://{_lan_ip()}:{port}/?key={key}")
-        print("  Keep that link private - it opens your training and health data.")
+    handler.phone.start()                   # if you allowed your phone (Settings > Phone)
+    if handler.phone.error:
+        print(handler.phone.error)
+    if handler.phone.on:
+        link = handler.phone.link()
+        print(f"On your phone (same Wi-Fi), scan this with the camera or open  {link.url}")
+        link.show()
+        print("  The code is also in Settings > Phone.")
+        print("  Keep the code and link private - they open your training and health data.")
         print("  Windows may ask to allow Python through the firewall: allow it on Private networks.")
     print("Stop with Ctrl+C.")
     if open_browser:                        # a tab still open from before reloads itself instead

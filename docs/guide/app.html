@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>The app, page by page - GoodPush 0.14.0</title>
+        <title>The app, page by page - GoodPush 0.16.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.14.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.16.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -395,10 +395,13 @@ shows it all.</p>
 <h2>On your phone<a class="headerlink" href="#on-your-phone" title="Link to this heading">¶</a></h2>
 <p>On a narrow screen the pages are in a bar at the bottom: <strong>Today</strong>, <strong>Calendar</strong>, <strong>Fitness</strong> and <strong>Plan</strong>, with
 <strong>Rider</strong>, <strong>Model</strong>, <strong>Recovery</strong>, <strong>Settings</strong> and this guide under <strong>More</strong>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">app</span> <span class="pre">--lan</span></code> prints a link with an access key (<code class="docutils literal notranslate"><span class="pre">http://192.168.x.x:8765/?key=...</span></code>). Open it once on your
-phone (same Wi-Fi); the key is remembered, and you can add the page to your home screen. Keep the link private: it
-opens your health data. Without <code class="docutils literal notranslate"><span class="pre">--lan</span></code> the app only answers on the computer itself. Windows asks once whether
-Python may use the network: allow it on private networks only. The key lives in <code class="docutils literal notranslate"><span class="pre">app_key</span></code> in GoodPush’s own folder
+<p>On the computer, switch on <strong>Settings → Phone → Allow my phone</strong>. A QR code appears: scan it once with your phone’s
+camera (same Wi-Fi), with nothing to type. The switch stays on until you turn it off, on that computer only. The code holds a link with an access key
+(<code class="docutils literal notranslate"><span class="pre">http://192.168.x.x:8965/?key=...</span></code>), which the phone remembers for a year. If the computer’s address on your Wi-Fi
+changes, scan again. Keep the code and link private: they open your health data. The connection isn’t
+encrypted, so switch it off on Wi-Fi you share with strangers. While it’s off the app only answers on the computer
+itself. <code class="docutils literal notranslate"><span class="pre">goodpush</span> <span class="pre">app</span> <span class="pre">--lan</span></code> does the same for one run, on port 8765, and shows the code in the terminal too. Windows asks once whether
+GoodPush (or Python) may use the network: allow it on private networks only. The key lives in <code class="docutils literal notranslate"><span class="pre">app_key</span></code> in GoodPush’s own folder
 (<a class="reference internal" href="privacy.html"><span class="std std-doc">where things are kept</span></a>); delete that file to make a new one.</p>
 </section>
 </section>
@@ -482,7 +485,7 @@ Python may use the network: allow it on private networks only. The key lives in 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2dee5df9"></script>
+</div><script src="../_static/documentation_options.js?v=2ed614e4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

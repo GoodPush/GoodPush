@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Methods in short - GoodPush 0.14.0</title>
+        <title>Methods in short - GoodPush 0.16.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.14.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.16.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -320,6 +320,33 @@ signs in the weeks before. Add or correct illnesses as <code class="docutils lit
 performances <span class="bibtex-citation" id="id8">[<a class="reference internal" href="../references.html#id18" title="E. W. Banister, T. W. Calvert, M. V. Savage, and T. Bach. A systems model of training for athletic performance. Australian Journal of Sports Medicine, 7:57–61, 1975.">Banister <em>et al.</em>, 1975</a>, <a class="reference internal" href="../references.html#id19" title="Thomas W. Calvert, Eric W. Banister, Margaret V. Savage, and Tim Bach. A systems model of the effects of training on physical performance. IEEE Transactions on Systems, Man, and Cybernetics, SMC-6(2):94–102, 1976. doi:10.1109/TSMC.1976.5409179.">Calvert <em>et al.</em>, 1976</a>]</span>; from one athlete’s data they are poorly identified
 <span class="bibtex-citation" id="id9">[<a class="reference internal" href="../references.html#id22" title="Philippe Hellard, Marta Avalos, Lucien Lacoste, Frédéric Barale, Jean-Claude Chatard, and Grégoire P. Millet. Assessing the limitations of the Banister model in monitoring training. Journal of Sports Sciences, 24(5):509–520, 2006. doi:10.1080/02640410500244697.">Hellard <em>et al.</em>, 2006</a>]</span>.</p></li>
 </ul>
+<section id="how-an-all-out-effort-went">
+<h2>How an all-out effort went<a class="headerlink" href="#how-an-all-out-effort-went" title="Link to this heading">¶</a></h2>
+<p>After an FTP test, a ramp test or an all-out step from your plan, the ride’s page says how it went from two readings:</p>
+<ul class="simple">
+<li><p><strong>Power</strong> against what the physiological model expected that day, tiredness from training included. An effort you
+stopped early is judged at the time you rode.</p></li>
+<li><p><strong>Peak heart rate</strong> against your maximum and your earlier efforts of the same kind: ramps with ramps, 5 minutes with
+5 minutes. Calling it low takes at least two earlier ones.</p></li>
+</ul>
+<p>Low power with a low peak can mean fatigue, or an effort that wasn’t quite all-out. Low power with your usual peak points
+to less fitness than the model thinks, heat, illness or tiredness. Good power with a low peak is nothing to worry about.
+How far off counts as low starts from a default for every rider and moves towards your own usual with each effort. It is
+one effort, so a hint and not a diagnosis; your plan only uses it to tell why you are in a slump (below).</p>
+</section>
+<section id="a-slump-worn-out-or-riding-too-little">
+<h2>A slump: worn out, or riding too little<a class="headerlink" href="#a-slump-worn-out-or-riding-too-little" title="Link to this heading">¶</a></h2>
+<p>When fitness slides for weeks, or you ride far less than planned, or HRV and resting heart rate drift off, two of these
+signs together are a <strong>slump</strong>. The plan then works out which kind, because the answers are opposite:</p>
+<ul class="simple">
+<li><p><strong>Worn out</strong>: easy riding only, then a gentle restart. Your hours are held, never below 60 % of your usual.</p></li>
+<li><p><strong>Riding too little</strong>: your hours are well under your usual, your form is fresh and your body’s signs are fine. The plan
+builds your hours back from 75 % of your usual, mostly easy, with one tempo session a week from the start.</p></li>
+</ul>
+<p>Your usual is what you rode before the slide began. Tests wait in both. When it could be either, Today asks whether you
+felt flat or were busy, and stays on the careful side until you say. You can change the answer there at any time; it
+counts for 4 weeks.</p>
+</section>
 <section id="dfa-alpha1">
 <h2>DFA alpha1<a class="headerlink" href="#dfa-alpha1" title="Link to this heading">¶</a></h2>
 <p>If you record the <strong>alphaHRV</strong> Connect IQ data field, or ride with GoodPush’s trainer bar and a chest strap, GoodPush
@@ -394,6 +421,8 @@ your best 15 / 30 / 60 s power relative to CP and W’.</p></li>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Methods in short</a><ul>
+<li><a class="reference internal" href="#how-an-all-out-effort-went">How an all-out effort went</a></li>
+<li><a class="reference internal" href="#a-slump-worn-out-or-riding-too-little">A slump: worn out, or riding too little</a></li>
 <li><a class="reference internal" href="#dfa-alpha1">DFA alpha1</a></li>
 </ul>
 </li>
@@ -406,7 +435,7 @@ your best 15 / 30 / 60 s power relative to CP and W’.</p></li>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2dee5df9"></script>
+</div><script src="../_static/documentation_options.js?v=2ed614e4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

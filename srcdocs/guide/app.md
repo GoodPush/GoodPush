@@ -116,8 +116,11 @@ shows it all.
 On a narrow screen the pages are in a bar at the bottom: **Today**, **Calendar**, **Fitness** and **Plan**, with
 **Rider**, **Model**, **Recovery**, **Settings** and this guide under **More**.
 
-`goodpush app --lan` prints a link with an access key (`http://192.168.x.x:8765/?key=...`). Open it once on your
-phone (same Wi-Fi); the key is remembered, and you can add the page to your home screen. Keep the link private: it
-opens your health data. Without `--lan` the app only answers on the computer itself. Windows asks once whether
-Python may use the network: allow it on private networks only. The key lives in `app_key` in GoodPush's own folder
+On the computer, switch on **Settings → Phone → Allow my phone**. A QR code appears: scan it once with your phone's
+camera (same Wi-Fi), with nothing to type. The switch stays on until you turn it off, on that computer only. The code holds a link with an access key
+(`http://192.168.x.x:8965/?key=...`), which the phone remembers for a year. If the computer's address on your Wi-Fi
+changes, scan again. Keep the code and link private: they open your health data. The connection isn't
+encrypted, so switch it off on Wi-Fi you share with strangers. While it's off the app only answers on the computer
+itself. `goodpush app --lan` does the same for one run, on port 8765, and shows the code in the terminal too. Windows asks once whether
+GoodPush (or Python) may use the network: allow it on private networks only. The key lives in `app_key` in GoodPush's own folder
 ([where things are kept](privacy.md)); delete that file to make a new one.

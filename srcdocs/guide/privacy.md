@@ -16,7 +16,8 @@ server, account or tracking of its own. Nothing is sent anywhere unless you set 
   see which area you're looking at. Nothing is stored; offline the route shows without a map.
 * **Your other computers**, if you pair them: only on your home network or Tailscale, encrypted
   ([details](computers.md#one-athlete-on-several-computers)).
-* **Your phone**, if you start the app with `--lan`: only on your Wi-Fi, with a private key.
+* **Your phone**, if you allow it (Settings > Phone, or `goodpush app --lan`): only on your network, with a private key, not
+  encrypted.
 * **`reports/dashboard.html`** loads its charting library from the internet when you open it.
 * **GitHub, for new versions**: once a day the app asks GitHub for the latest GoodPush version number, to tell you on
   Today when a newer one is out. Nothing of yours goes with it. Turn it off in Settings > Updates.

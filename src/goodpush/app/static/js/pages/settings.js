@@ -34,6 +34,9 @@ const ICU_PULL_NOTE = "For a rider whose watch and apps send everything to inter
   "with their files, sleep, HRV, resting HR and weight. Rides intervals.icu got from Strava can't be passed on: " +
   "drop your Strava export (.zip) into the app for those. With Garmin connected too, Garmin's copy of a ride wins.";
 
+// Settings > Phone on a phone (the computer shows the switch and the QR code instead: phoneLink)
+const PHONE_HOW = "To connect another phone, open this section on the computer and scan its QR code.";
+
 const BACKUP_TIP ="Everything of this athlete in one file, to keep or to take to a new computer.\n" +
   "• Rides, health data, plan, model fits and settings\n" +
   "• Sign-ins too when you give a passphrase (sealed with it)\n" +
@@ -109,7 +112,7 @@ class SettingsPage extends Page {
   ${this.section("icu", "intervals.icu", I.configured ? (I.last_push?.at ? `last sent ${esc(I.last_push.at.slice(0, 10))}` : "Nothing sent yet") : this.state(false, "", "No key yet"), this.icuCard())}
   ${this.section("incyclist", "Incyclist", !inc.found ? "Not found on this computer" : inc.sync ? "Writing your plan" : "Off", this.incyclistCard())}
   ${this.section("peers", `Other computers ${hint(PEERS_TIP)}`, peers ? `${peers} paired` : "None paired", this.peersCard())}
-  ${this.section("phone", "Phone", "Open the app on your phone", `<div class="card text-sm">Start the app with <code>goodpush app --lan</code> and open the link it prints on your phone (same Wi-Fi). Keep that link private – it opens your training and health data.</div>`)}
+  ${this.section("phone", "Phone", "Open the app on your phone", `<div class="card text-sm" id="phonelink">${PHONE_HOW}</div>`)}
 
   <h2 class="${GROUP}">Training and analysis</h2>
   ${toml(["plan", "athlete", "ftp", "load", "physio", "analysis"])}
@@ -148,6 +151,32 @@ class SettingsPage extends Page {
       check: "Also clear my plan and races (interval levels, days away, races)"});
     if (plan === null) return;
     api.action({action: "athlete_start_over", plan}, "Starting over – working it all out again…");
+  }
+
+  // Phone: the switch and, while phones can connect, the QR code that opens the app there (app/phone.py). Only on the
+  // computer: the link holds the access key. link: what the server just answered, else it's asked
+  async phoneLink(link = null) {
+    link ??= await fetch("/api/phone").then((r) => r.json()).catch(() => null);
+    const card = $("#phonelink");
+    if (!link || !card) return;
+    card.innerHTML = `<label class="block text-sm"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
+        id="phoneallow" ${link.on || link.allowed ? "checked" : ""} ${link.fixed ? "disabled" : ""}> Allow my phone</label>
+      <p class="${NOTE} mt-1 mb-0">${link.fixed ? "On until you quit: the app was started with <code>--lan</code>."
+        : "Phones on the same network can open the app, only with this code's key. Your computer may ask once to let GoodPush "
+          + "through its firewall: allow it on private networks. The connection isn't encrypted, so switch it off on Wi-Fi "
+          + "you share with strangers. This computer only."}</p>
+      ${link.error ? `<p class="mt-2 mb-0 text-warn">${esc(link.error)}</p>` : ""}
+      ${link.on ? `<div class="mt-3.5 flex flex-wrap items-center gap-4">
+        <div class="size-48 flex-none" role="img" aria-label="QR code that opens GoodPush on your phone">${link.svg}</div>
+        <div class="min-w-0 flex-1 basis-60"><p class="mt-0">Scan this with your phone's camera (same Wi-Fi). The phone remembers it
+          for a year.</p>
+          <p class="${NOTE}">Or open this link on it: <span class="break-all">${esc(link.url)}</span></p>
+          <p class="${NOTE} mb-0">Keep both private: they open your training and health data.</p></div></div>` : ""}`;
+    $("#phoneallow").addEventListener("change", async (e) => {
+      e.stopPropagation();
+      e.target.disabled = true;
+      this.phoneLink(await api.query({action: "phone_access", on: e.target.checked}));
+    });
   }
 
   // one collapsible section: its title, a one-line status that stays visible when closed, and the card
@@ -496,10 +525,10 @@ class SettingsPage extends Page {
       secs.forEach((d) => { d.open = open; });
     });
     label();
-    // an edit not saved yet shows on the section's title, so closing it doesn't hide it (Backup and Diagnostics
-    // have nothing to save)
+    // an edit not saved yet shows on the section's title, so closing it doesn't hide it (Backup, Diagnostics
+    // and Phone have nothing to save)
     secs.forEach((d) => {
-      if (d.id === "set-backup" || d.id === "set-diagnostics") return;
+      if (d.id === "set-backup" || d.id === "set-diagnostics" || d.id === "set-phone") return;
       const mark = () => { d.querySelector("[data-dirty]").hidden = false; };
       d.querySelector("[data-body]").addEventListener("input", mark);
       d.querySelectorAll("[data-days] button").forEach((b) => b.addEventListener("click", mark));
@@ -515,6 +544,7 @@ class SettingsPage extends Page {
     }
     if (!want) this.jumped = "";
     diagnostics.wire($("#set-diagnostics"));
+    if (LOCAL) this.phoneLink();
     $("#physiofresh")?.addEventListener("click", async () => {
       if (!await ask.confirm({title: "Reset the model?", yes: "Reset the model", danger: true,
         text: "It starts from the model's priors instead of the last fit (the same as goodpush physio --fresh), then "

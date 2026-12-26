@@ -27,6 +27,7 @@ class Athletes:
     # not credentials of a person (Folders.PROJECT: on macOS the installed app's project is in this folder too;
     # Folders.OLD_CREDENTIALS: CREDENTIALS before 2026-11-25)
     MACHINE_FILES = ("athletes.toml", CREDENTIALS, Folders.OLD_CREDENTIALS, "privacy_terms.txt", "app_key",
+                     "phone_access",     # app.phone.PhoneAccess: phones may connect to this computer
                      Folders.PROJECT)
     SET = None                     # the GOODPUSH_SECRETS value `use` set (one you set yourself is left alone)
     HOME = None                    # this machine's folder when not Folders.machine() (the tests: never the real one)
