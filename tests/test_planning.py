@@ -1452,6 +1452,56 @@ def test_never_three_days_without_a_ride(st):
     assert off.max() <= 2                                                    # incl. the taper before the A race
 
 
+def ride_shares(out, daily, today) -> pd.DataFrame:
+    """each planned ride's TSS as a share of its week's (rides done that week included), and the week's rides."""
+    s = pd.DataFrame([(w.date, w.type, w.minutes, w.tss()) for w in out["sessions"] if w.tss() > 0],
+                     columns=["date", "type", "minutes", "tss"])
+    done = daily.loc[:today - pd.Timedelta(days=1), "tss"]
+    done = done[done > 0]
+    week, done_week = s["date"].dt.to_period("W-SUN"), done.index.to_period("W-SUN")
+    s["rides"] = week.map(week.value_counts()) + week.map(done_week.value_counts()).fillna(0)
+    s["share"] = s["tss"] / (s.groupby(week)["tss"].transform("sum") + week.map(done.groupby(done_week).sum()).fillna(0))
+    return s
+
+
+@pytest.mark.parametrize("kind", ["base", "build", "specialty"])
+@pytest.mark.parametrize("avail", [AVAIL, [0, 1, 0, 1, 0, 5, 0], [0, 1.5, 0, 0, 0, 5, 0]])
+def test_no_ride_is_more_than_45_percent_of_its_week(st, kind, avail):
+    today = pd.Timestamp("2026-11-02")
+    out = run_plan(st, today, days=28, season=build_season(kind=kind), cfg={"availability": avail})
+    s = ride_shares(out, daily_until(today - pd.Timedelta(days=1)), today)
+    assert len(s) >= 8                                                       # the rule doesn't empty the weeks
+    limit = np.where(s["rides"] > 2, 0.455, 0.56)                            # two rides: about half (5-min steps)
+    assert (s["share"] <= limit).all(), s[s["share"] > limit]
+
+
+def test_the_ride_share_counts_what_you_rode_and_an_empty_week_still_gets_a_ride(st, tmp_path):
+    sun = pd.Timestamp("2026-11-08")
+    daily = daily_until(sun - pd.Timedelta(days=1))
+    daily.loc[sun - pd.Timedelta(days=6):, ["tss", "hours"]] = 0.0           # three easy rides, then a 4-h Sunday
+    daily.loc[[sun - pd.Timedelta(days=k) for k in (5, 3, 2)], ["tss", "hours"]] = 25.0, 0.6
+    s = ride_shares(run_plan(st, sun, days=1, daily=daily, cfg={"availability": AVAIL}), daily, sun)
+    assert len(s) == 1 and 0.38 < s["share"].iloc[0] <= 0.45
+    daily.loc[sun - pd.Timedelta(days=6):, ["tss", "hours"]] = 0.0           # one short ride all week, then Sunday
+    daily.loc[sun - pd.Timedelta(days=5), ["tss", "hours"]] = 10.0, 0.3
+    out = run_plan(PlanState.load(tmp_path / "empty.json"), sun, days=1, daily=daily, cfg={"availability": AVAIL})
+    assert [w.minutes for w in out["sessions"] if w.tss() > 0] == [45]
+
+
+def test_a_ride_over_its_share_is_cut_but_not_one_you_locked():
+    mon = pd.Timestamp("2026-11-02")
+    week = [WL.easy(mon + pd.Timedelta(days=k), t, m) for k, t, m in
+            ((0, "endurance", 60), (2, "endurance", 60), (5, "long", 240))]
+    meta = [{"idx": np.arange(3), "done": (0.0, 0.0), "extra": (0.0, 0.0), "done_rides": 0}]
+    locked = [Workout.from_dict(str(w.date.date()), w.to_dict()) for w in week]
+    locked[2].locked = True
+    Scheduler.cap_ride_share(week, [], meta)
+    Scheduler.cap_ride_share(locked, [], meta)
+    tss = [w.tss() for w in week]
+    assert 0.42 < tss[2] / sum(tss) <= 0.45 and [w.minutes for w in week[:2]] == [60, 60]
+    assert locked[2].minutes == 240
+
+
 def test_durability_finish_on_the_long_ride():
     from goodpush.planning.workouts import DURABILITY_AFTER_MIN
     d = pd.Timestamp("2026-11-08")

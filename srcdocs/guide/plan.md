@@ -78,8 +78,10 @@ your average week of the last 4, one ride at most 10 % above your longest recent
 * **Daily sessions.** A second optimisation picks each day's session (rest, recovery spin, endurance of any length,
   or the phase's quality types) to hit the week's load within your hours. Two neighbouring days' hardness add to at
   most 3 (VO2 / threshold = 2, tempo / sweet spot = 1, easy = 0), so no two hard days in a row; at least one rest
-  day in a full week; form (TSB) stays above -30 and a hard day needs at least -20. It sticks to what you accepted
-  unless a rule or your readiness needs a change.
+  day in a full week; form (TSB) stays above -30 and a hard day needs at least -20. No ride is more than 45 % of its
+  week's TSS, what you have already ridden that week included (with room for only two rides, about half each). Races
+  and sessions you locked stay as they are, and a week with a test gets easy rides around it. It sticks to what you
+  accepted unless a rule or your readiness needs a change.
 * **Each week's focus.** The Plan page and the Calendar name what a week trains: its hard sessions, the most
   frequent first (e.g. "VO2max + Threshold"), or easy riding in recovery and taper weeks.
 * **Interval progression.** Each type (threshold, VO2max, sweet spot, tempo, anaerobic, a durability finish on long

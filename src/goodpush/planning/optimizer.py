@@ -16,6 +16,10 @@ hard rules
 * never three days in a row without a ride (the days before today count) - soft, heavily weighted: it gives
   way only when the hours or the days' time leave no room
 * no day above the TSS spike cap (3 x CTL, at least 150)
+* no ride above RIDE_SHARE of its week's TSS (rides done, fixed and added count in the week). A week with room for
+  only two rides can't keep that: there neither is more than half; the only ride left in a nearly empty week may
+  always be the shortest endurance ride. Races and sessions you locked stay as they are; a test does too, but the
+  week gets easy riding around it to keep the share (soft)
 * per week at most the phase's quality sessions
 * sessions you added next to a day's own ("#2" ...) count with their hardness: a hard one is one of the week's
   quality sessions, counts in the neighbouring days, wants an easy day before and a fresh morning
@@ -56,11 +60,15 @@ LONG_MIN = 150                    # an endurance ride this long is "the long rid
 DAY_MINUTES = {"long": 240.0, "other": 120.0}   # a day's time without availability, at least (SessionOptimizer.day_minutes)
 EASY_WEEK_MINUTES = 120.0         # an endurance ride in a recovery week / phase, at most
 SPIKE_CTL, SPIKE_MIN = 3.0, 150.0
+RIDE_SHARE = 0.45                 # a ride's most TSS, as a share of its week's
+SHARE_ROUNDING = 0.01             # ... the program stays this much under: rides are rounded to 5 min after it
+SHORTEST_RIDE = 45.0              # minutes of the endurance ride the share never takes away
 # objective weights (per TSS point / per session / per day)
 W_TSS, W_MIX, W_KEEP, W_KEY, W_RECOVERY = 1.0, 200.0, 20.0, 25.0, 10.0
 W_MINE = 80.0                    # your own (unlocked) session on its day: kept unless the plan has a real reason
 W_FORM = 20.0                    # per TSB / ATL point over a limit
 W_LONG = 0.2                     # per endurance minute on the long-ride day (moves volume, never adds it)
+W_SHARE = 5.0                    # per TSS a week lacks for its test to keep within RIDE_SHARE
 W_GAP = 150.0                    # per three days in a row without a ride
 W_STAY = 0.3                     # per minute a day moves from the version you last saw (re-plans don't reshuffle)
 MAX_DAYS_OFF = 2                 # ... so at most this many in a row
@@ -113,6 +121,12 @@ class SessionOptimizer:
         from .scheduler import Scheduler
         mix = Scheduler.quality(row.type, bool(row.recovery), int(row.block), int(row.week), style)
         return mix[:max(0, len(mix) - fixed_hard)]
+
+    @staticmethod
+    def ride_share(rides: int) -> float:
+        """the most of its week's TSS one ride may be, in a week of so many rides: RIDE_SHARE, or an even split when
+        there are too few rides for it (two: half; one: all of it)."""
+        return max(RIDE_SHARE, 1 / max(rides, 1))
 
     def day_minutes(self, d: pd.Timestamp) -> float:
         """the day's time: your availability, else DAY_MINUTES raised to your own longest recent day
@@ -226,7 +240,8 @@ class SessionOptimizer:
         G = F + 3 * n_days                                     # a slack per window of days that needs a ride
         seen = self.seen_minutes(state, workouts, free)
         S = G + len(windows)                                   # per day you saw: minutes it moves from that version
-        n = S + len(seen)
+        Q = S + len(seen)                                      # per week: TSS it lacks around its test (RIDE_SHARE)
+        n = Q + W
         rows = ConstraintRows(n)
         add = rows.add
         by_day: dict[int, list[int]] = {}
@@ -300,6 +315,11 @@ class SessionOptimizer:
                     name, mi, t, _ = opts[i][var[k][1]]
                     tss[k], mins[k] = t or 0.0, mi or 0.0
                 tss[m_idx[i]], mins[m_idx[i]] = rate, 1.0
+            self.add_ride_share(rows, Wk, [i for i in idx if not fixed[i]], opts, by_day, m_idx, tss, rate, fixed_tss,
+                                sum(1 for i in idx if fixed[i] and workouts[i].tss() > 0)
+                                + sum(1 for x in extras if x.date in {workouts[i].date for i in idx}),
+                                max((workouts[i].tss() for i in idx if fixed[i] and not workouts[i].locked
+                                     and workouts[i].type in ("test", "ramp", "lsct")), default=0.0), Q + wi)
             target = float(lp["tss"][wi]) - Wk["extra"][0] - fixed_tss
             add({**tss, U + wi: 1, O + wi: -1}, target, target)
             (_, done_h), (_, ext_m) = Wk["done"], Wk["extra"]
@@ -319,7 +339,8 @@ class SessionOptimizer:
         cost[SH:SH + W] = W_MIX
         cost[F:G] = W_FORM
         cost[G:S] = W_GAP
-        cost[S:] = W_STAY
+        cost[S:Q] = W_STAY
+        cost[Q:] = W_SHARE
         for i in free:
             if DAYS[workouts[i].date.weekday()] == self.long_dn:
                 cost[m_idx[i]] -= W_LONG
@@ -349,6 +370,27 @@ class SessionOptimizer:
                    state, today, y_kind)
         self.note_readiness(workouts, ready, today)
         return True
+
+    @classmethod
+    def add_ride_share(cls, rows: ConstraintRows, week: dict, free: list[int], opts, by_day, m_idx, tss: dict,
+                       rate: float, fixed_tss: float, set_rides: int, test_tss: float, slack: int) -> None:
+        """No ride of the week's `free` days above `ride_share` of the week's TSS: rides done and added, the fixed
+        days' (`fixed_tss`; `set_rides` = fixed and added rides) and the ones chosen (`tss`, per variable). Its
+        biggest test (`test_tss`) can't change: the chosen rides make up the week around it, `slack` = what they lack."""
+        free = [i for i in free if len(opts[i]) > 1]               # days with time for a ride
+        known = week["done"][0] + week["extra"][0] + fixed_tss
+        share = cls.ride_share(week["done_rides"] + set_rides + len(free))
+        if share >= 1:
+            return
+        share -= SHARE_ROUNDING if share == RIDE_SHARE else 0.0
+        if test_tss and free:
+            rows.add({**{k: share * v for k, v in tss.items()}, slack: 1}, test_tss - share * known, np.inf)
+        for i in free:
+            ride = {k: tss[k] for k in [*by_day[i], m_idx[i]]}
+            if len(free) == 1:                                     # nothing else to raise: a limit in TSS
+                rows.add(ride, -np.inf, max(share / (1 - share) * known, SHORTEST_RIDE * rate))
+            else:
+                rows.add({k: v * ((k in ride) - share) for k, v in tss.items()}, -np.inf, share * known)
 
     @staticmethod
     def low_volume(weeks: list[dict], lp: dict, rate: float) -> np.ndarray:

@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .load import MAX_TSS_PER_HOUR, RECOVERY_SHARE, LoadModel, VolumeRamp
-from .optimizer import DAY_MINUTES, HARDNESS, SessionOptimizer
+from .optimizer import DAY_MINUTES, HARDNESS, SHORTEST_RIDE, SessionOptimizer
 from .readiness import EASY_DAYS, Plateau, Slump
 from .season import Season
 from .state import PlanState
@@ -142,6 +142,7 @@ class Scheduler:
         self.vary(workouts, meta, today, ready, levels)
         self.own_way(workouts)
         self.max_efforts(workouts, meta, today, ready, acts)
+        self.cap_ride_share(workouts, extras, meta)
         final, changes = state.accept_or_propose(workouts, today, self.eased)
         changes += state.propose_respec(today)
         self.refresh_weeks(weeks, final, extras, done, ctl, atl)
@@ -297,11 +298,42 @@ class Scheduler:
         short = instead.tss() - w.tss()
         if short <= 0:
             return w
-        per_min = Step("Z2", 1, *Z2).mean_sq() * 100 / 60 / w.ftp_ratio ** 2
-        target = w.minutes + np.ceil(short / per_min / 5) * 5
+        target = w.minutes + np.ceil(short / Scheduler.z2_rate(w) / 5) * 5
         if day_max:
             target = min(target, day_max)
         return w.resized(target) if target >= w.minutes + 10 else w
+
+    @staticmethod
+    def z2_rate(w: Workout) -> float:
+        """TSS per minute of Z2 in `w`."""
+        return Step("Z2", 1, *Z2).mean_sq() * 100 / 60 / w.ftp_ratio ** 2
+
+    @staticmethod
+    def cap_ride_share(workouts, extras, meta) -> None:
+        """An endurance / long ride above its share of the week's TSS (SessionOptimizer.ride_share) gets shorter, never
+        under SHORTEST_RIDE. The optimizer keeps the share already; this catches what comes after it (a long ride's
+        harder finish) and the plan made without it. Days you set or locked stay."""
+        for W in meta:
+            idx = W["idx"]
+            dates = {workouts[i].date for i in idx}
+            tss = {i: workouts[i].tss() for i in idx}
+            rides = W["done_rides"] + sum(t > 0 for t in tss.values()) + sum(x.date in dates for x in extras)
+            share = SessionOptimizer.ride_share(rides)
+            for i in sorted(idx, key=tss.get, reverse=True):
+                w = workouts[i]
+                over = tss[i] - share * (W["done"][0] + W["extra"][0] + sum(tss.values()))
+                if share >= 1 or over <= 1e-6 or w.type not in EASY_LIMITS or w.locked or w.own:
+                    continue
+                cut = over / (1 - share) / Scheduler.z2_rate(w)         # (the week's TSS falls with it)
+                minutes = max(np.floor((w.minutes - cut) / 5) * 5, SHORTEST_RIDE)
+                if minutes >= w.minutes:
+                    continue
+                try:
+                    new = w.resized(minutes)
+                except ValueError:                                      # its easy part is too short for the cut
+                    new = WL.easy(w.date, w.type, minutes)
+                workouts[i] = replace(new, note=w.note, adjusted=w.adjusted, why_change=w.why_change)
+                tss[i] = workouts[i].tss()
 
     def vary(self, workouts, meta, today, ready, levels=None) -> None:
         """Plain endurance / long rides become one of their variants (spin-ups, sprints, low cadence,
@@ -784,6 +816,7 @@ class Scheduler:
             day_max = [self.day_max(d) for d in dates]
             ride_h = sum(day_max) / 60 if None not in day_max else cap_h       # the days' time
             weeks.append({"start": w, "idx": idx, "row": row, "done": (done_t, done_h), "extra": (ext_t, ext_m),
+                          "done_rides": int((done["tss"] > 0).sum()),
                           "cap_h": cap_h, "steady_h": self.steady_hours(row, w, kind, taper),
                           "day_max": day_max, "days": len(idx), "kind": kind, "races": races,
                           "easy_max": self.easy_max([workouts[i] for i in idx], kind == "load"),
