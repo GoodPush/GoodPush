@@ -146,9 +146,11 @@ def test_app_easier_harder_for_a_planned_session_and_your_own_workout(tmp_path):
         assert PlanState.load(sp).offsets() == {}
         post({"action": "adjust_session", "key": key, "step": -1})
         wait_for_jobs(url.replace("/action", "/job"))          # the re-plan it started
+        (proj.reports / "plan" / "plan.json").unlink(missing_ok=True)   # its own session that day (Mondays: rest)
         assert PlanState.load(sp).offsets() == {"vo2max": {fmt: -1}}
         with PlanState.open(sp) as st:
             st.set_offset("vo2max", fmt, -99)                  # as easy as it gets for this session
+            st.get("accepted", {}).pop(key, None)              # ... would stand in for the one set here
             st["planned"][key] = dict(record)
         adj = calendar_data(proj, None, None)["planned"][key]["adjust"]
         assert adj["offset"] < 0 and not adj["easier"] and adj["harder"]
