@@ -5,6 +5,7 @@ import {S} from "../api.js";
 import {$, boxSigma, css, esc, expSmooth, fmt, hhmm, INTENSITY_COL} from "../util.js";
 import {hint, niceDate, tile, TYPE_LABEL} from "../widgets.js";
 import {CAUSE, dips} from "../dips.js";
+import {FitnessChangePanel} from "../fitness_change.js";
 import {typeColor} from "../calendar/calendar.js";
 import {EChart, SelectionPanel, TimeWindow} from "../charts.js";
 
@@ -23,6 +24,7 @@ class FitnessPage extends Page {
   showGains = new Pref("pmc_gains", false);   // the load chart's trend bands (climbing / holding / falling)
   pmcSel = {range: null, onChange: () => this.drawStats()};   // a drag on the load chart: that stretch's numbers
   selPanel = null;                             // SelectionPanel, made on first use (charts.js is no leaf module)
+  why = null;                                  // FitnessChangePanel: why fitness changed over it, made on first use
   band = null;                                 // the found stretch or break clicked: {src, range, label, color} (its label heads its numbers)
   static LINE_PX = 12;                         // a click this close to the load / fatigue line opens that day's ride
   static SMOOTH_DAYS = 7;                      // All data: the daily readings' smoothed line, about a week wide (Hale)
@@ -57,11 +59,13 @@ class FitnessPage extends Page {
     return (this.selPanel ??= new SelectionPanel("pmcsel", "pmc", this.pmcSel, "Drag across a chart to see the numbers for that stretch, with its ramp rate."));
   }
 
+  whyPanel() { return (this.why ??= new FitnessChangePanel("fitwhy")); }
+
   drawStats() {   // the selected stretch's numbers beside the charts (as a ride's)
     const r = this.pmcSel.range;
     this.panel();
     const s = r && this.days ? this.stretch(r) : null;
-    if (!s) { this.selPanel.draw(null); return; }
+    if (!s) { this.selPanel.draw(null); this.whyPanel().hide(); return; }
     const d = (x) => esc(niceDate(this.dayOf(x), {day: "numeric", month: "short", year: "numeric"}));
     const sign = (v, k = 1) => (v > 0 ? "+" : "") + fmt(v, k), wk = s.ridden / 7;
     const rr = S.plan?.ramp_range, word = s.ramp == null || !rr ? "" : s.ramp > rr.hi ? " · faster" : s.ramp < rr.lo && s.ramp > 0 ? " · slower" : "";
@@ -78,6 +82,7 @@ class FitnessPage extends Page {
       ${tile("Form (TSB)", sign(s.tsb, 0), "avg", `lowest ${sign(s.tsbMin, 0)}`)}
       ${s.ridden && this.days.tss ? tile("Training", fmt(s.tss / wk), "TSS/wk", `${fmt(s.hours / wk, 1)} h/wk · ${fmt(s.tss)} TSS${s.planned ? " ridden" : ""}`) : ""}
     </div>`);
+    this.whyPanel().show(this.dayOf(s.start), this.dayOf(s.end));
   }
 
   html() {
@@ -103,6 +108,7 @@ class FitnessPage extends Page {
     </div><aside id="pmcsel" class="selpanel"></aside></div>
     <div class="legend mt-1.5"><span id="pmcGainsKey" ${this.showGains.value ? "" : "hidden"}><i class="band bg-good"></i>Load climbing <i class="band bg-warn"></i>holding <i class="band bg-bad"></i>falling <i class="band bg-s2"></i>training breaks, by cause</span></div>
   </div>
+  ${this.whyPanel().html()}
   ${this.allDataHtml()}
   <div class="${G2} mt-3">
     <div class="card"><h3>FTP over the years${hint("• FTP: about your one-hour power (your setting, else from rides and tests)\n• Dots: your best test-like effort each week\n" + ZOOM_HELP)}</h3><div class="legend"><span><i class="bg-s1"></i>FTP</span><span><i class="dot bg-s2"></i>Best test that week</span></div><div id="ftph" class="chart sm"></div></div>
@@ -322,6 +328,7 @@ class FitnessPage extends Page {
   }
 
   wire() {
+    this.why?.forget();                         // the page is drawn anew after new data
     requestAnimationFrame(() => { this.chartPMC(); this.chartFTP(); this.chartPDC(); });
     new Segmented("#pmcrange", (b) => this.chartPMC(Number(b.dataset.d)));
     $("#pmcgains")?.addEventListener("click", (e) => {

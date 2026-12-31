@@ -8,7 +8,7 @@
         <link rel="prefetch" href="../../../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../../../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>goodpush.models.physio - GoodPush 0.16.0</title>
+        <title>goodpush.models.physio - GoodPush 0.17.0</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -167,7 +167,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../index.html"><div class="brand">GoodPush 0.16.0</div></a>
+      <a href="../../../index.html"><div class="brand">GoodPush 0.17.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -282,6 +282,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..metrics.power</span><span class="w"> </span><span class="kn">import</span> <span class="n">POWER_BIN_W</span><span class="p">,</span> <span class="n">POWER_BINS</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..physio</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINDS</span><span class="p">,</span> <span class="n">QUANTITIES</span><span class="p">,</span> <span class="n">PhysioData</span><span class="p">,</span> <span class="n">Source</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..physio.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">ENVELOPE_S</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.fitness_change</span><span class="w"> </span><span class="kn">import</span> <span class="n">FitnessChange</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.ftp_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">HR_REP_CV</span><span class="p">,</span> <span class="n">HR_REP_S</span>
 
 <span class="c1"># FTP-type readings measure CP (threshold, ~LT2), not a 1-h all-out effort</span>
@@ -770,7 +771,8 @@
 <span class="sd">    A full NUTS run (FULL_RUN) is only needed when there are no draws or the model changed.</span>
 
 <span class="sd">    Kept in processed/physio_fit.npz (parameters, what was seen; synced), physio_draws.npz (draws; this machine</span>
-<span class="sd">    only) and processed/physio_states.parquet (daily capacities; with draws also their 5 / 95 % quantiles)."""</span>
+<span class="sd">    only) and processed/physio_states.parquet (daily capacities, and what moved fitness each day: FitnessChange.parts;</span>
+<span class="sd">    with draws also the capacities' 5 / 95 % quantiles)."""</span>
     <span class="n">FIT</span> <span class="o">=</span> <span class="s2">"physio_fit.npz"</span>           <span class="c1"># the coefficients (synced to your other computers)</span>
     <span class="n">DRAWS</span> <span class="o">=</span> <span class="s2">"physio_draws.npz"</span>       <span class="c1"># the posterior draws: large, kept on the machine that made them (not synced)</span>
     <span class="n">CHECKPOINT</span> <span class="o">=</span> <span class="s2">"physio_nuts.ckpt"</span>  <span class="c1"># a NUTS run in progress (`goodpush physio --nuts` goes on from it)</span>
@@ -1489,6 +1491,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">states</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">draws</span><span class="p">,</span> <span class="n">T</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
         <span class="n">tr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">trajectory</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="n">c</span><span class="p">:</span> <span class="n">tr</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">COLUMNS</span><span class="p">},</span> <span class="n">index</span><span class="o">=</span><span class="n">pd</span><span class="o">.</span><span class="n">DatetimeIndex</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">days</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"date"</span><span class="p">))</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">FitnessChange</span><span class="o">.</span><span class="n">parts</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">z</span><span class="p">))</span>      <span class="c1"># what moved fitness each day (the Fitness page's stretches)</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">draws</span><span class="p">):</span>
             <span class="n">T</span> <span class="o">=</span> <span class="n">T</span> <span class="k">if</span> <span class="n">T</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">picked</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">draws</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">COLUMNS</span><span class="p">:</span>
@@ -2237,7 +2240,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=2ed614e4"></script>
+</div><script src="../../../_static/documentation_options.js?v=1aa419d7"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

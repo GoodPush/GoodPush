@@ -10,6 +10,7 @@ from ..metrics.load import hist_matrix
 from ..metrics.power import POWER_BIN_W, POWER_BINS
 from ..physio import KINDS, QUANTITIES, PhysioData, Source
 from ..physio.model import ENVELOPE_S
+from .fitness_change import FitnessChange
 from .ftp_model import HR_REP_CV, HR_REP_S
 
 # FTP-type readings measure CP (threshold, ~LT2), not a 1-h all-out effort
@@ -436,7 +437,8 @@ class PhysioRun:
     A full NUTS run (FULL_RUN) is only needed when there are no draws or the model changed.
 
     Kept in processed/physio_fit.npz (parameters, what was seen; synced), physio_draws.npz (draws; this machine
-    only) and processed/physio_states.parquet (daily capacities; with draws also their 5 / 95 % quantiles)."""
+    only) and processed/physio_states.parquet (daily capacities, and what moved fitness each day: FitnessChange.parts;
+    with draws also the capacities' 5 / 95 % quantiles)."""
     FIT = "physio_fit.npz"           # the coefficients (synced to your other computers)
     DRAWS = "physio_draws.npz"       # the posterior draws: large, kept on the machine that made them (not synced)
     CHECKPOINT = "physio_nuts.ckpt"  # a NUTS run in progress (`goodpush physio --nuts` goes on from it)
@@ -1045,6 +1047,7 @@ class PhysioRun:
     def states(self, model, z, draws, T: dict | None = None) -> pd.DataFrame:
         tr = model.trajectory(z)
         out = pd.DataFrame({c: tr[c] for c in self.COLUMNS}, index=pd.DatetimeIndex(model.data.days, name="date"))
+        out = out.join(FitnessChange.parts(model, z))      # what moved fitness each day (the Fitness page's stretches)
         if len(draws):
             T = T if T is not None else self.picked(model, draws)
             for c in self.COLUMNS:

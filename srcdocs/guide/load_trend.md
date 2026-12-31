@@ -73,6 +73,28 @@ Beside it: HRV, resting heart rate and sleep through the hold, its monotony, and
 Holds are few, so each is read on its own, without pattern tests. The hold you're in now is flagged as soon as it
 slides.
 
+## Why did fitness change? (any stretch)
+
+Drag across the load chart, or click a trend band, and the card under it splits the change in fitness (the model's
+CP, LT1 and MAP together) into three parts that add up:
+
+* **Your training**: the gains your riding brought, less detraining. Fewer hours show up here.
+* **Not explained by it**: what the model needs beyond your training to match what you rode. Poor sleep, stress,
+  illness or overreaching end up here, and so does anything the model gets wrong.
+* **Slow drift**: changes over years, such as age.
+
+Hours, load and fitness all move together, so a plain correlation can't tell these apart; the model can, because it
+predicts what your training alone would have done ([the model's dynamics](../model/dynamics.rst)).
+
+The heading is a reading of the split. *You rode less* needs a loss from training and hours under 85 % of the 12 weeks
+before. *Not responding to your training* means fitness came out lower than your training should have given.
+*Possible overreaching* also needs your hours held and HRV or resting heart rate off your normal. Days you were ill
+and training breaks are named where they explain it.
+
+The ± is how much the unexplained part usually varies by itself, about 1 % over 4 weeks (more around an illness). A
+smaller unexplained change isn't read as anything, so the start of a plateau often shows as *Steady* or *No clear
+single reason*. The card explains the past; the plan doesn't use it.
+
 ## Is the pattern real? (permutation tests)
 
 Each review ranks every feature against every outcome with a Spearman correlation. With only a few dozen climbs or

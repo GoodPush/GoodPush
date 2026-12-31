@@ -261,6 +261,7 @@ class Diagnostics:
             v = {k: sum(h.get("verdict") == k for h in holds) for k in ("rising", "holding", "sliding")}
             facts.append(Fact("Plateau review (rising / holding / sliding)",
                               f"{v['rising']} / {v['holding']} / {v['sliding']} of {len(holds)} holds"))
+        facts.append(Fact("Why fitness changed (Fitness page)", self.fitness_change()))
         facts.append(Fact("Known all-out efforts (with heart rate)", self.all_out_efforts()))
         facts.append(Fact("Slump (a decline over weeks)", self.slump()))
         facts.append(Fact("Plateau (fitness not rising at a held load)", self.plateau()))
@@ -309,6 +310,12 @@ class Diagnostics:
         swap = f"{p['stale']} -> {p['fresh']}" if p.get("fresh") else "no swap (no hard type through the hold)"
         return (f"since {p['since']} (fitness {p.get('fit_per_week', 0):+.1f} % a week); recovery week from "
                 f"{p['recovery_week']}, then {swap}")
+
+    def fitness_change(self) -> str:
+        """up to which day the model's daily states say what moved fitness (models.fitness_change)"""
+        from ..models.fitness_change import FitnessChange
+        change = FitnessChange.load(self.proj)
+        return f"up to {change.states.index[-1].date()}" if change else "not yet: with the model's next update"
 
     def athletes(self) -> list[Fact]:
         from ..athletes import Athletes

@@ -2530,6 +2530,14 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                     return self._json(calendar_data(proj, daily, acts))
                 if u.path == "/api/dips":                  # the detected breaks (models.dips, written by markers.learn)
                     return self._json(_read_json(proj.processed / "dips.json", {}) or {})
+                if u.path == "/api/fitness_change":    # why fitness changed over a selected stretch (Fitness page)
+                    from ..models.fitness_change import FitnessChange
+                    try:
+                        start, end = (pd.Timestamp(q[k][0]) for k in ("start", "end"))
+                    except (KeyError, ValueError):
+                        return self._json({"error": "start and end: days (YYYY-MM-DD)"}, 400)
+                    change = FitnessChange.load(proj)
+                    return self._json(change.of(start, end) if change else {"reading": None, "missing": True})
                 if u.path == "/api/curve":              # the Rider page's power curve over time (models.power_history)
                     from ..models.power_history import CurveHistory
                     from ..models.physio import PhysioRun

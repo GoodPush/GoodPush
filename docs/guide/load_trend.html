@@ -9,7 +9,7 @@
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/mark.svg"><!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
-        <title>Climbs, holds and falls - GoodPush 0.14.0</title>
+        <title>Climbs, holds and falls - GoodPush 0.17.0</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -168,7 +168,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../index.html"><div class="brand">GoodPush 0.14.0</div></a>
+      <a href="../index.html"><div class="brand">GoodPush 0.17.0</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -352,6 +352,26 @@ overreaching, or of training that’s all one kind.</p></li>
 Holds are few, so each is read on its own, without pattern tests. The hold you’re in now is flagged as soon as it
 slides.</p>
 </section>
+<section id="why-did-fitness-change-any-stretch">
+<h2>Why did fitness change? (any stretch)<a class="headerlink" href="#why-did-fitness-change-any-stretch" title="Link to this heading">¶</a></h2>
+<p>Drag across the load chart, or click a trend band, and the card under it splits the change in fitness (the model’s
+CP, LT1 and MAP together) into three parts that add up:</p>
+<ul class="simple">
+<li><p><strong>Your training</strong>: the gains your riding brought, less detraining. Fewer hours show up here.</p></li>
+<li><p><strong>Not explained by it</strong>: what the model needs beyond your training to match what you rode. Poor sleep, stress,
+illness or overreaching end up here, and so does anything the model gets wrong.</p></li>
+<li><p><strong>Slow drift</strong>: changes over years, such as age.</p></li>
+</ul>
+<p>Hours, load and fitness all move together, so a plain correlation can’t tell these apart; the model can, because it
+predicts what your training alone would have done (<a class="reference internal" href="../model/dynamics.html"><span class="std std-doc">the model’s dynamics</span></a>).</p>
+<p>The heading is a reading of the split. <em>You rode less</em> needs a loss from training and hours under 85 % of the 12 weeks
+before. <em>Not responding to your training</em> means fitness came out lower than your training should have given.
+<em>Possible overreaching</em> also needs your hours held and HRV or resting heart rate off your normal. Days you were ill
+and training breaks are named where they explain it.</p>
+<p>The ± is how much the unexplained part usually varies by itself, about 1 % over 4 weeks (more around an illness). A
+smaller unexplained change isn’t read as anything, so the start of a plateau often shows as <em>Steady</em> or <em>No clear
+single reason</em>. The card explains the past; the plan doesn’t use it.</p>
+</section>
 <section id="is-the-pattern-real-permutation-tests">
 <h2>Is the pattern real? (permutation tests)<a class="headerlink" href="#is-the-pattern-real-permutation-tests" title="Link to this heading">¶</a></h2>
 <p>Each review ranks every feature against every outcome with a Spearman correlation. With only a few dozen climbs or
@@ -442,6 +462,7 @@ sustained without a bad fall (the upper quartile of those climbs’ steepest 4 w
 <li><a class="reference internal" href="#what-each-climb-brought-climb-review">What each climb brought (climb review)</a></li>
 <li><a class="reference internal" href="#what-each-fall-cost-fall-review">What each fall cost (fall review)</a></li>
 <li><a class="reference internal" href="#did-fitness-keep-coming-hold-review">Did fitness keep coming? (hold review)</a></li>
+<li><a class="reference internal" href="#why-did-fitness-change-any-stretch">Why did fitness change? (any stretch)</a></li>
 <li><a class="reference internal" href="#is-the-pattern-real-permutation-tests">Is the pattern real? (permutation tests)</a></li>
 <li><a class="reference internal" href="#your-ramp-range">Your ramp range</a></li>
 </ul>
@@ -455,7 +476,7 @@ sustained without a bad fall (the upper quartile of those climbs’ steepest 4 w
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=2dee5df9"></script>
+</div><script src="../_static/documentation_options.js?v=1aa419d7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
