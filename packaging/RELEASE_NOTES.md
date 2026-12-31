@@ -1,7 +1,25 @@
-## goodpush 0.17.0
+## goodpush 0.18.0
 
 Analyse your cycling training and plan the next weeks, on your own computer, from your Strava / Garmin exports,
 the Garmin Personal API or intervals.icu.
+
+### New in 0.18.0
+
+- **Plan a cycling holiday.** Pick several days on the Calendar (click the first and the last, or drag; on a phone, hold
+  and drag) and choose **Plan these days**:
+  - **I'm riding**: the zone you expect, from easy to tempo, and the hours a day. The plan puts those rides in and
+    leaves them alone. For a week or two of long, steady riding; races stay on the Plan page.
+  - **I can't ride**: days away, as before.
+- **Recovery after a trip, as deep as the trip was.** You gain from a big block by resting after it. The form you come
+  home with decides how many days are off (up to 4) and how long riding stays easy (up to two weeks), with shorter
+  weeks and no hard sessions or tests until then.
+  - It follows what you really rode, and mornings that aren't back to normal make it longer.
+  - The dialog shows the form and the recovery to expect before you save, and warns when a trip goes very deep. A day
+    left out in the middle becomes a rest day.
+  - These are rules of thumb, not measured on you.
+- **Why your fitness changed.** Select a stretch on the Fitness page's load chart, or click a trend band: a card splits
+  the change into your training, what training doesn't explain, and slow drift, with a likely reading such as riding
+  less, time off or illness. It needs the model's next update, and doesn't change your plan.
 
 ### New in 0.17.0
 
