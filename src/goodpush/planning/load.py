@@ -31,6 +31,7 @@ TSB_A = (10.0, 25.0)          # race-morning form for an A race
 TSB_B = -5.0                  # B race: a mini-taper (2-3 easier days), not a fresh week
 PENALTY_RAMP, PENALTY_TSB = 10.0, 100.0
 WEIGHT_RACE_CTL, WEIGHT_END_CTL = 10.0, 1.0
+CAMP_FADE_WEEKS = 6           # after a camp week CTL comes back down for about this long: no minimum ramp
 
 
 class VolumeRamp:
@@ -44,7 +45,9 @@ class VolumeRamp:
     are held at what you rode (no growth) and the build-up after it starts from there - start_hours doesn't apply
     (2026-12-15: it had kept a falling rider's plan at the setting's hours); `ride_share` of the longest recent day
     caps a day (the restart's shorter long ride). `floor_hours`: a held week is never under it (a share of your usual
-    from before the slide, readiness.SlumpCause), or each low week would lower the next."""
+    from before the slide, readiness.SlumpCause), or each low week would lower the next.
+    `trips`: the Mondays of weeks with camp days (camp.Camp): not what you usually ride, so left out - the weeks before
+    them count instead."""
     GROWTH = 0.10
     LOOKBACK_WEEKS = 4
     MIN_WEEK_H = 3.0         # after a break: never below this a week ...
@@ -52,7 +55,7 @@ class VolumeRamp:
 
     def __init__(self, daily: pd.DataFrame, today: pd.Timestamp, days: pd.DataFrame | None = None,
                  start_hours: float = 0.0, hold_until: pd.Timestamp | None = None, ride_share: float = 1.0,
-                 floor_hours: float = 0.0):
+                 floor_hours: float = 0.0, trips: pd.DatetimeIndex | None = None):
         """days: the plan's day table (Season.day_table: type, recovery) - which weeks ahead are loading weeks;
         without it every week is."""
         self.start = self.monday(today)                       # this week's Monday
@@ -67,12 +70,17 @@ class VolumeRamp:
                 load &= load.index >= self.hold_until          # held weeks add no growth
             self.growth_weeks = 1 + load.cumsum().shift(fill_value=0).astype(int)   # 1 + loading weeks before
         past = daily.loc[self.start - pd.Timedelta(weeks=self.LOOKBACK_WEEKS): self.start - pd.Timedelta(days=1)]
+        weeks = 0
+        usual = self.without(daily.loc[:self.start - pd.Timedelta(days=1)], trips)
+        if len(usual) and trips is not None and trips.isin(self.mondays(past.index)).any():
+            last = self.mondays(usual.index).unique()[-self.LOOKBACK_WEEKS:]
+            past, weeks = usual.loc[last[0]:], len(last)
         if not len(past):
             self.week_h = self.ride_h = float("inf")
             if start_hours > 0:
                 self.week_h = start_hours
             return
-        weeks = min(self.LOOKBACK_WEEKS, max(1.0, (past.index[-1] - past.index[0]).days / 7 + 1 / 7))
+        weeks = weeks or min(self.LOOKBACK_WEEKS, max(1.0, (past.index[-1] - past.index[0]).days / 7 + 1 / 7))
         ride = past["ride_hours"] if "ride_hours" in past else past["hours"]
         self.week_h = max(self.MIN_WEEK_H, start_hours, float(past["hours"].sum()) / weeks)
         self.ride_h = max(self.MIN_RIDE_H, ride_share * float(ride.max()))
@@ -81,6 +89,16 @@ class VolumeRamp:
     def monday(d: pd.Timestamp) -> pd.Timestamp:
         d = pd.Timestamp(d).normalize()
         return d - pd.Timedelta(days=d.weekday())
+
+    @staticmethod
+    def mondays(days: pd.DatetimeIndex) -> pd.DatetimeIndex:
+        """each day's Monday."""
+        return (days - pd.to_timedelta(days.day_of_week, unit="D")).normalize()
+
+    @classmethod
+    def without(cls, daily: pd.DataFrame, trips: pd.DatetimeIndex | None) -> pd.DataFrame:
+        """`daily` without the weeks starting on `trips`."""
+        return daily if trips is None or not len(trips) else daily[~cls.mondays(daily.index).isin(trips)]
 
     def held(self, d: pd.Timestamp) -> bool:
         """the week of `d` starts before hold_until: held at what you rode"""
@@ -121,11 +139,14 @@ class VolumeRamp:
         return past[cols].resample("W-SUN").sum() if len(past) else past[cols]
 
     @classmethod
-    def usual_hours(cls, daily: pd.DataFrame, today: pd.Timestamp) -> float | None:
+    def usual_hours(cls, daily: pd.DataFrame, today: pd.Timestamp,
+                    trips: pd.DatetimeIndex | None = None) -> float | None:
         """hours per week from your history (the plan setting hours_per_week = 0): the most you averaged over
         LOOKBACK_WEEKS weeks in a row in the last HISTORY_WEEKS - what you have shown you can fit in - rounded down
-        to the half hour; None with fewer weeks than that."""
+        to the half hour; None with fewer weeks than that. `trips`: weeks to leave out (camp weeks)."""
         w = cls.history(daily, today)
+        if trips is not None and len(w):               # (resampled to Sundays)
+            w = w[~w.index.isin(trips + pd.Timedelta(days=6))]
         if len(w) < cls.LOOKBACK_WEEKS or "hours" not in w:
             return None
         best = float(w["hours"].rolling(cls.LOOKBACK_WEEKS).mean().max())
@@ -283,7 +304,9 @@ class LoadModel:
 
         weeks: per week {"days": planned days, "kind": "load" | "recovery" | "recovery_phase",
         "ramp": (lo, hi), "cap": max TSS, "races": [(planned days before the race, "A" | "B")],
-        "taper": bool (optional: no minimum ramp)}.
+        "taper": bool (optional: no minimum ramp), "camp": TSS of your camp rides (optional, camp.Camp) on
+        "camp_days" days: the week has at least that, and neither its ramp nor its growth is limited - you chose it;
+        a recovery week's share holds for its other days; "camp_week": it has camp days, ridden or not}.
         ctl0 / atl0: yesterday's values; ctl_week0: CTL at the start of the first week (its ramp
         counts from there). Returns {"tss", "ctl" (end of each week), "ok"}."""
         W = len(weeks)
@@ -306,9 +329,14 @@ class LoadModel:
             eq[r, X + np.arange(W)] = -(1 - an) / days
             beq[r[0]] = an[0] * y0
         ub, bub = [], []
-        last_load = None
+        last_load, last_camp = None, -np.inf
         for w, wk in enumerate(weeks):
             prev, const = (C + w - 1, 0.0) if w else (None, ctl_week0)
+            camp = wk.get("camp") or 0.0
+            if camp or wk.get("camp_week"):
+                last_camp = w
+            if last_camp == w and wk["kind"] == "load":
+                continue
             if wk["kind"] == "load":
                 lo, hi = wk["ramp"]
                 r = np.zeros(n)                           # C_w - C_prev <= hi: every loading week, the last too
@@ -318,7 +346,7 @@ class LoadModel:
                 ub.append(r)
                 bub.append(hi + const)
                 r = np.zeros(n)                           # C_w - C_prev + s_w >= lo (not while tapering)
-                if wk.get("taper"):
+                if wk.get("taper") or w - last_camp <= CAMP_FADE_WEEKS:
                     lo = -1e3
                 r[C + w], r[S + w] = -1, -1
                 if prev is not None:
@@ -333,12 +361,13 @@ class LoadModel:
                 last_load = w
             else:                                         # recovery: a share of a steady week
                 share = RECOVERY_SHARE if wk["kind"] == "recovery" else RECOVERY_PHASE_SHARE
+                free = days[w] - wk.get("camp_days", 0)
                 r = np.zeros(n)
                 r[X + w] = 1
                 if prev is not None:
-                    r[prev] = -share * days[w]
+                    r[prev] = -share * free
                 ub.append(r)
-                bub.append(share * days[w] * (ctl0 if prev is None else 0.0))
+                bub.append(camp + share * free * (ctl0 if prev is None else 0.0))
         for e, (w, d, p) in enumerate(races):            # race-morning TSB
             tsb = np.zeros(n)
             const = 0.0
@@ -365,7 +394,8 @@ class LoadModel:
                 cost[C + w - 1] -= WEIGHT_RACE_CTL * ad
         cost[S:S + W] = PENALTY_RAMP
         cost[T:] = PENALTY_TSB
-        bounds = [(0, wk["cap"]) for wk in weeks] + [(None, None)] * (2 * W) + [(0, None)] * (W + 2 * E)
+        camps = [wk.get("camp") or 0.0 for wk in weeks]
+        bounds = [(c, max(wk["cap"], c)) for wk, c in zip(weeks, camps)] + [(None, None)] * (2 * W) + [(0, None)] * (W + 2 * E)
         res = linprog(cost, A_ub=np.array(ub) if ub else None, b_ub=np.array(bub) if ub else None,
                       A_eq=eq, b_eq=beq, bounds=bounds, method="highs")
         if res.status != 0:                               # shouldn't happen (all soft); keep a steady load

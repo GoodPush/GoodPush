@@ -1,7 +1,7 @@
 """Which session on which free day: one mixed-integer program over the whole plan (scipy milp / HiGHS).
 
 Fixed days (tests, races, openers, the day after a race, your rest days, days with no time, your own
-changes and ticked-off sessions) come from the scheduler's template. For every other day the program picks one
+changes and ticked-off sessions, camp days) come from the scheduler's template. For every other day the program picks one
 option - rest, a recovery spin, endurance of any length, or a quality session the phase uses - so that
 
 hard rules
@@ -35,7 +35,8 @@ health, fatigue and form
   sweet spot / tempo. These apply straight away (no proposal) with the reasons attached.
 * race mornings: form (TSB) >= +10 for an A race, >= -5 for a B race
 * every planned morning: form (TSB) >= -30, a threshold / VO2max day only from TSB >= -20, and
-  fatigue (ATL) <= 1.3 x fitness (CTL) - all from today's real CTL / ATL, soft but heavily weighted
+  fatigue (ATL) <= 1.3 x fitness (CTL) - all from today's real CTL / ATL, soft but heavily weighted. A camp's
+  (camp.Camp) mornings and the two weeks after it don't ask the days before it to ride less
 """
 from __future__ import annotations
 
@@ -106,6 +107,7 @@ class SessionOptimizer:
         self.cfg = scheduler.cfg
         self.avail = scheduler.avail
         self.day_max = scheduler.day_max
+        self.camp = scheduler.camp
         self.ride_limit = scheduler.ride_limit
         self.fitting_intervals = scheduler.fitting_intervals
         self.events = scheduler.events
@@ -131,7 +133,7 @@ class SessionOptimizer:
     def day_minutes(self, d: pd.Timestamp) -> float:
         """the day's time: your availability, else DAY_MINUTES raised to your own longest recent day
         (Scheduler.ride_limit) - a rider who rides 5-h days gets 5-h days."""
-        if self.avail:
+        if self.avail or d in self.camp:
             return self.day_max(d)
         long = DAYS[d.weekday()] == self.long_dn
         return self.ride_limit(d, DAY_MINUTES["long" if long else "other"], long)
@@ -193,6 +195,7 @@ class SessionOptimizer:
         rode_today = "sport" in acts and bool((acts["date"].eq(today) & acts["sport"].eq("ride")).any())
         fixed = np.array([w.locked or w.type in FIXED_TYPES or i in after_event or self.day_minutes(w.date) == 0
                           or (w.type == "rest" and DAYS[w.date.weekday()] in self.cfg["rest_days"])
+                          or (w.type == "rest" and self.camp.resting(w.date))     # rest after a camp
                           or (w.date == today and rode_today)              # ridden already: keep it
                           or self.own_on_amber(w, ready, today)            # amber: your session is your call
                           or (self.kept.get(str(w.date.date())) == w.type      # your harder / easier format
@@ -219,6 +222,8 @@ class SessionOptimizer:
             mix = mixes[week_of[i]]
             day_opts = self.options(w.date, list(dict.fromkeys(mix)), week_levels[week_of[i]],
                                     weeks[week_of[i]]["kind"] != "load" or low[week_of[i]])
+            if self.camp.settling(w.date):                         # just back from a camp: nothing hard yet
+                day_opts = [o for o in day_opts if o[3] < 2]
             mine = self.mine(state, w.date)
             if mine and self.option_of(mine["type"]) not in [o[0] for o in day_opts]:     # yours is always an option
                 own = Workout.from_dict(str(w.date.date()), mine)
@@ -324,7 +329,7 @@ class SessionOptimizer:
             add({**tss, U + wi: 1, O + wi: -1}, target, target)
             (_, done_h), (_, ext_m) = Wk["done"], Wk["extra"]
             add(mins, -np.inf, max(0.0, (Wk["cap_h"] - done_h) * 60 - ext_m - fixed_min))
-            if idx.size == 7 and not any(fixed[i] and workouts[i].type == "rest" for i in idx):
+            if idx.size == 7 and not all(fixed[idx]) and not any(fixed[i] and workouts[i].type == "rest" for i in idx):
                 add({k: 1 for i in idx if not fixed[i] for k in by_day[i] if opts[i][var[k][1]][0] == "rest"}, 1, np.inf)
             mix = mixes[wi]
             for kind in set(mix):
@@ -475,11 +480,15 @@ class SessionOptimizer:
                 cap = max(RED_TSS, Slump.DAY_LOAD * ctl)
                 rows.add_rows(T[capped], np.full(capped.size, -np.inf), np.maximum(cap - const[capped], 0.0))
         lag = pos[:, None] - pos[None, :] - 1                  # days between an earlier day and this morning
+        dates = pd.DatetimeIndex([w.date for w in workouts])
+        before = dates.to_numpy("datetime64[ns]")[None, :] < self.camp.form_from(dates)[:, None]   # (NaT: never)
+        planned = np.where(fixed, 0.0, [w.tss() for w in workouts])            # those days as the template has them
         load = {}
         for name, days_tc, y0 in (("ctl", 42, ctl), ("atl", 7, atl)):
             k, a = 1 - np.exp(-1 / days_tc), np.exp(-1 / days_tc)
             Wm = np.where(lag >= 0, k * a ** np.maximum(lag, 0), 0.0)
-            load[name] = (Wm @ T, a ** pos * y0 + Wm @ const)
+            load[name] = (np.where(before, 0.0, Wm) @ T,
+                          a ** pos * y0 + Wm @ const + np.where(before, Wm, 0.0) @ planned)
         (Mc, c0), (Ma, a0) = load["ctl"], load["atl"]
         later = np.arange(1, n_days)                           # this morning is a fact
         S = np.zeros((n_days, n))

@@ -13,6 +13,7 @@ For every day inside a phase of your season (from today to the end of the last p
   next key session, and today's readiness trims or swaps the next day or two
 * after a plateau (readiness.Plateau): a recovery week, then a block with the hold's main hard type swapped for
   another and the long rides your own way
+* camp days (a cycling holiday: camp.Camp) are ridden as you set them, the plan works around them
 Your own changes and sessions you ticked off stay as they are.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
+from .camp import Camp
 from .load import MAX_TSS_PER_HOUR, RECOVERY_SHARE, LoadModel, VolumeRamp
 from .optimizer import DAY_MINUTES, HARDNESS, SHORTEST_RIDE, SessionOptimizer
 from .readiness import EASY_DAYS, Plateau, Slump
@@ -83,6 +85,7 @@ class Scheduler:
         self.physio_error = ""
         self.ramp = None                         # VolumeRamp from your recent weeks, set by `plan`
         self.away = {}                           # days you can't ride (PlanState "away": day -> note), set by `plan`
+        self.camp = Camp()                       # days with a ride of your choice (PlanState "camp"), set by `plan`
         self.offsets = {}                        # your easier / harder per format (PlanState.offsets), set by `plan`
         self.kept = {}                           # ... and the days its sessions keep (`kept_days`), set by `plan`
         self.lags = {}                           # steady formats behind their type (PlanState.lags), set by `plan`
@@ -90,6 +93,8 @@ class Scheduler:
         self.mix_info = None                     # ... and how the choice went (for the plan's log)
         self.restart_until = None                # after a slump: the gentler restart's end (Slump), set by `plan`
         self.plateau = None                      # after a plateau: (block start, end, stale, fresh) (Plateau), by `plan`
+
+    CAMP_REST = "Rest after your trip: sleep and eat well. The gains of those days come now."
 
     def long_day(self) -> str:
         """The long ride's day: with hours per day the day with the most; among days with as many, your long ride
@@ -106,6 +111,7 @@ class Scheduler:
         against what you accepted. Updates `state`."""
         log = state.update_progress(acts, today)
         self.away = dict(state.get("away") or {})
+        self.camp = Camp.of(state, daily, today, self.load)
         self.offsets = state.offsets()
         self.lags = state.lags()
         restart = int(((ready or {}).get("slump") or {}).get("restart_days", 0))
@@ -119,6 +125,7 @@ class Scheduler:
         dt = self.season.day_table(days)
         days = days[dt["phase"].to_numpy() >= 0]
         dt = dt.loc[days].copy()
+        self.camp.recovery_weeks(dt)
         self.plateau = self.plateau_block(dt, ready)
         self.ramp = self.volume_ramp(daily, today, dt, ready)
         levels = dict(state["levels"])
@@ -147,14 +154,26 @@ class Scheduler:
         changes += state.propose_respec(today)
         self.refresh_weeks(weeks, final, extras, done, ctl, atl)
         state["proposal"] = {"created": str(today.date()), "changes": changes} if changes else None
-        state.record(final + extras, today if whole else None)
-        sessions = sorted(final + extras, key=lambda w: (w.date, w.key))
+        loose = self.camp_outside(state, today, days) if whole else []
+        state.record(final + extras + loose, today if whole else None)
+        sessions = sorted(final + extras + loose, key=lambda w: (w.date, w.key))
         proj = self.projection(sessions, ctl, atl)
         return {"sessions": sessions, "readiness": ready, "projection": proj, "levels": levels, "log": log,
                 "ramp_per_week": (proj[-1][1] - ctl) / max(len(proj) / 7, 1) if proj else 0.0,
                 "need_test": need_test, "need_ramp": need_ramp, "ftp": ftp, "ctl_now": ctl,
                 "weeks": [w for w in weeks if w["hours_planned"] > 0 or w["tss_planned"] > 0],
                 "proposal": changes, "session_mix": self.mix_info}
+
+    def camp_outside(self, state: PlanState, today: pd.Timestamp, days: pd.DatetimeIndex) -> list[Workout]:
+        """the camp rides from today on that no phase of the season covers: on the calendar all the same."""
+        dates = pd.DatetimeIndex(sorted(self.camp.days))
+        mine, out = state.get("manual_plan", {}), []
+        for d in dates[(dates >= today) & ~dates.isin(days)]:
+            ds = str(d.date())
+            w = Workout.from_dict(ds, mine[ds]) if ds in mine else self.camp.ride(d)
+            state.setdefault("accepted", {})[ds] = w.to_dict()
+            out.append(w)
+        return out
 
     def choosable(self, w: Workout) -> bool:
         """a key day's interval session the model may choose for: the template's, not yours nor kept."""
@@ -240,7 +259,8 @@ class Scheduler:
         until = today + pd.Timedelta(days=hold) if hold > 0 else None
         share = Slump.RESTART_RIDE_SHARE if hold > 0 and (slump.get("on") or slump.get("lifted")) else 1.0
         start = float(slump.get("start_hours") or self.cfg.get("plan_starting_hours") or 0)   # riding too little
-        return VolumeRamp(daily, today, dt, start, until, share, float(slump.get("floor_hours") or 0))
+        return VolumeRamp(daily, today, dt, start, until, share, float(slump.get("floor_hours") or 0),
+                          self.camp.weeks())
 
     def eased(self, d: pd.Timestamp) -> str:
         """why a lighter session on `d` goes straight in, not as a proposal; "" when it doesn't"""
@@ -348,7 +368,7 @@ class Scheduler:
                    self.test_hold(ready))                                     # days left plain
         level = (levels or {}).get("durability", 0)
         for i, w in enumerate(workouts):
-            if w.locked or w.own or w.adjusted or (w.date - today).days < hold or \
+            if w.locked or w.own or w.adjusted or (w.date - today).days < hold or self.camp.settling(w.date) or \
                     (w.type == "long" and self.refocusing(w.date)):        # a plateau block: your own way
                 continue
             if w.type == "long" and i in loading and len(w.steps) <= 3:
@@ -470,19 +490,24 @@ class Scheduler:
             race_soon = any(0 <= (pd.Timestamp(e) - d).days <= 6 for e in self.events)
             a_race_close = any(e["priority"] == "A" and 1 <= (pd.Timestamp(k) - d).days <= 2 for k, e in self.events.items())
             free = d != today or not rode_today
-            ready_ok = (d - today).days >= unready
+            ready_ok = (d - today).days >= unready and not self.camp.settling(d)
             instead = None                       # a test's day: the session it took the place of
             if ds in self.away:
                 w = replace(WL.rest(d), title="Away", note=self.away[ds], locked=True)
             elif ev:
                 w = WL.race(d, ev)
+            elif d in self.camp:
+                w = self.camp.ride(d)
             elif str((d + pd.Timedelta(days=1)).date()) in self.events:
                 w = WL.openers(d)
             elif str((d - pd.Timedelta(days=1)).date()) in self.events:
                 w = WL.easy(d, "recovery", 45)
+            elif self.camp.resting(d):
+                w = replace(WL.rest(d), note=self.CAMP_REST)
             elif dn in cfg["rest_days"] or day_max == 0:
                 w = WL.rest(d)
-            elif dn in cfg["key_days"] and row.type != "recovery" and not a_race_close:
+            elif dn in cfg["key_days"] and row.type != "recovery" and not a_race_close \
+                    and not self.camp.settling(d):
                 first = dn == cfg["key_days"][0]
                 mix = self.quality(row.type, row.recovery, row.block, row.week, cfg["intensity"])
                 kind = mix[0] if first and mix else (mix[1] if not first and len(mix) > 1 else None)
@@ -539,7 +564,7 @@ class Scheduler:
             mine = state.get("manual_plan", {}).get(ds)
             if mine:                             # you moved / changed this day: the plan starts from it, locked = kept
                 w = Workout.from_dict(ds, mine)
-                w.locked = bool(mine.get("locked"))
+                w.locked = bool(mine.get("locked")) or d in self.camp     # a camp day you resized: as you set it
                 w.own = not w.locked
             out.append(w)
         need_test = need_test and any(w.type == "test" for w in out)      # due and planned (not waiting for levels)
@@ -555,7 +580,7 @@ class Scheduler:
         return {k: p["type"] for k, p in state["planned"].items()
                 if "#" not in k and k >= str(today.date()) and p.get("type") in LADDERS
                 and (self.offsets.get(p["type"]) or {}).get(WL.format_in(pd.Timestamp(k), p))
-                and not self.restarting(pd.Timestamp(k))}
+                and not self.restarting(pd.Timestamp(k)) and not self.camp.settling(pd.Timestamp(k))}
 
     def test_instead(self, d, kind: str | None, row, ahead: dict, day_max: float | None) -> Workout:
         """The session a test takes the place of on a key day: its interval session, else an hour's endurance."""
@@ -648,9 +673,11 @@ class Scheduler:
 
     def day_max(self, d: pd.Timestamp) -> float | None:
         """minutes you can ride on `d`: your availability, and no more than the ramp allows (None: no limit);
-        0 on a day you're away."""
+        0 on a day you're away; the ride's length on a camp day."""
         if str(pd.Timestamp(d).date()) in self.away:
             return 0.0
+        if d in self.camp:
+            return self.camp.minutes(d)
         caps = ([self.avail[d.weekday()] * 60] if self.avail else []) + ([self.ramp.ride_cap(d)] if self.ramp else [])
         return min(caps) if caps and min(caps) < np.inf else None
 
@@ -812,18 +839,37 @@ class Scheduler:
             taper = bool(races) or (w + pd.Timedelta(weeks=1)) in a_weeks
             push = kind == "load" and row.type in ("base", "build") and not taper and bool(row.push) and \
                 not (self.ramp and self.ramp.held(w))                         # no harder week while held
-            cap_h = self.hours_cap(row, w)
-            day_max = [self.day_max(d) for d in dates]
+            camp = self.camp_week(w, [workouts[i] for i in idx], daily, today, bool(row.recovery))
+            cap_h = camp["share"] * self.hours_cap(row, w) + camp["hours"]
+            day_max = [max(self.day_max(d), workouts[i].minutes) if d in self.camp else self.day_max(d)
+                       for i, d in zip(idx, dates)]
             ride_h = sum(day_max) / 60 if None not in day_max else cap_h       # the days' time
             weeks.append({"start": w, "idx": idx, "row": row, "done": (done_t, done_h), "extra": (ext_t, ext_m),
                           "done_rides": int((done["tss"] > 0).sum()),
-                          "cap_h": cap_h, "steady_h": self.steady_hours(row, w, kind, taper),
+                          "cap_h": cap_h, "camp": camp["tss"], "camp_days": camp["left"],
+                          "camp_week": camp["days"] > 0,
+                          "steady_h": camp["share"] * self.steady_hours(row, w, kind, taper) + camp["hours"],
                           "day_max": day_max, "days": len(idx), "kind": kind, "races": races,
                           "easy_max": self.easy_max([workouts[i] for i in idx], kind == "load"),
                           "taper": taper, "ramp": self.load.ramp_bounds(self.cfg, row.type, row.week_in_block, build_weeks),
                           "push": push,
-                          "cap": MAX_TSS_PER_HOUR * max(0.0, min(cap_h - done_h, ride_h))})
+                          "cap": camp["tss"] + MAX_TSS_PER_HOUR * max(
+                              0.0, min(cap_h - done_h, ride_h) - camp["ahead"])})
         return weeks
+
+    def camp_week(self, monday: pd.Timestamp, sub: list[Workout], daily: pd.DataFrame, today: pd.Timestamp,
+                  recovery: bool = False) -> dict:
+        """A week's camp days (camp.Camp): how many (`left`: still to come), the `share` of the week's hours left for
+        the plan's own riding (1: no camp and no recovery from one; a recovery week's hours are cut already), the camp's `hours` (ridden and `ahead`) and the `tss` still to come."""
+        days = pd.date_range(monday, periods=7)
+        on = days[[d in self.camp for d in days]]
+        rides = [w for w in sub if w.date in self.camp]
+        ridden = float(daily["hours"].reindex(on[on < today]).sum())
+        ahead = sum(w.minutes for w in rides) / 60
+        shares = np.array([self.camp.share(d) for d in days])
+        share = float((np.minimum(shares / RECOVERY_SHARE, 1.0) if recovery else shares).mean())
+        return {"days": len(on), "left": len(rides), "share": share, "hours": ridden + ahead, "ahead": ahead,
+                "tss": sum(w.tss() for w in rides)}
 
     def fit_weeks(self, workouts, extras, weeks, lp, ctl, atl, c_week0, resize: bool) -> tuple[list, dict]:
         """Week rows for the plan's summary; with `resize` (no optimiser) each week's easy volume is first
@@ -861,9 +907,11 @@ class Scheduler:
                          "ramp_target": round(ramp, 1),
                          "tss_target": round(target), "tss_planned": round(plan_tss), "hours_planned": round(plan_h, 1),
                          "hours_cap": round(W["cap_h"], 1), "ctl_end": round(float(c_run), 1),
-                         "capped": bool(plan_tss < 0.95 * target and plan_h >= W["cap_h"] - 0.25),
+                         "camp": W["camp_week"],
+                         "capped": bool(not W["camp_week"] and plan_tss < 0.95 * target and plan_h >= W["cap_h"] - 0.25),
                          # a loading week using (nearly) all the hours it may: more load would need more time
-                         "hours_limited": bool(W["kind"] == "load" and not W["taper"] and plan_h >= time_h - HOURS_LIMITED_H)})
+                         "hours_limited": bool(W["kind"] == "load" and not W["taper"] and not W["camp_week"]
+                                               and plan_h >= time_h - HOURS_LIMITED_H)})
         return rows, done_wk
 
     def easy_caps(self, sub: list[Workout], load_week: bool) -> list[float | None]:
@@ -951,6 +999,9 @@ class Scheduler:
         """(date, CTL, ATL, TSB) for every planned day."""
         if not sessions:
             return []
-        dates = sorted({w.date for w in sessions})
-        c, a = self.load.project(self.daily_tss(sessions), ctl, atl)
-        return list(zip(dates, c, a, c - a))
+        dates = pd.DatetimeIndex(sorted({w.date for w in sessions}))
+        days = pd.date_range(dates[0], dates[-1], freq="D")           # days nothing is planned on count as rest
+        tss = pd.Series(self.daily_tss(sessions), dates).reindex(days, fill_value=0.0)
+        c, a = self.load.project(tss, ctl, atl)
+        k = days.get_indexer(dates)
+        return list(zip(dates, c[k], a[k], (c - a)[k]))

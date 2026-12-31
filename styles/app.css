@@ -339,10 +339,14 @@ details > summary { cursor:pointer; color:var(--accent) }
 .wk.focus { outline:2px solid var(--accent); outline-offset:-2px; position:relative; z-index:1 }
 .ws { cursor:pointer }
 .cal .cd.hl { background:color-mix(in srgb, var(--accent) 16%, var(--surface)); box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent) }   /* the hovered day: wins over shaded months and past days */
+/* a press on a day's free space picks days (DayPicker): no text selected, no phone callout */
+.cd { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
 .cd.away { background:repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--muted) 12%, transparent) 7px 14px) }
 .awaytag { font:inherit; font-size:11.5px; color:var(--ink2); font-weight:600; text-align:left; background:none; border:1px solid transparent; border-radius:6px; padding:1px 4px; cursor:pointer }
 .awaytag:hover { border-color:var(--line) }
-.awaytag.sel { color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); border-color:var(--accent) }
+/* days picked (DayPicker): wins over shaded months and the hovered day */
+.cal .cd.picked { background:color-mix(in srgb, var(--accent) 20%, var(--surface)); box-shadow:inset 0 0 0 2px var(--accent) }
+.cal .cd.picked .awaytag { color:var(--accent) }
 /* the week grid: the days and the week's totals, in the header and every week row */
 .cal-head, .wk { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)) 96px }
 .wk { min-height:88px; border-bottom:1px solid var(--grid) }

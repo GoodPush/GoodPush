@@ -40,6 +40,29 @@ shows "Suggested from your races", planned back from each A race the way coaches
 weeks up to the race, Build before it, Base before that, recovery weeks after the last A race. Your own phases
 always win. "Add these phases" adds them; "Not now" hides them until your races or phases change.
 
+(trips)=
+## Trips: a week or two of riding
+
+A cycling holiday or a training camp isn't a race: long days, day after day, at low intensity. Pick the days on the
+Calendar and choose the zone and the hours a day (Z1, Z2, upper Z2 for hills and brisk groups, or Z3). The plan then:
+
+* keeps those rides as you set them: no intervals, no rest day of its own, no matter your hours per week. You can
+  resize or delete a single day like any session, and a race on one of the days stays a race;
+* plans the days left in those weeks as usual, with their share of your weekly hours;
+* plans the recovery the trip needs, because the gains come with the rest after it. The form (TSB) you come home with
+  sets it: about a day off per 20 points below zero (at most 4) and a day of recovery per 6 points (at most two weeks),
+  with half your usual hours in the first week and 70 % after it. Nothing hard and no tests until it's over. At -30
+  that is 2 days off and 3 or 4 easy ones, at -80 two weeks;
+* follows what you really rode: a harder trip than planned gets a longer recovery, and mornings that aren't back to
+  normal (HRV, resting heart rate, sleep) make it longer still;
+* turns a day or two you leave out in the middle into rest days, which keeps a long trip from going so deep;
+* doesn't take the trip for your new normal: the build-up goes on from the weeks before it, and your interval levels
+  stay where they were.
+
+Your load and fatigue go well past the usual limits on a long trip. That is your choice: the plan shows it, it
+doesn't shorten the rides. The dialog says before you save what form
+you would come home with and how much recovery follows. These figures are rules of thumb, not measured on you.
+
 ## Your time
 
 **Settings > Plan**: hours per weekday (Mon..Sun). The longest day gets the long ride (on a tie: your long ride day, else the weekend), a 0 day is rest, no session is

@@ -1516,8 +1516,8 @@ def test_app_name_change_saves_only_and_a_weight_with_it_reanalyses(tmp_path: Pa
         srv.shutdown()
 
 
-def test_app_removes_several_days_away_at_once(tmp_path: Path):
-    """2026-11-05: days away picked on the calendar go in one action, one re-plan."""
+def test_app_plans_several_days_at_once(tmp_path: Path):
+    """Days picked on the calendar go in one action, one re-plan: back to the plan, or a trip's rides."""
     import json
     import threading
     import urllib.request
@@ -1534,11 +1534,14 @@ def test_app_removes_several_days_away_at_once(tmp_path: Path):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/api/action"
     try:
-        req = urllib.request.Request(url, json.dumps({"action": "away", "days": ["2099-11-12", "2099-11-14"]}).encode(),
-                                     {"Content-Type": "application/json", "X-GoodPush": "1"})
-        urllib.request.urlopen(req).read()
+        head = {"Content-Type": "application/json", "X-GoodPush": "1"}
+        for body in ({"days": ["2099-11-12", "2099-11-14"], "what": "plan"},
+                     {"days": ["2099-11-15", "2099-11-16"], "what": "ride", "zone": "z2_high", "hours": 4, "note": "hills"}):
+            urllib.request.urlopen(urllib.request.Request(url, json.dumps({"action": "plan_days", **body}).encode(), head)).read()
         with PlanState.open(sp) as st:
-            assert st["away"] == {"2099-11-13": "work trip", "2099-11-15": "work trip"}
+            assert st["away"] == {"2099-11-13": "work trip"}
+            ride = {"zone": "z2_high", "minutes": 240, "note": "hills"}
+            assert st["camp"] == {"2099-11-15": ride, "2099-11-16": ride}
     finally:
         srv.shutdown()
 

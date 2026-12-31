@@ -267,7 +267,7 @@ class SessionModal {
     const mine = p.custom && !lock ? ' <span class="mine" title="You moved / added / changed this">✎</span>' : "";
     if (p.type === "rest") {
       const drop = p.custom && ds >= calendarPage.CAL.today ? " drop-day" : "";
-      return `<div class="pl rest${drop}"${p.custom ? ` data-ds="${key}"` : ""}>${lock}Rest day${mine}</div>`
+      return `<div class="pl rest${drop}"${p.custom ? ` data-ds="${key}"` : ""}${p.note ? ` title="${esc(p.note)}"` : ""}>${lock}Rest day${mine}</div>`
         + (main ? this.calProposed(ds) : "");
     }
     const rid = p.ride || p.compliance?.ride, M = calendarPage.calModel(), r = rid && M.byId[rid];   // linked, or matched automatically

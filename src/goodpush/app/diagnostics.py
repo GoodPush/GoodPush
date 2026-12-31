@@ -264,6 +264,7 @@ class Diagnostics:
         facts.append(Fact("Why fitness changed (Fitness page)", self.fitness_change()))
         facts.append(Fact("Known all-out efforts (with heart rate)", self.all_out_efforts()))
         facts.append(Fact("Slump (a decline over weeks)", self.slump()))
+        facts.append(Fact("Trips on the calendar (days ahead / past)", self.trips()))
         facts.append(Fact("Plateau (fitness not rising at a held load)", self.plateau()))
         return facts
 
@@ -279,6 +280,13 @@ class Diagnostics:
         e = e[e["maximal_w"].notna()]
         last = f", last {e['date'].max():%Y-%m-%d}" if len(e) else ""
         return f"{len(e)} ({int(e['maximal_hr'].notna().sum())})" + last
+
+    def trips(self) -> str:
+        """the days with a ride of the rider's choice (planning.camp): how many are ahead and past."""
+        from ..planning.state import PlanState
+        days = PlanState.load(self.proj.processed / "plan_state.json").get("camp") or {}
+        ahead = sum(d >= time.strftime("%Y-%m-%d") for d in days)
+        return f"{ahead} / {len(days) - ahead}"
 
     def slump(self) -> str:
         """the last plan's slump (planning.readiness.Slump): on or lifted, its signs, how long tests wait and the

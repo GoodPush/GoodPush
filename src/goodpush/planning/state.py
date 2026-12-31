@@ -5,6 +5,7 @@ Keys of a day: "2026-10-23" for its main session, "2026-10-23#2", "#3"... for se
     planned[key]      what was planned (type, title, minutes, level) + status / ride / compliance
     accepted[key]     the full session you have (kept 30 days) - the plan only changes it via a proposal
     manual_plan[key]  sessions you moved / added / resized - kept exactly as set
+Per day: away[day] = a note (you can't ride), camp[day] = {zone, minutes, note} (a ride of your choice: camp.Camp).
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .camp import Camp
 from .decay import DECAYS, LevelDecay
 from .steps import flat, items_from_dicts
 from .workouts import EASY, LABELS, LADDERS, LEVELS, TESTS, Z2, Adjuster, Workout, WorkoutLibrary
@@ -157,8 +159,11 @@ class PlanState(dict):
 
     def move_ladder(self, p: dict, step: int, day: str | None = None) -> None:
         """Move the session's ladder and remember by how much (`step`), so it can be undone exactly. A session
-        on `day` in a steady format behind its type ("sustained_lag") on target makes up a step of that instead."""
+        on `day` in a steady format behind its type ("sustained_lag") on target makes up a step of that instead.
+        A camp ride is riding, not interval progress: it moves nothing."""
         kind = self.ladder_of(p)
+        if day in self.get("camp", {}):
+            return
         if not step or kind not in LADDERS or p.get("trimmed"):
             return
         if step > 0 and day and self.lags().get(kind) and \
@@ -629,8 +634,40 @@ class PlanState(dict):
         if not days or len(days) > 366:
             raise ValueError("pick a start and end date (at most a year)")
         aw = self.setdefault("away", {})
+        if away:
+            self.end_camp(days)
         for ds in days:
             aw.pop(ds, None) if not away else aw.__setitem__(ds, str(note)[:80])
+        return days
+
+    def set_camp(self, days: list[str], zone: str, hours: float, note: str = "") -> None:
+        """A ride of `hours` in `zone` (camp.CAMP_ZONES) on each of these days: a cycling holiday, a camp. Days away
+        among them aren't any more; your unlocked changes there go (locked ones stay)."""
+        entry = Camp.entry(zone, hours, note)
+        self.forget_own([k for k in self.own_on(days) if "#" not in k])
+        for ds in days:
+            self.get("away", {}).pop(ds, None)
+        self.setdefault("camp", {}).update({ds: dict(entry) for ds in days})
+
+    def end_camp(self, days: list[str]) -> None:
+        """These days aren't camp days any more: what you changed on their rides goes with them."""
+        ours = [ds for ds in days if self.get("camp", {}).pop(ds, None) is not None]
+        self.forget_own([k for k in self.own_on(ours) if "#" not in k])
+
+    def plan_days(self, days, what: str, zone: str = "z2", hours: float = 0.0, note: str = "") -> list[str]:
+        """What you do on the days picked on the calendar: "ride" (a camp), "away" (can't ride) or "plan" (back to
+        the plan)."""
+        days = sorted({str(pd.Timestamp(d).date()) for d in days})
+        if not days or len(days) > 366:
+            raise ValueError("pick the days first (at most a year)")
+        if what == "ride":
+            self.set_camp(days, zone, hours, note)
+        elif what in ("away", "plan"):
+            self.end_camp(days)
+            for ds in days:
+                self.set_away(ds, ds, note, away=what == "away")
+        else:
+            raise ValueError("ride, away or plan")
         return days
 
     def replan(self, today: pd.Timestamp) -> None:

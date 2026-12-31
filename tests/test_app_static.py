@@ -548,12 +548,12 @@ def test_calendar_is_styled_with_utilities_and_keeps_css_for_its_grid_only():
     for c in (*gone, "row", "spacer", "small", "muted", "b-fields"):                   # utilities in their place
         assert not re.search(rf"(?<![\w:-]){c}(?![\w-])", classes), c
     for kept in (".tss-scroll {", ".cal-head, .wk {", ".cd.today {", ".pl.done {", ".cal.dragging .cd.over {",
-                 ".cal.pasting .cd.fut", ".awaytag.sel {", ".ws b {", ".drag-ghost {"):
+                 ".cal.pasting .cd.fut", ".cal .cd.picked {", ".ws b {", ".drag-ghost {"):
         assert kept in src, kept
     for name, js in cal.items():
         assert not re.search(r'style="[^"]*(margin|padding)', js), name
     assert 'export const ROW = "flex flex-wrap items-center gap-2.5";' in cal["calendar.js"]
-    assert "[&[hidden]]:hidden" in cal["calendar.js"]           # the days-away bar: a utility's flex can't show it
+    assert "[&[hidden]]:hidden" in cal["calendar.js"]           # the picked days' bar: a utility's flex can't show it
     assert 'querySelectorAll(".card.proposal [data-goto]")' in cal["calendar.js"]    # the proposal card's rows only
     assert "group-hover:underline" in cal["session.js"]
     card = cal["session.js"].split("  proposalCard() {", 1)[1].split("\n  }\n", 1)[0]
@@ -1149,7 +1149,20 @@ def test_settings_hides_life_events_and_days_away_stay_on_the_calendar():
     assert cards and all('"events"' not in c for c in cards)
     assert "Life events" not in (JS / "markers.js").read_text(encoding="utf-8")
     cal = (JS / "calendar" / "calendar.js").read_text(encoding="utf-8")
-    assert 'id="calaway"' in cal and "awayDays.awayModal()" in cal
+    assert 'id="calaway"' in cal and "dayPlans.open()" in cal
+
+
+def test_days_are_picked_on_the_calendar_and_planned_together():
+    """Several days at once: picked on the calendar (DayPicker: click to click, a drag, Ctrl / Shift) and made a trip,
+    days away or the plan's again in one action (DayPlans). A modified press on a session picks, never drags it."""
+    cal = {p.name: p.read_text(encoding="utf-8") for p in (JS / "calendar").glob("*.js")}
+    assert "away.js" not in cal and "dayPicker.wire(cal)" in cal["calendar.js"] and "dayPicker.click(e)" in cal["calendar.js"]
+    assert "dayPlans.tag(ds)" in cal["calendar.js"] and "dayPicker.key(e)" in cal["moves.js"]
+    assert "e.shiftKey || e.ctrlKey || e.metaKey || e.target" in cal["moves.js"]
+    assert 'action: "trip_preview"' in cal["days.js"]                 # the form it ends in, before you save
+    assert 'action: "plan_days"' in cal["days.js"] and "camp_zones" in cal["days.js"]
+    srv = Path(server.__file__).read_text(encoding="utf-8")
+    assert 'a == "plan_days"' in srv and '"camp_zones": Camp.zones()' in srv
 
 
 def test_week_focus_on_plan_and_calendar():

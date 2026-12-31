@@ -31,7 +31,10 @@ other follows.
   version. Days you changed (✎) stay as you set them.
 * **Link a ride to a session**: drag the ride onto it (today or earlier). The session is marked done and counts for
   the interval progression. On a phone, hold the ride a moment, then drag. × unlinks.
-* **Days away**: days you can't ride; nothing is planned on them.
+* **Several days at once**: click a day's free space and then the last day, or drag across the days (on a phone hold
+  first), then **Plan these days**. **I'm riding** is for a cycling holiday or a training camp: pick a zone and the
+  hours a day, and every one of those days gets that ride. **I can't ride** keeps them empty. **Trips & days away**
+  does the same with dates and lists what's coming. [What the plan does around a trip](plan.md#trips).
 * **Plan update**: when the plan wants to change a day you already had, it asks first, showing what you have and
   what it proposes, with Accept / Reject.
 

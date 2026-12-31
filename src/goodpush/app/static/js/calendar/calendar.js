@@ -7,7 +7,7 @@ import {focusText, hint, niceDate, today} from "../widgets.js";
 import {router} from "../main.js";
 import {sessionModal} from "./session.js";
 import {sessionMoves} from "./moves.js";
-import {AWAY_SEL, awayDays} from "./away.js";
+import {dayPicker, dayPlans} from "./days.js";
 import {el, MON, niceTicks} from "../charts.js";
 import {builder} from "../builder.js";
 import {seasonBlocks} from "./season.js";
@@ -51,14 +51,18 @@ const CAL_HELP = "Chart and calendar follow each other.\n" +
   "• Blue 🔓 your change: the plan starts from it but may change it\n" +
   "• Click it to lock; a locked change, click: back to the plan's version\n" +
   "• Clear my changes: the unlocked ones go back to the plan\n" +
-  "• Days away (✈): the plan moves around them; click tags (Shift+click: a range), then Remove";
+  "Several days at once (a trip, days away):\n" +
+  "• Click a day's free space, then the last day; or drag across (phone: hold first)\n" +
+  "• Ctrl / Cmd+click adds or drops a day; Esc clears\n" +
+  "• Plan these days: rides in a zone you choose (🚴), or can't ride (✈)\n" +
+  "• Click a 🚴 / ✈ tag to pick its whole stretch and change it";
 
 // The page is styled with Tailwind utilities (styles/README.md): whole class names here, so the build finds them.
 // The week grid, the day cells, the sessions and rides in them and the TSS chart keep their CSS (styles/app.css):
 // their looks follow states set from JS (dragging, pasting, the hovered day) and the workout type's colour.
 export const ROW = "flex flex-wrap items-center gap-2.5";                  // a line of things, wrapping
 export const EDIT_ROW = "grid grid-cols-[1fr_auto] items-end gap-x-2.5 gap-y-2";   // fields, each with its button
-// a bar about what you're doing: a session copied (BAR + COPIED, in the page), days away picked (BAR + POP: at the
+// a bar about what you're doing: a session copied (BAR + COPIED, in the page), days picked (BAR + POP: at the
 // bottom of the window, on a phone above its bottom bar as the toast). One class per property: two would fight.
 const BAR = "flex items-center gap-2 rounded-box border border-line px-3 py-2 text-sm";
 const COPIED = "mt-3 border-dashed bg-surface2";
@@ -208,7 +212,7 @@ class CalendarPage extends Page {
         const i = w * 7 + k, ds = M.dates[i], d = new Date(ds + "T12:00:00"), dn = d.getDate();
         const mon = dn === 1 || i === 0 ? `<b>${MON[d.getMonth()]}${d.getMonth() === 0 || i === 0 ? " " + d.getFullYear() : ""}</b> ` : "";
         const away = this.CAL.away?.[ds];
-        const plans = (away != null ? `<button class="awaytag${AWAY_SEL.has(ds) ? " sel" : ""}" data-away="${ds}" title="You can't ride this day. Click to pick it (Shift+click: a range), then Remove">✈ Away${away ? ` · ${esc(away)}` : ""}</button>` : "") +
+        const plans = dayPlans.tag(ds) +
           (M.planByDay[ds] || []).filter((k) => away == null || this.CAL.planned[k].type !== "rest").map((k) => sessionModal.calPlan(this.CAL.planned[k], k)).join("") +
           (this.CAL.events || []).filter((e) => e.date === ds).map((e) => `<div class="truncate rounded-selector bg-warn-bg px-1.5 py-0.5 text-2xs font-semibold text-ink" title="${esc(e.series)}">🏁 ${esc(e.priority)} · ${esc(e.name)}</div>`).join("");
         cells += `<div class="cd${i === M.ti ? " today" : ""}${i > M.ti ? " fut" : ""}${d.getMonth() % 2 ? " alt" : ""}${away != null ? " away" : ""}" data-day="${ds}" data-i="${i}">
@@ -242,12 +246,12 @@ class CalendarPage extends Page {
     ${seasonBlocks.tools()}
   </div>
   ${sessionModal.proposalCard()}
-  <div class="${BAR} ${POP} [&[hidden]]:hidden" id="awaybar" role="dialog" aria-label="Days away picked" hidden><span class="mr-auto" id="awaysel"></span><button class="btn btn-sm btn-primary" id="awayrm">Remove</button><button class="btn btn-sm" id="awaynone">Cancel</button></div>
+  <div class="${BAR} ${POP} [&[hidden]]:hidden" id="daybar" role="dialog" aria-label="Days picked" hidden><span class="mr-auto" id="daysel"></span><button class="btn btn-sm btn-primary" id="dayplan">Plan these days</button><button class="btn btn-sm" id="dayback" title="No trip or day away any more: the plan fills these days again">Back to the plan</button><button class="btn btn-sm" id="daynone">Cancel</button></div>
   ${sessionMoves.CLIP ? `<div class="${BAR} ${COPIED}"><span class="mr-auto">📋 <b>${esc(sessionMoves.CLIP.title)}</b> copied · click a day to paste it (or Cmd / Ctrl+V over a day); hold Shift to paste on more days</span><button class="btn btn-sm" id="clipdone">Done</button></div>` : ""}
   <div class="mt-2.5 flex flex-wrap items-center gap-2">
     <button class="btn btn-sm" id="caltoday">Today</button>
     <label class="flex items-center gap-1.5 text-sm text-ink2">Go to <input class="input h-8.5 w-auto px-2" type="date" id="calgoto" min="${this.CAL.start}" max="${addDays(this.CAL.start, this.calModel().n - 1)}" value="${this.calFocus != null ? this.calModel().dates[this.calFocus * 7] : this.CAL.today}"></label>
-    <button class="btn btn-sm" id="calaway" title="Days you can't ride (travel, work): the plan works around them">Days away</button>
+    <button class="btn btn-sm" id="calaway" title="A cycling holiday, or days you can't ride: the plan works around them. Or pick the days on the calendar">Trips &amp; days away</button>
     <button class="btn btn-sm mr-auto" id="calclear" title="Your changes from today on that aren't locked go back to the plan">
       Clear my changes</button>
     <button class="btn btn-sm" id="calnew" title="Build your own workout: drag blocks or write it as text">New workout</button>
@@ -469,7 +473,7 @@ class CalendarPage extends Page {
       const cell = cal.querySelector(`.cd[data-i="${i}"]`);
       if (cell) { cell.classList.remove("flash"); void cell.offsetWidth; cell.classList.add("flash"); }
     });
-    $("#calaway").addEventListener("click", () => awayDays.awayModal());
+    $("#calaway").addEventListener("click", () => dayPlans.open());
     cal.addEventListener("click", (e) => { const ws = !e.target.closest("a") && e.target.closest(".ws"); if (ws) focusWeek(Number(ws.parentElement.dataset.w)); });
     cal.addEventListener("pointerover", (e) => { const cd = e.target.closest(".cd[data-i]"); if (cd && !sessionMoves.calDrag?.on) this.calMark(Number(cd.dataset.i)); });
     $("#calnew").addEventListener("click", () => builder.open({date: this.CAL.today}));
@@ -486,12 +490,9 @@ class CalendarPage extends Page {
     cal.addEventListener("pointerover", (e) => { sessionMoves.calHover = e.target; });
     cal.addEventListener("pointerleave", () => { sessionMoves.calHover = null; this.calMark(null); });
     $("#clipdone")?.addEventListener("click", () => sessionMoves.clipEnd());
-    $("#awayrm").addEventListener("click", () => awayDays.awayRemove());
-    $("#awaynone").addEventListener("click", () => awayDays.awayClear());
-    awayDays.awayShow();
-    cal.addEventListener("click", (e) => {             // pasting: the day; a day away: pick it; else a planned session: open it
-      const at = !sessionMoves.CLIP && e.target.closest(".awaytag[data-away]");
-      if (at) { awayDays.awayPick(at.dataset.away, e.shiftKey); return; }
+    dayPicker.wire(cal);
+    cal.addEventListener("click", (e) => {             // pasting: the day; picking days; else a planned session: open it
+      if (!e.defaultPrevented && dayPicker.click(e)) return;
       const cd = sessionMoves.CLIP && !e.defaultPrevented && !e.target.closest("a") && e.target.closest(".cd[data-day]");
       if (cd) { sessionMoves.calPaste(cd.dataset.day, e.shiftKey); return; }
       const lk = !e.defaultPrevented && e.target.closest("[data-lock]");

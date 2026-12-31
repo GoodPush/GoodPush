@@ -188,10 +188,11 @@ class PhysioLoad:
     @staticmethod
     def block_pairs(weeks) -> tuple[np.ndarray, np.ndarray]:
         """for each pair of consecutive whole weeks in one block: (loading -> loading, loading -> recovery).
-        Not across blocks, phases, tapers, or the week already under way."""
+        Not across blocks, phases, tapers, camp weeks, or the week already under way."""
         pairs = list(zip(weeks[:-1], weeks[1:]))
         ok = np.array([(a["row"].phase, a["row"].block) == (b["row"].phase, b["row"].block) and a["days"] == 7 and b["days"] == 7 and a["kind"] == "load"
-                       and not a["taper"] and not b["taper"] for a, b in pairs], bool)
+                       and not a["taper"] and not b["taper"]
+                       and not a.get("camp_week") and not b.get("camp_week") for a, b in pairs], bool)
         nxt = np.array([b["kind"] for _, b in pairs])
         return (ok & (nxt == "load")).astype(float), (ok & (nxt == "recovery")).astype(float)
 

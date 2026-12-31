@@ -3,7 +3,7 @@ import {api, toast} from "../api.js";
 import {niceDate} from "../widgets.js";
 import {router} from "../main.js";
 import {calendarPage, calGone} from "./calendar.js";
-import {AWAY_SEL, awayDays} from "./away.js";
+import {dayPicker} from "./days.js";
 import {el} from "../charts.js";
 
 const MERGE_HOLD_MS = 800;                                   // held this long over another easy ride: merge
@@ -159,7 +159,7 @@ class SessionMoves {
       const p = pl && calendarPage.CAL.planned[pl.dataset.ds];
       if (!ride && p && (p.ride || p.compliance?.ride)) return;     // a ride counts for it: it stays
       const el = ride || pl;
-      if (!el || e.button || e.target.closest("button, a:not(.ac)")) return;
+      if (!el || e.button || e.shiftKey || e.ctrlKey || e.metaKey || e.target.closest("button, a:not(.ac)")) return;
       this.calDrag = {cal, el, kind: ride ? "ride" : "session", id: ride ? el.dataset.ride : el.dataset.ds,
         x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== "mouse"};
       if (!this.calDrag.touch) e.preventDefault();          // mouse: no text selection while dragging (click still fires)
@@ -178,8 +178,7 @@ export const sessionMoves = new SessionMoves();
 document.addEventListener("keydown", (e) => {
   if (router.route() !== "calendar" || document.querySelector(".modal") || e.target.closest?.("input, textarea, select")) return;
   if (e.key === "Escape" && sessionMoves.CLIP) { sessionMoves.clipEnd(); return; }
-  if (e.key === "Escape" && AWAY_SEL.size) { awayDays.awayClear(); return; }
-  if ((e.key === "Delete" || e.key === "Backspace") && AWAY_SEL.size) { e.preventDefault(); awayDays.awayRemove(); return; }
+  if (dayPicker.key(e)) { e.preventDefault(); return; }
   if (!(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
   if (k === "c" && !String(getSelection())) {

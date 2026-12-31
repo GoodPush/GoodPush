@@ -10,6 +10,7 @@ from ..io.store import load_tables
 from ..models import markers
 from ..models.illness import find_notes
 from ..models.intervals import IntervalLog
+from .camp import Camp
 from .load import RampRange, VolumeRamp
 from .readiness import Plateau, Slump, SlumpCause, readiness, sustained
 from .scheduler import DEFAULT_PLAN, Scheduler
@@ -39,7 +40,7 @@ class Planner:
         hours_per_week) and the CTL rules' min_ramp / max_ramp (RampRange.plan_bounds). A setting above 0 stays."""
         cfg, learned = dict(self.settings), []
         if float(cfg.get("hours_per_week") or 0) <= 0:
-            cfg["hours_per_week"] = VolumeRamp.usual_hours(daily, today) or self.NEW_RIDER_HOURS
+            cfg["hours_per_week"] = VolumeRamp.usual_hours(daily, today, self.camp().weeks()) or self.NEW_RIDER_HOURS
             learned.append("hours_per_week")
         if float(cfg.get("plan_starting_hours") or 0) <= 0:
             carried = VolumeRamp.carried_hours(daily, today)
@@ -56,6 +57,10 @@ class Planner:
             learned += auto
         cfg["from_history"] = learned
         return cfg
+
+    def camp(self) -> Camp:
+        """your camp days, past and to come"""
+        return Camp(PlanState.load(self.state_path).get("camp"))
 
     CODE = ""                  # the planning code this process runs (code_on_disk() when it was imported)
 
@@ -113,12 +118,25 @@ class Planner:
         r = readiness(daily, today, ill, override=state.get("overrides", {}).get(str(today.date())),
                       markers=markers.status(d, learned) if learned else None,
                       markers_learned=bool(learned and not learned.get("fallback")))
-        week = season.day_table(pd.DatetimeIndex([today - pd.Timedelta(days=1), today]))["recovery"] if season else None
+        two = pd.DatetimeIndex([today - pd.Timedelta(days=1), today])
+        week = season.day_table(two)["recovery"] if season else None
+        camp = Camp.of(state, daily, today)
+        back = any(camp.settling(x) for x in two)              # recovering from a trip: that's a recovery week too
         sick = [k for k, v in (state.get("overrides") or {}).items() if v == "sick"]
         cause = SlumpCause(d, state.get("slump_answers"), self.clear_efforts(acts), sick)
         slump = Slump(d, Slump.fitness_of(self.states()), state.planned_hours(today), cause)
-        ready = sustained(daily, today, r, recovery_week=bool(week is not None and week.any()), slump=slump)
+        ready = sustained(daily, today, r, recovery_week=back or bool(week is not None and week.any()), slump=slump)
         return Plateau(slump, acts).apply(today, ready)
+
+    def trip(self, days: list[str], zone: str, hours: float, today: pd.Timestamp) -> dict:
+        """what a trip on these days would do (Camp.after), nothing saved: for the Calendar's dialog"""
+        state = PlanState.load(self.state_path)
+        days = state.plan_days(days, "ride", zone, hours)
+        try:
+            daily = load_tables(self.proj.processed)["daily"]
+        except FileNotFoundError:
+            daily = self.no_rides(today)["daily"]
+        return Camp.of(state, daily, today).after(days[-1])
 
     def clear_efforts(self, acts: pd.DataFrame) -> list[pd.Timestamp]:
         """the days of all-out efforts with both power and heart rate there (models.effort_verdict)"""

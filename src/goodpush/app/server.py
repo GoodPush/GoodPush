@@ -35,6 +35,7 @@ from ..clock import RiderClock
 from ..config import SETTINGS, clean_settings
 from ..progress import Progress
 from ..planning import DEFAULT_PLAN, LADDERS, Planner, PlanState, Season, WorkoutLibrary
+from ..planning.camp import Camp
 from ..planning.season import EVENT_KINDS, PHASE_TYPES, Phase
 from .phone import PhoneAccess
 
@@ -950,7 +951,7 @@ def calendar_data(proj, daily: pd.DataFrame | None, acts: pd.DataFrame | None) -
     tss = daily["tss"] if daily is not None and "tss" in daily else pd.Series(dtype=float)
     season = Season.load(proj.root)
     first = min([tss.index.min()] if len(tss) else [now])
-    last = max([now, tss.index.max() if len(tss) else now] + [pd.Timestamp(d[:10]) for d in planned]
+    last = max([now, tss.index.max() if len(tss) else now] + [pd.Timestamp(d[:10]) for d in [*planned, *(pstate.get("camp") or {})]]
                + [p.end for p in season.phases])        # the season's blocks, planned or not
     first -= pd.Timedelta(days=first.day_of_week)
     last += pd.Timedelta(days=6 - last.day_of_week)
@@ -985,7 +986,8 @@ def calendar_data(proj, daily: pd.DataFrame | None, acts: pd.DataFrame | None) -
             "focus": {w["week"]: w["focus"] for w in plan.get("weeks") or [] if w.get("focus")},
             "ramp_flags": {w["week"]: [w["ramp_flag"], w.get("ramp_4wk")] for w in plan.get("weeks") or []
                            if w.get("ramp_flag")},
-            "ramp_range": plan.get("ramp_range"), "away": pstate.get("away") or {}}
+            "ramp_range": plan.get("ramp_range"), "away": pstate.get("away") or {},
+            "camp": pstate.get("camp") or {}, "camp_zones": Camp.zones()}
 
 
 def _plan_defaults():
@@ -2286,13 +2288,13 @@ def make_handler(proj, key: str | None, lan: bool, warm: bool = True, port: int 
                 st.adjust(str(body.get("key")), int(body.get("step") or 0))
                 st.replan(today())
             return jobs.start("Updating the plan", lambda log: _plan_only(proj, log), queue=True)
-        if a == "away":                       # days you can't ride (Calendar): add or take off a range,
-            with PlanState.open(sp) as st:    # or take off the days picked on the calendar ("days")
-                for ds in [str(d) for d in body.get("days") or []][:366]:
-                    st.set_away(ds, ds, away=False)
-                if not body.get("days"):
-                    st.set_away(str(body.get("from") or ""), str(body.get("to") or ""), body.get("note") or "",
-                                away=not body.get("remove"))
+        if a == "trip_preview":               # the trip in the dialog: the form it ends in, the recovery after it
+            return Planner(proj).trip(body.get("days") or [], str(body.get("zone") or ""),
+                                      float(body.get("hours") or 0), today())
+        if a == "plan_days":                  # the days picked on the Calendar: a trip's rides, can't ride, or
+            with PlanState.open(sp) as st:    # back to the plan
+                st.plan_days(body.get("days") or [], str(body.get("what") or ""), str(body.get("zone") or "z2"),
+                             float(body.get("hours") or 0), str(body.get("note") or ""))
                 st.replan(today())
             return jobs.start("Updating the plan", lambda log: _plan_only(proj, log), queue=True)
         if a == "plan_decide":                # accept / reject proposed plan changes (Calendar)
